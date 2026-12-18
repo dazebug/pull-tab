@@ -384,7 +384,10 @@ final class RexLaunchTests: XCTestCase {
                 guard case .failure(TerminalError.rexRPCFailed(let message)) = result else {
                     return XCTFail("Expected Rex response failure")
                 }
-                XCTAssertTrue(message.contains("The Rex tab was left open"), message)
+                let expected = blockIDs[0] == nil
+                    ? "Rex reported success, but its creation response could not be read. Anything it created was left in place."
+                    : "The Rex tab was left open"
+                XCTAssertTrue(message.contains(expected), message)
             }
         }
     }
@@ -430,6 +433,36 @@ final class RexLaunchTests: XCTestCase {
         XCTAssertEqual(afterCreateResults.count, 3)
         afterCreateResults.forEach { assertDeadlineFailure($0) }
         XCTAssertEqual(afterCreate.methods, ["client.list", "client.perform", "session.new_window"])
+
+        let afterSelect = Calls()
+        afterSelect.blockIDs = paneBlocks.map(Optional.some)
+        let afterSelectResults = launchPanes(afterSelect, activation: .foreground) {
+            afterSelect.entries.contains { $0.params["action"] as? String == "session.select" }
+        }
+        XCTAssertEqual(afterSelectResults.count, 3)
+        afterSelectResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(afterSelect.methods, ["client.list", "client.perform", "session.new_window", "client.perform"])
+
+        let noClients = (Int32(0), #"{"clients":[]}"#, "")
+        let beforeOpen = Calls()
+        beforeOpen.overrides = { $0 == "client.list" ? noClients : nil }
+        let beforeOpenResults = launchPanes(beforeOpen, activation: .foreground) {
+            beforeOpen.methods.contains("client.list")
+        }
+        XCTAssertEqual(beforeOpenResults.count, 3)
+        beforeOpenResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(beforeOpen.methods, ["client.list"])
+
+        let afterOpen = Calls()
+        afterOpen.overrides = { [weak afterOpen] method in
+            method == "client.list" && afterOpen?.entries.count == 1 ? noClients : nil
+        }
+        let afterOpenResults = launchPanes(afterOpen, activation: .foreground) {
+            afterOpen.methods.contains("open")
+        }
+        XCTAssertEqual(afterOpenResults.count, 3)
+        afterOpenResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(afterOpen.methods, ["client.list", "open"])
 
         let afterGate = Calls()
         afterGate.blockIDs = paneBlocks.map(Optional.some)

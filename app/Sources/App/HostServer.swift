@@ -275,7 +275,8 @@ final class HostServer {
                             )
                         }
                     } else {
-                        if arrangement == .pane, items.count > rexPaneItemLimit {
+                        if arrangement == .pane, items.count > rexPaneItemLimit,
+                           items.count <= batchItemLimit {
                             log("Rex grouped placement: pane fallback to tabs, N=\(items.count)")
                         }
                         executeGroupedBatch = nil

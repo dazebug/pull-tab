@@ -206,8 +206,11 @@ private func createRexLaunchTarget(
         return (session, window)
     } catch {
         let reason = "\(method.rawValue): \(errorMessage(error))"
-        throw TerminalError.rexRPCFailed(
-            reportInvalidCreatedWindow ? "The Rex tab was left open after an invalid creation response: \(reason)" : reason
-        )
+        if reportInvalidCreatedWindow {
+            throw TerminalError.rexRPCFailed(
+                "Rex reported success, but its creation response could not be read. Anything it created was left in place. \(reason)"
+            )
+        }
+        throw TerminalError.rexRPCFailed(reason)
     }
 }
