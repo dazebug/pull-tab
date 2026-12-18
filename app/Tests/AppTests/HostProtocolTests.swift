@@ -1433,10 +1433,12 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertFalse(ClaudeDelivery.isInFlight)
     }
 
-    func testNonCmuxBatchKeepsPerItemRunnerAndDoesNotUseGroupedHook() throws {
+    func testITermAndRexTabBatchesUsePerItemRunner() throws {
         let defaults = UserDefaults.standard
         let originalTerminal = defaults.object(forKey: "terminal")
+        let originalRexArrangement = defaults.object(forKey: RexPlacementStorageKey.arrangement)
         defer { defaults.set(originalTerminal, forKey: "terminal") }
+        defer { restore(originalRexArrangement, forKey: RexPlacementStorageKey.arrangement) }
 
         let emptyVariables: [String: Any] = [:]
         let request: [String: Any] = [
@@ -1471,6 +1473,10 @@ final class HostProtocolTests: XCTestCase {
                 return CmuxGroupedExecution(
                     results: [], path: .layoutCreate, didFallbackToTabs: false
                 )
+            },
+            runRexPaneBatch: { _ in
+                XCTFail("Rex tab arrangement must use the per-item runner")
+                return []
             }
         )
         try server.start()
@@ -1480,6 +1486,7 @@ final class HostProtocolTests: XCTestCase {
             try? FileManager.default.removeItem(atPath: directory)
         }
 
+        Settings.rexPlacementArrangement = RexPlacementArrangement.tab.rawValue
         for terminal: Terminal in [.iterm, .rex] {
             defaults.set(terminal.rawValue, forKey: "terminal")
             let relay = RelayAtTheDoor()

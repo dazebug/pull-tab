@@ -109,6 +109,11 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: CmuxPlacementStorageKey.arrangement) }
     }
 
+    static var rexPlacementArrangement: String {
+        get { rawString(forKey: RexPlacementStorageKey.arrangement) }
+        set { UserDefaults.standard.set(newValue, forKey: RexPlacementStorageKey.arrangement) }
+    }
+
     private static func rawString(forKey key: String) -> String {
         guard let stored = UserDefaults.standard.object(forKey: key) else { return "" }
         return stored as? String ?? String(describing: stored)
