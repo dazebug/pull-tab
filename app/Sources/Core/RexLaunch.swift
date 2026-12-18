@@ -4,14 +4,16 @@ public func runInRex(_ command: String, activation: TabActivation) throws -> Ter
     guard let cliPath = findRexCLI() else { throw TerminalError.rexNotFound }
     return try runInRex(
         command, activation: activation, rpc: RexRPC(cliPath: cliPath),
-        open: { path, arguments in
-            let result = try runProcess(path, arguments, timeout: 5)
-            guard result.status == 0 else {
-                throw RexControlError.commandFailed(result.status, result.stderr)
-            }
-        },
+        open: runRexAppOpen,
         now: { ProcessInfo.processInfo.systemUptime }, sleep: Thread.sleep(forTimeInterval:)
     )
+}
+
+func runRexAppOpen(_ path: String, _ arguments: [String]) throws {
+    let result = try runProcess(path, arguments, timeout: 5)
+    guard result.status == 0 else {
+        throw RexControlError.commandFailed(result.status, result.stderr)
+    }
 }
 
 func runInRex(
@@ -19,9 +21,8 @@ func runInRex(
     open: (String, [String]) throws -> Void,
     now: () -> TimeInterval, sleep: (TimeInterval) -> Void
 ) throws -> TerminalSessionHandle {
-    let layout = ["block": ["flavor": "com.superlogical.terminal.shell"]]
     let target = try prepareRexWindow(
-        layout: layout, activation: activation, rpc: rpc, open: open, now: now, sleep: sleep
+        layout: rexPaneLayout(itemCount: 1), activation: activation, rpc: rpc, open: open, now: now, sleep: sleep
     )
     return try sendRexCommand(
         command, sessionID: target.sessionID, blockID: target.window.firstBlockID,
@@ -32,14 +33,16 @@ func runInRex(
 func prepareRexWindow(
     layout: [String: Any], activation: TabActivation, rpc: RexRPC,
     open: (String, [String]) throws -> Void,
-    now: () -> TimeInterval, sleep: (TimeInterval) -> Void
+    now: () -> TimeInterval, sleep: (TimeInterval) -> Void,
+    deadlineExceeded: () -> Bool = { false }, reportInvalidCreatedWindow: Bool = false
 ) throws -> (sessionID: String, window: RexCreatedWindow) {
     func openApp() throws {
         try open("/usr/bin/open", ["-b", rexBundleID])
     }
 
     let client = try rexLaunchClient(
-        rpc: rpc, activation: activation, openApp: openApp, now: now, sleep: sleep
+        rpc: rpc, activation: activation, openApp: openApp, now: now, sleep: sleep,
+        deadlineExceeded: deadlineExceeded
     )
     if activation == .foreground {
         // Asked before anything is created: a refusal found afterwards would leave a tab behind.
@@ -56,7 +59,11 @@ func prepareRexWindow(
         throw TerminalError.backgroundNeedsARunningTerminal("Rex")
     }
 
-    let target = try createRexLaunchTarget(rpc: rpc, client: client, activation: activation, layout: layout)
+    let target = try createRexLaunchTarget(
+        rpc: rpc, client: client, activation: activation, layout: layout,
+        deadlineExceeded: deadlineExceeded, reportInvalidCreatedWindow: reportInvalidCreatedWindow
+    )
+    try checkRexBatchDeadline(deadlineExceeded)
     if activation == .foreground {
         do {
             _ = try rexClientPerformance(from: rpc.call(.clientPerform, parameters: [
@@ -66,6 +73,7 @@ func prepareRexWindow(
         } catch {
             checkoutLog("Rex created the tab, but session.select failed: \(errorMessage(error))")
         }
+        try checkRexBatchDeadline(deadlineExceeded)
         do {
             try openApp()
         } catch {
@@ -78,8 +86,10 @@ func prepareRexWindow(
 
 func sendRexCommand(
     _ command: String, sessionID: String, blockID: String, rpc: RexRPC,
-    now: () -> TimeInterval, sleep: (TimeInterval) -> Void
+    now: () -> TimeInterval, sleep: (TimeInterval) -> Void,
+    deadlineExceeded: () -> Bool = { false }
 ) throws -> TerminalSessionHandle {
+    try checkRexBatchDeadline(deadlineExceeded)
     let payload = command + claudeSubmitKey
     let gate = awaitShellReading(payloadByteCount: payload.utf8.count, now: now, sleep: sleep) {
         guard let response = try? rpc.call(
@@ -100,6 +110,7 @@ func sendRexCommand(
         throw TerminalError.rexRPCFailed("The Rex tab was left open. The shell-reading wait did not finish.")
     }
 
+    try checkRexBatchDeadline(deadlineExceeded)
     do {
         let response = try rpc.call(
             .write, sessionID: sessionID, blockID: blockID,
@@ -114,7 +125,7 @@ func sendRexCommand(
 
 private func rexLaunchClient(
     rpc: RexRPC, activation: TabActivation, openApp: () throws -> Void,
-    now: () -> TimeInterval, sleep: (TimeInterval) -> Void
+    now: () -> TimeInterval, sleep: (TimeInterval) -> Void, deadlineExceeded: () -> Bool
 ) throws -> RexLocalMacClient {
     func observe(timeout: TimeInterval = 5) throws -> RexLocalMacClient? {
         do {
@@ -128,6 +139,7 @@ private func rexLaunchClient(
 
     if let client = try observe() { return client }
     guard activation == .foreground else { throw TerminalError.backgroundNeedsARunningTerminal("Rex") }
+    try checkRexBatchDeadline(deadlineExceeded)
     do {
         try openApp()
     } catch {
@@ -137,6 +149,7 @@ private func rexLaunchClient(
     // The bound is a guess: Rex's cold start has not been timed (docs/context/rex-integration.md).
     let deadline = now() + 20
     while true {
+        try checkRexBatchDeadline(deadlineExceeded)
         let remaining = deadline - now()
         guard remaining > 0 else { break }
         if let client = try observe(timeout: min(5, remaining)) { return client }
@@ -147,7 +160,8 @@ private func rexLaunchClient(
 }
 
 private func createRexLaunchTarget(
-    rpc: RexRPC, client: RexLocalMacClient, activation: TabActivation, layout: [String: Any]
+    rpc: RexRPC, client: RexLocalMacClient, activation: TabActivation, layout: [String: Any],
+    deadlineExceeded: () -> Bool, reportInvalidCreatedWindow: Bool
 ) throws -> (sessionID: String, window: RexCreatedWindow) {
     let key = UUID().uuidString
     let method: RexAPIMethod
@@ -163,14 +177,20 @@ private func createRexLaunchTarget(
         parameters = ["idempotency_key": key, "initial_windows": [["layout": layout]]]
     }
 
+    try checkRexBatchDeadline(deadlineExceeded)
+    let response: String
     do {
-        let response: String
         do {
             response = try rpc.call(method, parameters: parameters)
         } catch RexControlError.subprocessFailed, RexControlError.replyLost {
             // The request may already have created the tab. Retry immediately with the same key.
             response = try rpc.call(method, parameters: parameters)
         }
+    } catch {
+        throw TerminalError.rexRPCFailed("\(method.rawValue): \(errorMessage(error))")
+    }
+
+    do {
         if let session = client.selectedSessionID {
             return (session, try rexCreatedWindow(from: response))
         }
@@ -185,6 +205,9 @@ private func createRexLaunchTarget(
         _ = try rexBlockArguments(.write, sessionID: session, blockID: window.firstBlockID)
         return (session, window)
     } catch {
-        throw TerminalError.rexRPCFailed("\(method.rawValue): \(errorMessage(error))")
+        let reason = "\(method.rawValue): \(errorMessage(error))"
+        throw TerminalError.rexRPCFailed(
+            reportInvalidCreatedWindow ? "The Rex tab was left open after an invalid creation response: \(reason)" : reason
+        )
     }
 }

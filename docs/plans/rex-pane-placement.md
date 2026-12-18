@@ -4,7 +4,7 @@
 - 대상: terminal-checkout · `app` (Core Rex 실행 · HostServer batch · 설정 창 GitHub pane) + 문서
 - 시작 커밋: c025f56
 - 기준 트리: `/Users/choongjaelee/Codes/terminal-checkout/.claude/worktrees/rex-panes-review` (`worktree-rex-panes-review`) · 작업 트리: `/Users/choongjaelee/Codes/terminal-checkout-rex-panes-work` (`rex-panes-work`)
-- 현재: R1 · 마지막 승격 77436bd · 리뷰 중 없음 · 게이트 그린 (CoreTests 595 · AppTests 249 · node 427)
+- 현재: R1 · 마지막 승격 06556e0 · 리뷰 중 없음 · 게이트 그린 (CoreTests 602 · AppTests 249 · node 427)
 - 최근 검증자 판정: 이 계획으로 시작하는 데 합의한다 — 위 6건 반영 조건. (드라이버 설계 리뷰)
 
 ## 배경 — 확인한 원천
@@ -75,8 +75,8 @@ GitHub 설정에서 두 배치를 선택할 수 있고 미리보기는 실제 �
 
 | # | 항목 | 부류 | 확정 결함 | 파일 집합 | 의존 | 상태 | 근거 | 승격 |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| 1 | 동작 변화 없는 추출. `RexLaunch.swift` 에서 단일 실행이 쓰는 준비·생성·전송을 그룹 실행도 부를 수 있는 함수로 뽑는다. 생성 함수는 layout을 인자로 받고 응답의 블록 전부를 돌려줄 수 있어야 한다. 기존 `RexLaunchTests` · `RexControlTests` · `RexClaudeIOTests` 가 테스트 파일 수정 없이 통과해야 한다. 새 테스트는 없다. | Core 리팩터 | (a) 생성 타깃이 첫 블록만 보관 | `app/Sources/Core/Rex{Launch,Control}.swift` | — | verified | `xcrun swiftc -frontend -parse app/Sources/Core/RexLaunch.swift app/Sources/Core/RexControl.swift` → 종료 0 (구문만) · `git diff --check` → 종료 0 재실행(드라이버): `swift test --package-path app` → 종료 0 · CoreTests 595 (1 skipped — Accessibility가 허용된 환경에서 Warp 탭을 여는 테스트가 스스로 건너뛴다) · AppTests 249 · 실패 0. 테스트 파일 변경 0 (`diff -rq`). | |
-| 1b | Rex pane 실행기. arrangement 파싱·25 한도·균형 layout과 `runRexPaneBatch` 를 추가한다. `RexLaunchTests` 의 `Calls` 하나를 여러 블록 주소에 쓸 수 있게 넓혀 재사용한다. N=3·25의 배열 순서, 응답 이상, 같은-key 재시도, 선검사 무부작용, 중간 gate/write 실패, gate 도중 만료 및 이미 전송된 항목의 결과 보존을 검증한다. | Core 실행 | (b) 그룹 gate·전송 경로 부재 | `app/Sources/Core/RexPlacement.swift` · `app/Tests/CoreTests/RexLaunchTests.swift` | 1의 공유 함수 | todo | | |
+| 1 | 동작 변화 없는 추출. `RexLaunch.swift` 에서 단일 실행이 쓰는 준비·생성·전송을 그룹 실행도 부를 수 있는 함수로 뽑는다. 생성 함수는 layout을 인자로 받고 응답의 블록 전부를 돌려줄 수 있어야 한다. 기존 `RexLaunchTests` · `RexControlTests` · `RexClaudeIOTests` 가 테스트 파일 수정 없이 통과해야 한다. 새 테스트는 없다. | Core 리팩터 | (a) 생성 타깃이 첫 블록만 보관 | `app/Sources/Core/Rex{Launch,Control}.swift` | — | cleared | `xcrun swiftc -frontend -parse app/Sources/Core/RexLaunch.swift app/Sources/Core/RexControl.swift` → 종료 0 (구문만) · `git diff --check` → 종료 0 재실행(드라이버): `swift test --package-path app` → 종료 0 · CoreTests 595 (1 skipped — Accessibility가 허용된 환경에서 Warp 탭을 여는 테스트가 스스로 건너뛴다) · AppTests 249 · 실패 0. 테스트 파일 변경 0 (`diff -rq`). | 06556e0 |
+| 1b | Rex pane 실행기. arrangement 파싱·25 한도·균형 layout과 `runRexPaneBatch` 를 추가한다. `RexLaunchTests` 의 `Calls` 하나를 여러 블록 주소에 쓸 수 있게 넓혀 재사용한다. N=3·25의 배열 순서, 응답 이상, 선검사 무부작용, 중간 gate/write 실패, gate 도중 만료 및 이미 전송된 항목의 결과 보존을 검증한다. | Core 실행 | (b) 그룹 gate·전송 경로 부재 | `app/Sources/Core/RexPlacement.swift` · `app/Sources/Core/RexLaunch.swift` · `app/Tests/CoreTests/RexLaunchTests.swift` | 1의 공유 함수 | verified | `xcrun swiftc -frontend -parse app/Sources/Core/RexPlacement.swift app/Sources/Core/RexLaunch.swift app/Tests/CoreTests/RexLaunchTests.swift` → 종료 0 (구문만) · `git diff --check` → 종료 0 · HEAD와 메서드 본문 대조 → 기존 9개 동일, 신규 7개 · 재실행(드라이버): `swift test --package-path app` → 종료 0 · CoreTests 602 (1 skipped) · AppTests 249 · 실패 0. 토글(드라이버, 스크래치 사본 `swift test --filter RexLaunchTests`, 16건 실행): ratio 0.5 → layout 테스트 red · 기본값 tab → 파싱 테스트 red · 블록 역순 대응 → 배경 테스트 red · 중복 ID 허용 → 응답 이상 테스트 red · 항목 격리 제거 → write 실패 테스트 red · 생성 뒤 기한 확인 제거 → 기한 테스트 red(생성 뒤 단언) · gate 뒤 기한 확인 제거 → 기한 테스트 red(gate 뒤 단언) · 선검사 생략 → 전경 테스트 red. 복원 후 16 green. | |
 | 2 | `runCmuxBatch` 의 준비·admission·timeline·결과 소비를 `runGroupedBatch` 로 옮긴다. 터미널별 어댑터는 prepared items, activation, 동일 deadline closure를 받아 순서 있는 handle 결과와 timeline·log 문구를 반환한다. Rex 문구에 cmux라는 낱말이 없어야 한다. 결과 개수가 다르면 admission 전부를 해제한 뒤 기존 `Request.handleRequest` 의 개수 불일치 처리를 유지한다. Rex 그룹 경로 선택은 `handleRequest` 호출 전에 큐 안에서 읽은 `rexPlacement.arrangement` 와 요청의 원시 `items` 배열 길이로 정한다. 터미널이 Rex이고 `items` 가 배열이며 arrangement가 pane이고 길이가 pane 한도 이하일 때만 `runBatch` 를 준다. tab 선택과 한도 초과는 `runBatch = nil` 로 기존 per-item 경로를 탄다. 그룹 클로저 안에서 per-item 실행을 재구현하지 않는다. 별도 Rex framed 요청 테스트에서 기본 pane, tab/단일 우회, mixed 결과 및 admission을 검증한다. | Host 배치 접속 | (a) Rex batch 훅 부재 (b) 그룹 준비·완료 처리의 cmux 전용 결합 (c) 그룹 처리의 timeline·log 문구가 cmux 고정 | `app/Sources/App/{HostServer,Settings}.swift` · `app/Tests/AppTests/RexBatchProtocolTests.swift` | 1·1b의 실행기·파싱·한도 계약 | todo | | |
 | 3 | GitHub 설정에서 기존 arrangement 컨트롤의 선택지와 저장 액션을 표시 중인 터미널에 맞춘다. Rex는 두 세그먼트와 identity/name/hint 숨김, cmux는 기존 세 세그먼트와 draft 보존. `SetupWindowPresentation` 은 Rex pane과 일반 행별 탭 목적지를 모델링한다. Rex pane 그림은 새 탭 하나 아래 같은 순서의 세 pane을 균형 분할하고 cmux sidebar를 그리지 않는다. tab 그림은 기존 행별 탭을 쓴다. `app.setup.github.batch.arrangement` · `app.setup.github.arrangement.{pane,tab}` · `app.setup.preview.general.newTab` · `app.setup.github.effect.nonCmux` 를 재사용하고 `app.setup.github.effect.rex.pane` 한 문장만 5개 앱 로케일에 추가한다. 화면 캡션과 접근성 설명이 같은 resolver를 쓴다. `Localization.swift` 의 기존 조회와 오류 번역 경로를 재사용한다. 설정 전환·즉시 저장·키 격리·목적지를 기존 AppKit 테스트 경계에서 검증한다. | 설정·미리보기 | (a) Rex 배치 선택 부재 (b) Rex 미리보기가 행별 탭에 고정 | `app/Sources/App/SetupWindow{GitHubPane,Presentation,PreviewView,Controller}.swift` · `app/Sources/App/Resources/*.lproj/Localizable.strings` · `app/Tests/AppTests/{SetupWindowGitHubPaneTests,SetupWindowPresentationTests}.swift` | 1·1b의 arrangement 계약, 2의 저장 접근자 | todo | | |
 | 4 | README 네 언어에 기본 pane과 tab 선택을 설명한다. Rex 결정 기록에는 실측된 DFS 순서·비율·같은-key 재현과 미측정 범위를 남긴다. 체크리스트의 기존 Rex 탭 전용 batch 항목을 pane·tab·전경·배경·Claude 표식 oracle로 갱신하고, 실제 브라우저 버튼과 세션 없는 전경의 `session.create` split 및 같은 key 재생을 수기 항목으로 둔다. `CLAUDE.md` 에는 코드만으로 확인하기 어려운 블록 순서 계약과 키 재생 실측 함정만 남긴다. | 사용자 문서·검증 기록 | — | `README.md` · `README.ko.md` · `README.ja.md` · `README.zh-Hant.md` · `docs/context/rex-integration.md` · `docs/new-terminal-checklist.md` · `CLAUDE.md` | 1·1b·2·3의 실제 동작 및 드라이버 실측 | todo | | |
@@ -99,9 +99,14 @@ GitHub 설정에서 두 배치를 선택할 수 있고 미리보기는 실제 �
 
 | 대상 | 판정 | 코드로 알 수 없는 이유 또는 `파일:행` |
 |:--|:--|:--|
-| Rex 단일 실행과 생성 파서의 호출부 | 기존 호출 계약 유지 | `app/Sources/Core/TerminalRunner.swift:365` 와 `app/Tests/CoreTests/RexLaunchTests.swift:63` 은 기존 `runInRex` 오버로드를 호출한다. `rexLaunchClient` 의 유일한 호출부가 `prepareRexWindow` 로 이동하며 시그니처는 같다. `createRexLaunchTarget` 는 그 함수에서만 호출되며 layout을 받아 전체 블록 목록을 돌려준다. 단일 실행은 검증된 첫 ID를 전송에 쓰고, `app/Tests/CoreTests/RexControlTests.swift:195` 의 `rexNewWindow` 계약도 같은 파서에서 유지된다. `app/Tests/CoreTests/RexClaudeIOTests.swift` 는 이 함수들을 직접 호출하지 않는다. |
-| Rex 기존 세션 → layout, 전경 세션 없음 → initial layout | 항목 1·1b | `app/Sources/Core/RexLaunch.swift:118` |
+| Rex 단일 실행과 생성 파서의 호출부 | 기존 호출 계약 유지 | `app/Sources/Core/TerminalRunner.swift:365` · `app/Tests/CoreTests/RexLaunchTests.swift:63` · `app/Tests/CoreTests/RexControlTests.swift:195` |
+| Rex 기존 세션 → layout, 전경 세션 없음 → initial layout | 항목 1·1b | `app/Sources/Core/RexLaunch.swift:171` |
 | Rex layout 순서 → gate → write → handle | 항목 1·1b | 드라이버가 `session.view` 에서 N=3·25 DFS 순서를 응답과 대조했다. |
+| `runRexPaneBatch` 의 항목과 블록 매핑 | 전체 ID 검증 후 응답 순서로 대응 | `app/Sources/Core/RexPlacement.swift:79` · 개수·유효성·유일성 확인이 끝난 뒤에만 명령과 블록을 같은 인덱스로 묶는다. |
+| 그룹 시작 및 `prepareRexWindow` 의 최초 앱 실행 | 기한 확인 | `app/Sources/Core/RexPlacement.swift:69` · `app/Sources/Core/RexLaunch.swift:142` |
+| `prepareRexWindow` 의 `session.new_window` 또는 `session.create` | 최초 호출 직전 기한 확인, 같은 key 복구 1회는 예외 | `app/Sources/Core/RexLaunch.swift:180` |
+| `prepareRexWindow` 의 `session.select` 및 전경 앱 활성화 | 생성 후 선택 전 및 선택 후 활성화 전 각각 기한 확인 | `app/Sources/Core/RexLaunch.swift:66` · `app/Sources/Core/RexLaunch.swift:76` |
+| `sendRexCommand` 의 항목별 `write` | gate 전 및 gate 반환 후 write 전 기한 확인 | `app/Sources/Core/RexLaunch.swift:92` · `app/Sources/Core/RexLaunch.swift:113` |
 | HostServer의 cmux 그룹·Rex pane 그룹·Rex tab 및 한도 fallback | 항목 2 | `app/Sources/App/HostServer.swift:234` |
 | 단일 실행과 다른 터미널 | 기존 경로 유지 | `app/Sources/Core/TerminalRunner.swift:365` |
 | Claude argv·typed, tty와 화면·blob의 블록 주소, 전달별 상태 | 기존 경로 재사용 | `app/Sources/Core/ClaudeInjector.swift:1167` · `app/Sources/Core/RexClaudeIO.swift:3` |
@@ -118,6 +123,15 @@ GitHub 설정에서 두 배치를 선택할 수 있고 미리보기는 실제 �
 - 처리: (1) 항목 1을 1·1b로 분할 (2) 라우팅을 `handleRequest` 호출 전 결정으로 명시 (3) oracle을 headless 서버 framed 요청으로 교체 (4) 불변 원칙 추가 (5) 항목 2 확정 결함 (c) 추가 (6) 닫지 않는다 — 원장 행 D7
 - 실측: `node --test` 427 통과, 실패 0 · `node tools/check-locales.js` 종료 0, 다섯 카탈로그 일치. `swift build --build-tests --package-path /Users/choongjaelee/Codes/terminal-checkout-rex-panes-work/app` 종료 1, 사용자 모듈 캐시 출력 경로에서 `Operation not permitted` · 원문 `.git/rex-pane-swift-build.log`.
 - 판정: "이 계획으로 시작하는 데 합의한다 — 위 6건 반영 조건." (드라이버)
+
+### R1
+
+#### 리뷰 1 — 증분 · 06556e0 · 승격 07:35 · 리뷰 07:32∼07:35 · 왕복 1
+
+- 차단: 없음 (리팩터 — 확정 결함 (a) 생성 타깃이 첫 블록만 보관)
+- 수정: 항목 1, `prepareRexWindow` · `sendRexCommand` · `rexCreatedWindow` 추출 (배정 07:31 · 완료 07:31)
+- 실측: `swift test --package-path app` 종료 0 · CoreTests 595 (1 skipped) · AppTests 249 · 테스트 파일 변경 0
+- 판정: "항목 1 확인 — 추출만이고 호출 순서·인자·오류 문구가 같다(기존 Rex 테스트 무수정 통과). 새 표면 `RexCreatedWindow.blockIDs` 는 아직 소비자가 없어 다음 항목에서 검증한다." → 항목 1 `cleared`
 
 ## 열린 질문
 

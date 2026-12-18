@@ -13,9 +13,12 @@ final class RexLaunchTests: XCTestCase {
         struct Entry {
             let method: String
             let params: [String: Any]
+            var blockID: String? = nil
         }
 
         var entries: [Entry] = []
+        var blockIDs: [String?] = ["block:456"]
+        var blockOverride: ((Entry) -> (Int32, String, String)?)?
         var time: TimeInterval = 0
         var methods: [String] { entries.map(\.method) }
         var overrides: ((String) throws -> (Int32, String, String)?)?
@@ -25,10 +28,14 @@ final class RexLaunchTests: XCTestCase {
             XCTAssertGreaterThan(timeout, 0)
             let method = args[1] == "api" ? args[3] : args[7]
             let params = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: Any])
+            var entry = Entry(method: method, params: params)
             if args[1] == "block" {
-                XCTAssertEqual(Array(args[3...6]), ["-s", "session:123", "-b", "block:456"])
+                XCTAssertEqual(Array(args[3...5]), ["-s", "session:123", "-b"])
+                XCTAssertTrue(blockIDs.contains(args[6]))
+                entry.blockID = args[6]
             }
-            entries.append(Entry(method: method, params: params))
+            entries.append(entry)
+            if entry.blockID != nil, let response = blockOverride?(entry) { return response }
             if let response = try overrides?(method) { return response }
             switch method {
             case "client.list":
@@ -36,7 +43,8 @@ final class RexLaunchTests: XCTestCase {
             case "client.perform":
                 return (0, #"{"performed_by":"client:123"}"#, "")
             case "session.new_window":
-                return (0, #"{"window_id":"window:abc","block_ids":["block:456"],"revision":2}"#, "")
+                let ids = try JSONEncoder().encode(blockIDs)
+                return (0, #"{"window_id":"window:abc","block_ids":\#(String(decoding: ids, as: UTF8.self)),"revision":2}"#, "")
             case "session.create":
                 return (0, #"{"session_id":"session:123","initial_windows":[{"window_id":"window:abc","block_ids":["block:456"]}]}"#, "")
             case "input_mode":
@@ -241,5 +249,196 @@ final class RexLaunchTests: XCTestCase {
             let selection = calls.entries.last { $0.method == "client.perform" }
             XCTAssertEqual(selection?.params["args"] as? [String: String], ["session_id": session, "window_id": window])
         }
+    }
+    private let paneBlocks = ["block:abc", "block:456", "block:123"]
+    private let paneCommands = ["printf 'first'", "printf '둘째'", "printf 'third'"]
+
+    private func launchPanes(
+        _ calls: Calls, activation: TabActivation = .background,
+        deadlineExceeded: () -> Bool = { false }
+    ) -> [Result<TerminalSessionHandle, Error>] {
+        runRexPaneBatch(
+            paneCommands, activation: activation,
+            rpc: RexRPC(cliPath: "/test/rex", run: calls.run),
+            open: calls.open, now: { calls.time }, sleep: { calls.time += $0 },
+            deadlineExceeded: deadlineExceeded
+        )
+    }
+
+    private func launchedBlock(_ result: Result<TerminalSessionHandle, Error>) throws -> String {
+        guard case let .rex(actualSession, blockID, cli) = try result.get() else {
+            XCTFail("Expected a Rex handle")
+            return ""
+        }
+        XCTAssertEqual(actualSession, session)
+        XCTAssertEqual(cli, "/test/rex")
+        return blockID
+    }
+
+    private func assertDeadlineFailure(
+        _ result: Result<TerminalSessionHandle, Error>, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        guard case .failure(CommandError.badRequest(let message)) = result else {
+            return XCTFail("Expected deadline failure, got \(result)", file: file, line: line)
+        }
+        XCTAssertEqual(message, batchResponseDeadlineExceededMessage, file: file, line: line)
+    }
+
+    func testPaneLayoutBalancesEverySplitInDepthFirstOrder() throws {
+        func check(_ layout: [String: Any], count: Int, depth: Int = 0) throws -> Int {
+            if count == 1 {
+                XCTAssertEqual(layout as? [String: [String: String]], [
+                    "block": ["flavor": "com.superlogical.terminal.shell"],
+                ])
+                return 1
+            }
+            XCTAssertEqual(Set(layout.keys), ["split"])
+            let split = try XCTUnwrap(layout["split"] as? [String: Any])
+            XCTAssertEqual(Set(split.keys), ["direction", "ratio", "before", "after"])
+            XCTAssertEqual(split["direction"] as? String, depth.isMultiple(of: 2) ? "horizontal" : "vertical")
+            let first = (count + 1) / 2
+            XCTAssertEqual(try XCTUnwrap(split["ratio"] as? Double), Double(first) / Double(count), accuracy: 1e-12)
+            let before = try XCTUnwrap(split["before"] as? [String: Any])
+            let after = try XCTUnwrap(split["after"] as? [String: Any])
+            return try check(before, count: first, depth: depth + 1)
+                + check(after, count: count - first, depth: depth + 1)
+        }
+        XCTAssertEqual(try check(rexPaneLayout(itemCount: 3), count: 3), 3)
+        XCTAssertEqual(try check(rexPaneLayout(itemCount: 25), count: 25), 25)
+    }
+
+    func testRexArrangementDefaultsAndPaneRoutingBounds() {
+        XCTAssertEqual(RexPlacementStorageKey.arrangement, "rexPlacement.arrangement")
+        for raw: String? in [nil, "", "workspace-per-item", "pane", "PANE"] {
+            XCTAssertEqual(RexPlacementArrangement(storedValue: raw), .pane)
+        }
+        XCTAssertEqual(RexPlacementArrangement(storedValue: "tab"), .tab)
+        XCTAssertEqual(rexPaneItemLimit, 25)
+        for (count, expected) in [(0, false), (1, true), (25, true), (26, false)] {
+            XCTAssertEqual(shouldRunRexPaneBatch(arrangement: .pane, itemCount: count), expected)
+        }
+        XCTAssertFalse(shouldRunRexPaneBatch(arrangement: .tab, itemCount: 3))
+    }
+
+    func testBackgroundPaneBatchCreatesOneLayoutAndWritesInResponseOrder() throws {
+        let calls = Calls()
+        calls.blockIDs = paneBlocks.map(Optional.some)
+        let results = launchPanes(calls)
+        XCTAssertEqual(calls.methods, [
+            "client.list", "session.new_window", "input_mode", "write", "input_mode", "write", "input_mode", "write",
+        ])
+        let create = try XCTUnwrap(calls.entries.first { $0.method == "session.new_window" }?.params)
+        XCTAssertEqual(create["focus"] as? Bool, false)
+        XCTAssertEqual(create["session_id"] as? String, session)
+        XCTAssertNotNil(UUID(uuidString: create["idempotency_key"] as? String ?? ""))
+        let layout = try XCTUnwrap(create["layout"] as? [String: Any])
+        XCTAssertEqual(layout as NSDictionary, rexPaneLayout(itemCount: 3) as NSDictionary)
+        let writes = calls.entries.filter { $0.method == "write" }
+        XCTAssertEqual(writes.map(\.blockID), paneBlocks.map(Optional.some))
+        XCTAssertEqual(writes.map { $0.params["data"] as? String }, paneCommands.map { $0 + "\r" })
+        XCTAssertEqual(try results.map(launchedBlock), paneBlocks)
+    }
+
+    func testForegroundPaneBatchChecksPermissionSelectsAndActivatesOnce() throws {
+        let calls = Calls()
+        calls.blockIDs = paneBlocks.map(Optional.some)
+        XCTAssertEqual(try launchPanes(calls, activation: .foreground).map(launchedBlock), paneBlocks)
+        XCTAssertEqual(calls.methods, [
+            "client.list", "client.perform", "session.new_window", "client.perform", "open",
+            "input_mode", "write", "input_mode", "write", "input_mode", "write",
+        ])
+        let actions = calls.entries.filter { $0.method == "client.perform" }
+        XCTAssertEqual(actions.map { $0.params["action"] as? String }, ["client.update.status", "session.select"])
+        XCTAssertEqual(calls.entries.first { $0.method == "session.new_window" }?.params["focus"] as? Bool, true)
+        XCTAssertEqual(actions.last?.params["args"] as? [String: String], ["session_id": session, "window_id": window])
+
+        let denied = Calls()
+        denied.overrides = { method in
+            guard method == "client.perform" else { return nil }
+            return (1, "", #"Error: stream response "control-1" failed: Rex.app is not accepting actions. Turn on Remote Control in its Settings under General. (status=403 code=refused)"#)
+        }
+        let results = launchPanes(denied, activation: .foreground)
+        XCTAssertEqual(denied.methods, ["client.list", "client.perform"])
+        XCTAssertEqual(results.count, 3)
+        for result in results {
+            guard case .failure(TerminalError.rexRemoteControlOff) = result else {
+                return XCTFail("Expected Remote Control refusal")
+            }
+        }
+    }
+
+    func testUnusablePaneBlockIDsFailTheWholeBatchBeforeAnyWrite() {
+        for blockIDs: [String?] in [
+            [paneBlocks[0], paneBlocks[1]],
+            [paneBlocks[0], nil, paneBlocks[2]],
+            [paneBlocks[0], paneBlocks[1], paneBlocks[0]],
+            [nil, paneBlocks[1], paneBlocks[2]],
+            [paneBlocks[0], "invalid", paneBlocks[2]],
+        ] {
+            let calls = Calls()
+            calls.blockIDs = blockIDs
+            let results = launchPanes(calls)
+            XCTAssertEqual(calls.methods, ["client.list", "session.new_window"])
+            XCTAssertEqual(results.count, 3)
+            for result in results {
+                guard case .failure(TerminalError.rexRPCFailed(let message)) = result else {
+                    return XCTFail("Expected Rex response failure")
+                }
+                XCTAssertTrue(message.contains("The Rex tab was left open"), message)
+            }
+        }
+    }
+
+    func testPaneWriteFailureLeavesTheOtherItemsSuccessful() throws {
+        let calls = Calls()
+        calls.blockIDs = paneBlocks.map(Optional.some)
+        calls.blockOverride = { [paneBlocks] entry in
+            guard entry.method == "write", entry.blockID == paneBlocks[1] else { return nil }
+            return (0, #"{"bytes_written":0}"#, "")
+        }
+        let results = launchPanes(calls)
+        guard results.count == 3 else { return XCTFail("Expected three item results") }
+        XCTAssertEqual(try launchedBlock(results[0]), paneBlocks[0])
+        guard case .failure(TerminalError.rexRPCFailed(let message)) = results[1] else {
+            return XCTFail("Expected write failure for the middle pane")
+        }
+        XCTAssertTrue(message.contains("write failure"), message)
+        XCTAssertEqual(try launchedBlock(results[2]), paneBlocks[2])
+        XCTAssertEqual(calls.entries.filter { $0.method == "write" }.map(\.blockID), paneBlocks.map(Optional.some))
+    }
+
+    func testPaneBatchDeadlinePreservesCompletedWritesAndStopsUnstartedEffects() throws {
+        let expired = Calls()
+        let expiredResults = launchPanes(expired, activation: .foreground, deadlineExceeded: { true })
+        XCTAssertEqual(expiredResults.count, 3)
+        expiredResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertTrue(expired.entries.isEmpty)
+
+        let beforeCreate = Calls()
+        let beforeCreateResults = launchPanes(beforeCreate, activation: .foreground) {
+            beforeCreate.methods.contains("client.perform")
+        }
+        XCTAssertEqual(beforeCreateResults.count, 3)
+        beforeCreateResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(beforeCreate.methods, ["client.list", "client.perform"])
+
+        let afterCreate = Calls()
+        afterCreate.blockIDs = paneBlocks.map(Optional.some)
+        let afterCreateResults = launchPanes(afterCreate, activation: .foreground) {
+            afterCreate.methods.contains("session.new_window")
+        }
+        XCTAssertEqual(afterCreateResults.count, 3)
+        afterCreateResults.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(afterCreate.methods, ["client.list", "client.perform", "session.new_window"])
+
+        let afterGate = Calls()
+        afterGate.blockIDs = paneBlocks.map(Optional.some)
+        let afterGateResults = launchPanes(afterGate) {
+            afterGate.entries.contains { $0.method == "input_mode" && $0.blockID == self.paneBlocks[1] }
+        }
+        XCTAssertEqual(afterGateResults.count, 3)
+        XCTAssertEqual(try launchedBlock(XCTUnwrap(afterGateResults.first)), paneBlocks[0])
+        afterGateResults.dropFirst().forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(afterGate.methods, ["client.list", "session.new_window", "input_mode", "write", "input_mode"])
     }
 }
