@@ -285,16 +285,6 @@ public func classifyRexConnectionStatus(
     }
 }
 
-public struct RexWindowTarget: Equatable {
-    public let windowID: String
-    public let blockID: String
-}
-
-public func rexNewWindow(from json: String) throws -> RexWindowTarget {
-    let window = try rexCreatedWindow(from: json)
-    return RexWindowTarget(windowID: window.windowID, blockID: window.firstBlockID)
-}
-
 struct RexCreatedWindow {
     let windowID: String
     let firstBlockID: String
