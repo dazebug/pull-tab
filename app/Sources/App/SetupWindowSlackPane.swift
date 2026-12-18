@@ -31,7 +31,7 @@ func setupWindowSlackPreviewCaption(_ sentence: SetupWindowEffectSentence) -> St
     switch sentence {
     case .slackClaudeInWorkingFolder:
         return localized("app.setup.preview.slack.caption")
-    case .general, .githubRowsOpenNewTabs, .githubCmuxBatch:
+    case .general, .githubRowsOpenNewTabs, .githubRowsOpenPanesInNewTab, .githubCmuxBatch:
         preconditionFailure("the Slack pane received a non-Slack effect sentence")
     }
 }

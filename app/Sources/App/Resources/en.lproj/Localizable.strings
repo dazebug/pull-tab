@@ -228,6 +228,7 @@
 "app.setup.github.batch.workspace" = "Workspace";
 "app.setup.github.effect.nonCmux" = "Running several list items opens a new tab for each row.";
 "app.setup.github.effect.pane.new" = "Each selected row opens in a pane in one new workspace.";
+"app.setup.github.effect.rex.pane" = "Each selected row opens in a pane in one new tab.";
 "app.setup.github.effect.pane.named" = "If a workspace named “%@” exists, its original pane stays as-is and each row adds a pane; otherwise, a workspace with that name is created.";
 "app.setup.github.effect.tab.new" = "Each selected row opens in a tab in one new workspace.";
 "app.setup.github.effect.tab.named" = "If a workspace named “%@” exists, its original tab stays as-is and each row adds a tab; otherwise, a workspace with that name is created.";

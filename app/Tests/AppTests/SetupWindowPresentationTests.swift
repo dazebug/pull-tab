@@ -120,15 +120,33 @@ final class SetupWindowPresentationTests: XCTestCase {
         XCTAssertTrue(problems(.notRunning, terminal: .wezterm).isEmpty)
     }
 
-    func testRexPreviewsUseTabsAndRespectTheActivationChoice() {
+    func testRexGeneralPreviewUsesATabAndRespectsTheActivationChoice() {
         let previews = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
             selectedTerminal: .rex, tabActivation: .background
         )).previews
         XCTAssertEqual(previews.general.terminal, .rex)
         XCTAssertEqual(previews.general.destination, .newTab)
         XCTAssertEqual(previews.general.frontmostScreen, .existingScreen)
-        XCTAssertEqual(previews.github.destination, .newTabPerRow)
-        XCTAssertEqual(previews.github.rowNumbers, [1, 2, 3])
+    }
+
+    func testRexGitHubPreviewUsesItsOwnArrangement() {
+        let rows = [1, 2, 3]
+        for raw: String? in [nil, "pane", "tab"] {
+            let preview = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
+                selectedTerminal: .rex,
+                cmuxIdentityMode: "fixed-name",
+                cmuxFixedName: "Design",
+                cmuxArrangement: CmuxPlacementArrangement.tabPerItem.rawValue,
+                rexArrangement: raw
+            )).previews.github
+
+            XCTAssertEqual(preview.rowNumbers, rows)
+            XCTAssertEqual(preview.destination, raw == "tab" ? .newTabPerRow : .panesInNewTab)
+            let expected = raw == "tab"
+                ? localized("app.setup.github.effect.nonCmux")
+                : localized("app.setup.github.effect.rex.pane")
+            XCTAssertEqual(setupWindowGitHubEffectSentence(preview.effectSentence), expected)
+        }
     }
 
     func testCmuxAccessDeniedAndNotRunningRemainDifferentProblems() {

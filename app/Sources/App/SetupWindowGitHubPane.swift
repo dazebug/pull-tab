@@ -13,7 +13,7 @@ struct SetupWindowGitHubPaneState {
 enum SetupWindowGitHubAction: CaseIterable, Hashable {
     case chooseBaseDirectory
     case baseDirectoryEdited
-    case cmuxPlacementArrangementChanged
+    case placementArrangementChanged
     case cmuxPlacementIdentityChanged
     case cmuxPlacementNameEdited
 }
@@ -22,6 +22,8 @@ func setupWindowGitHubEffectSentence(_ sentence: SetupWindowEffectSentence) -> S
     switch sentence {
     case .githubRowsOpenNewTabs:
         return localized("app.setup.github.effect.nonCmux")
+    case .githubRowsOpenPanesInNewTab:
+        return localized("app.setup.github.effect.rex.pane")
     case .githubCmuxBatch(_, let arrangement, let identity):
         switch (arrangement, identity) {
         case (.panePerItem, .alwaysNew):
@@ -67,7 +69,7 @@ final class SetupWindowGitHubPane: NSView {
     private let selectors: [SetupWindowGitHubAction: Selector]
     private let baseDirectoryNoticeDot = SetupWindowGitHubStatusDot()
     private let baseDirectoryNoticeRow = NSStackView()
-    private let cmuxSection = NSStackView()
+    private let placementSection = NSStackView()
     private let contentStack = NSStackView()
     private let leftColumn = NSStackView()
     private var drawnBaseDirectory: String?
@@ -103,7 +105,7 @@ final class SetupWindowGitHubPane: NSView {
         widthAnchor.constraint(equalToConstant: 720).isActive = true
 
         buildBaseDirectoryControls()
-        buildCmuxControls()
+        buildPlacementControls()
         buildPreviewColumn()
         buildLayout()
         update(state)
@@ -113,7 +115,7 @@ final class SetupWindowGitHubPane: NSView {
 
     var baseDirectoryNoticeTextForTesting: String { baseDirectoryNoticeLabel.stringValue }
     var baseDirectoryNoticeRowIsHiddenForTesting: Bool { baseDirectoryNoticeRow.isHidden }
-    var cmuxSectionIsHiddenForTesting: Bool { cmuxSection.isHidden }
+    var cmuxSectionIsHiddenForTesting: Bool { placementSection.isHidden }
     var workspaceNameHintIsHiddenForTesting: Bool { emptyWorkspaceNameHint.isHidden }
     var effectSentenceForTesting: String {
         setupWindowGitHubEffectSentence(currentGitHubPreview.effectSentence)
@@ -129,7 +131,7 @@ final class SetupWindowGitHubPane: NSView {
         [
             (chooseBaseDirectoryButton, .chooseBaseDirectory),
             (baseDirectoryField, .baseDirectoryEdited),
-            (arrangementSegment, .cmuxPlacementArrangementChanged),
+            (arrangementSegment, .placementArrangementChanged),
             (identitySegment, .cmuxPlacementIdentityChanged),
             (workspaceNameField, .cmuxPlacementNameEdited),
         ]
@@ -158,7 +160,7 @@ final class SetupWindowGitHubPane: NSView {
         currentGitHubPreview = state.presentation.previews.github
         previewView.update(githubModel: currentGitHubPreview)
         updateBaseDirectoryNotice(state)
-        updateCmuxControls(state)
+        updatePlacementControls(state)
         updatePreviewTitle(currentGitHubPreview)
     }
 
@@ -220,7 +222,7 @@ final class SetupWindowGitHubPane: NSView {
     private let previewColumn = NSStackView()
     private let previewCaption = makeSetupWindowWrappingLabel()
 
-    private func buildCmuxControls() {
+    private func buildPlacementControls() {
         let sectionTitle = NSTextField(labelWithString: localized("app.setup.github.batch.title"))
         sectionTitle.font = Theme.ui(12, .semibold)
         sectionTitle.textColor = Theme.text
@@ -228,14 +230,12 @@ final class SetupWindowGitHubPane: NSView {
         let arrangementTitle = NSTextField(labelWithString: localized("app.setup.github.batch.arrangement"))
         arrangementTitle.font = Theme.ui(11, .medium)
         arrangementTitle.textColor = Theme.textDim
-        arrangementSegment.setLabel(localized("app.setup.github.arrangement.pane"), forSegment: 0)
-        arrangementSegment.setLabel(localized("app.setup.github.arrangement.tab"), forSegment: 1)
-        arrangementSegment.setLabel(localized("app.setup.github.batch.workspace"), forSegment: 2)
+        configureArrangementSegments(includesWorkspace: true)
         arrangementSegment.segmentStyle = .rounded
         arrangementSegment.target = actionTarget
-        arrangementSegment.action = selectors[.cmuxPlacementArrangementChanged]
+        arrangementSegment.action = selectors[.placementArrangementChanged]
         arrangementSegment.identifier = setupWindowControlRole(
-            selectors[.cmuxPlacementArrangementChanged]!
+            selectors[.placementArrangementChanged]!
         )
         arrangementSegment.setAccessibilityLabel(localized("app.setup.github.batch.arrangement"))
         arrangementRow.orientation = .horizontal
@@ -279,13 +279,13 @@ final class SetupWindowGitHubPane: NSView {
         identityRow.addArrangedSubview(identityChoiceRow)
         identityRow.addArrangedSubview(workspaceNameField)
 
-        cmuxSection.orientation = .vertical
-        cmuxSection.alignment = .leading
-        cmuxSection.spacing = 8
-        cmuxSection.addArrangedSubview(sectionTitle)
-        cmuxSection.addArrangedSubview(arrangementRow)
-        cmuxSection.addArrangedSubview(identityRow)
-        cmuxSection.addArrangedSubview(emptyWorkspaceNameHint)
+        placementSection.orientation = .vertical
+        placementSection.alignment = .leading
+        placementSection.spacing = 8
+        placementSection.addArrangedSubview(sectionTitle)
+        placementSection.addArrangedSubview(arrangementRow)
+        placementSection.addArrangedSubview(identityRow)
+        placementSection.addArrangedSubview(emptyWorkspaceNameHint)
     }
 
     private func buildPreviewColumn() {
@@ -306,7 +306,7 @@ final class SetupWindowGitHubPane: NSView {
 
     private func buildLayout() {
         leftColumn.addArrangedSubview(folderSection)
-        leftColumn.addArrangedSubview(cmuxSection)
+        leftColumn.addArrangedSubview(placementSection)
         leftColumn.orientation = .vertical
         leftColumn.alignment = .leading
         leftColumn.distribution = .fill
@@ -374,14 +374,25 @@ final class SetupWindowGitHubPane: NSView {
         baseDirectoryNoticeRow.isHidden = false
     }
 
-    private func updateCmuxControls(_ state: SetupWindowGitHubPaneState) {
+    private func updatePlacementControls(_ state: SetupWindowGitHubPaneState) {
         let preview = state.presentation.previews.github
-        guard case .cmux(let arrangement, _, _) = preview.destination else {
-            cmuxSection.isHidden = true
+        if preview.terminal == .rex {
+            placementSection.isHidden = false
+            configureArrangementSegments(includesWorkspace: false)
+            arrangementSegment.selectedSegment = preview.destination == .panesInNewTab ? 0 : 1
+            identityRow.isHidden = true
+            workspaceNameField.isHidden = true
+            emptyWorkspaceNameHint.isHidden = true
             return
         }
-        cmuxSection.isHidden = false
+        guard case .cmux(let arrangement, _, _) = preview.destination else {
+            placementSection.isHidden = true
+            return
+        }
+        placementSection.isHidden = false
+        configureArrangementSegments(includesWorkspace: true)
         arrangementSegment.selectedSegment = Self.segmentIndex(for: arrangement)
+        identityRow.isHidden = false
 
         let identityDisabled = arrangement == .workspacePerItem
         identitySegment.isEnabled = !identityDisabled
@@ -396,6 +407,15 @@ final class SetupWindowGitHubPane: NSView {
         identitySegment.setAccessibilityValue(
             identitySegment.label(forSegment: identitySegment.selectedSegment)
         )
+    }
+
+    private func configureArrangementSegments(includesWorkspace: Bool) {
+        arrangementSegment.segmentCount = includesWorkspace ? 3 : 2
+        arrangementSegment.setLabel(localized("app.setup.github.arrangement.pane"), forSegment: 0)
+        arrangementSegment.setLabel(localized("app.setup.github.arrangement.tab"), forSegment: 1)
+        if includesWorkspace {
+            arrangementSegment.setLabel(localized("app.setup.github.batch.workspace"), forSegment: 2)
+        }
     }
 
     private func updatePreviewTitle(_ preview: SetupWindowGitHubPreview) {

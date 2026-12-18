@@ -85,6 +85,7 @@ struct SetupWindowSnapshot {
     let cmuxIdentityMode: String?
     let cmuxFixedName: String?
     let cmuxArrangement: String?
+    let rexArrangement: String?
     let guideWasReopened: Bool
 
     init(
@@ -107,6 +108,7 @@ struct SetupWindowSnapshot {
         cmuxIdentityMode: String? = nil,
         cmuxFixedName: String? = nil,
         cmuxArrangement: String? = nil,
+        rexArrangement: String? = nil,
         guideWasReopened: Bool = false
     ) {
         self.manifest = manifest
@@ -128,6 +130,7 @@ struct SetupWindowSnapshot {
         self.cmuxIdentityMode = cmuxIdentityMode
         self.cmuxFixedName = cmuxFixedName
         self.cmuxArrangement = cmuxArrangement
+        self.rexArrangement = rexArrangement
         self.guideWasReopened = guideWasReopened
     }
 
@@ -252,6 +255,7 @@ enum SetupWindowWorkspacePreviewIdentity: Equatable {
 
 enum SetupWindowGitHubPreviewDestination: Equatable {
     case newTabPerRow
+    case panesInNewTab
     case cmux(
         arrangement: CmuxPlacementArrangement,
         identity: SetupWindowWorkspacePreviewIdentity,
@@ -302,6 +306,7 @@ enum SetupWindowEffectSentence: Equatable {
         frontmostScreen: SetupWindowFrontmostScreen
     )
     case githubRowsOpenNewTabs(rowNumbers: [Int])
+    case githubRowsOpenPanesInNewTab(rowNumbers: [Int])
     case githubCmuxBatch(
         rowNumbers: [Int],
         arrangement: CmuxPlacementArrangement,
@@ -523,7 +528,15 @@ enum SetupWindowPresentationModel {
 
         let rowNumbers = [1, 2, 3]
         let github: SetupWindowGitHubPreview
-        if snapshot.selectedTerminal.cmuxChannel == nil {
+        if snapshot.selectedTerminal == .rex,
+           RexPlacementArrangement(storedValue: snapshot.rexArrangement) == .pane {
+            github = SetupWindowGitHubPreview(
+                terminal: .rex,
+                rowNumbers: rowNumbers,
+                destination: .panesInNewTab,
+                effectSentence: .githubRowsOpenPanesInNewTab(rowNumbers: rowNumbers)
+            )
+        } else if snapshot.selectedTerminal.cmuxChannel == nil {
             github = SetupWindowGitHubPreview(
                 terminal: snapshot.selectedTerminal,
                 rowNumbers: rowNumbers,

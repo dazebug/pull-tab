@@ -666,6 +666,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             cmuxIdentityMode: Settings.cmuxPlacementIdentityMode,
             cmuxFixedName: Settings.cmuxPlacementFixedName,
             cmuxArrangement: Settings.cmuxPlacementArrangement,
+            rexArrangement: Settings.rexPlacementArrangement,
             guideWasReopened: guideWasReopened
         )
         return SetupWindowEnvironment(
@@ -970,7 +971,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         [
             .chooseBaseDirectory: #selector(chooseBaseDirectory),
             .baseDirectoryEdited: #selector(baseDirectoryEdited),
-            .cmuxPlacementArrangementChanged: #selector(cmuxPlacementArrangementChanged(_:)),
+            .placementArrangementChanged: #selector(placementArrangementChanged(_:)),
             .cmuxPlacementIdentityChanged: #selector(cmuxPlacementIdentityChanged(_:)),
             .cmuxPlacementNameEdited: #selector(cmuxPlacementNameEdited),
         ]
@@ -1295,10 +1296,19 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         else { finish(panel.runModal()) }
     }
 
-    @objc private func cmuxPlacementArrangementChanged(_ sender: NSSegmentedControl) {
-        let values: [CmuxPlacementArrangement] = [.panePerItem, .tabPerItem, .workspacePerItem]
-        guard values.indices.contains(sender.selectedSegment) else { return }
-        Settings.cmuxPlacementArrangement = values[sender.selectedSegment].rawValue
+    @objc private func placementArrangementChanged(_ sender: NSSegmentedControl) {
+        let terminal = Settings.terminal
+        if terminal == .rex {
+            let values: [RexPlacementArrangement] = [.pane, .tab]
+            guard values.indices.contains(sender.selectedSegment) else { return }
+            Settings.rexPlacementArrangement = values[sender.selectedSegment].rawValue
+        } else if terminal.cmuxChannel != nil {
+            let values: [CmuxPlacementArrangement] = [.panePerItem, .tabPerItem, .workspacePerItem]
+            guard values.indices.contains(sender.selectedSegment) else { return }
+            Settings.cmuxPlacementArrangement = values[sender.selectedSegment].rawValue
+        } else {
+            return
+        }
         refresh()
     }
 
