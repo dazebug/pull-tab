@@ -19,6 +19,21 @@ func runInRex(
     open: (String, [String]) throws -> Void,
     now: () -> TimeInterval, sleep: (TimeInterval) -> Void
 ) throws -> TerminalSessionHandle {
+    let layout = ["block": ["flavor": "com.superlogical.terminal.shell"]]
+    let target = try prepareRexWindow(
+        layout: layout, activation: activation, rpc: rpc, open: open, now: now, sleep: sleep
+    )
+    return try sendRexCommand(
+        command, sessionID: target.sessionID, blockID: target.window.firstBlockID,
+        rpc: rpc, now: now, sleep: sleep
+    )
+}
+
+func prepareRexWindow(
+    layout: [String: Any], activation: TabActivation, rpc: RexRPC,
+    open: (String, [String]) throws -> Void,
+    now: () -> TimeInterval, sleep: (TimeInterval) -> Void
+) throws -> (sessionID: String, window: RexCreatedWindow) {
     func openApp() throws {
         try open("/usr/bin/open", ["-b", rexBundleID])
     }
@@ -41,7 +56,7 @@ func runInRex(
         throw TerminalError.backgroundNeedsARunningTerminal("Rex")
     }
 
-    let target = try createRexLaunchTarget(rpc: rpc, client: client, activation: activation)
+    let target = try createRexLaunchTarget(rpc: rpc, client: client, activation: activation, layout: layout)
     if activation == .foreground {
         do {
             _ = try rexClientPerformance(from: rpc.call(.clientPerform, parameters: [
@@ -58,10 +73,17 @@ func runInRex(
         }
     }
 
+    return target
+}
+
+func sendRexCommand(
+    _ command: String, sessionID: String, blockID: String, rpc: RexRPC,
+    now: () -> TimeInterval, sleep: (TimeInterval) -> Void
+) throws -> TerminalSessionHandle {
     let payload = command + claudeSubmitKey
     let gate = awaitShellReading(payloadByteCount: payload.utf8.count, now: now, sleep: sleep) {
         guard let response = try? rpc.call(
-            .inputMode, sessionID: target.sessionID, blockID: target.window.blockID, timeout: 1
+            .inputMode, sessionID: sessionID, blockID: blockID, timeout: 1
         ), let canonical = try? rexCanonicalMode(from: response) else { return nil }
         return !canonical
     }
@@ -80,14 +102,14 @@ func runInRex(
 
     do {
         let response = try rpc.call(
-            .write, sessionID: target.sessionID, blockID: target.window.blockID,
+            .write, sessionID: sessionID, blockID: blockID,
             parameters: ["data": payload]
         )
         try rexValidateWrite(from: response, text: payload)
     } catch {
         throw TerminalError.rexRPCFailed("The Rex tab was left open after a command write failure: \(errorMessage(error))")
     }
-    return .rex(sessionID: target.sessionID, blockID: target.window.blockID, cliPath: rpc.cliPath)
+    return .rex(sessionID: sessionID, blockID: blockID, cliPath: rpc.cliPath)
 }
 
 private func rexLaunchClient(
@@ -125,9 +147,8 @@ private func rexLaunchClient(
 }
 
 private func createRexLaunchTarget(
-    rpc: RexRPC, client: RexLocalMacClient, activation: TabActivation
-) throws -> (sessionID: String, window: RexWindowTarget) {
-    let layout = ["block": ["flavor": "com.superlogical.terminal.shell"]]
+    rpc: RexRPC, client: RexLocalMacClient, activation: TabActivation, layout: [String: Any]
+) throws -> (sessionID: String, window: RexCreatedWindow) {
     let key = UUID().uuidString
     let method: RexAPIMethod
     let parameters: [String: Any]
@@ -151,7 +172,7 @@ private func createRexLaunchTarget(
             response = try rpc.call(method, parameters: parameters)
         }
         if let session = client.selectedSessionID {
-            return (session, try rexNewWindow(from: response))
+            return (session, try rexCreatedWindow(from: response))
         }
         let object = try JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any]
         guard let session = object?["session_id"] as? String,
@@ -159,9 +180,9 @@ private func createRexLaunchTarget(
             throw RexControlError.invalidResponse(method.rawValue)
         }
         let data = try JSONSerialization.data(withJSONObject: first)
-        let window = try rexNewWindow(from: String(decoding: data, as: UTF8.self))
+        let window = try rexCreatedWindow(from: String(decoding: data, as: UTF8.self))
         // Validate the new session ID against the same argument contract used by the write.
-        _ = try rexBlockArguments(.write, sessionID: session, blockID: window.blockID)
+        _ = try rexBlockArguments(.write, sessionID: session, blockID: window.firstBlockID)
         return (session, window)
     } catch {
         throw TerminalError.rexRPCFailed("\(method.rawValue): \(errorMessage(error))")
