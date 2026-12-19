@@ -10,7 +10,7 @@ private struct BoundSocket {
     var identity: (dev: dev_t, ino: ino_t)?
 }
 
-/// The values HostServer hands to the grouped executor. Keeping the deadline closure with the
+/// The values HostServer hands to the cmux grouped executor. Keeping the deadline closure with the
 /// prepared batch lets the production factory use the same request budget as the test seam.
 struct CmuxBatchExecutionRequest {
     let prepared: [PreparedRequest]

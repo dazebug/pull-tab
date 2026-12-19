@@ -42,6 +42,8 @@ func rexPaneLayout(itemCount: Int) -> [String: Any] {
     return layout(count: itemCount, depth: 0)
 }
 
+/// Returns one result per command, in order. A failure before the first send (the deadline,
+/// creation, an unusable block list) becomes every row's result; from then on each row fails alone.
 public func runRexPaneBatch(
     _ commands: [String], activation: TabActivation, deadlineExceeded: () -> Bool
 ) -> [Result<TerminalSessionHandle, Error>] {
@@ -102,6 +104,9 @@ func checkRexBatchDeadline(_ deadlineExceeded: () -> Bool) throws {
     }
 }
 
+/// Do not drop or reorder entries: position is the only link between a row and its pane, and a
+/// shifted list would type commands into the wrong panes. Anything but `count` distinct, valid IDs
+/// fails the batch.
 private func rexPaneBlockIDs(_ ids: [String?], count: Int, sessionID: String) throws -> [String] {
     let error = TerminalError.rexRPCFailed(
         "The Rex tab was left open because the creation response did not identify \(count) distinct, valid blocks."
