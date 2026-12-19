@@ -220,6 +220,7 @@
 "app.setup.github.batch.workspace" = "工作区";
 "app.setup.github.effect.nonCmux" = "从列表运行多个项目时，每一行都会打开一个新标签页。";
 "app.setup.github.effect.pane.new" = "每个选中的项目都会在同一个新工作区中打开为一个 pane。";
+"app.setup.github.effect.rex.pane" = "每个选中的项目都会在同一个新标签页中打开为一个 pane。";
 "app.setup.github.effect.pane.named" = "如果找到名为“%@”的工作区，原 pane 会保持原样，并为每一行添加一个 pane；否则会创建同名工作区。";
 "app.setup.github.effect.tab.new" = "每个选中的项目都会在同一个新工作区中打开为一个标签页。";
 "app.setup.github.effect.tab.named" = "如果找到名为“%@”的工作区，原标签页会保持原样，并为每一行添加一个标签页；否则会创建同名工作区。";

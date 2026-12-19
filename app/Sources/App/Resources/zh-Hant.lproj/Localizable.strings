@@ -221,6 +221,7 @@
 "app.setup.github.batch.workspace" = "工作區";
 "app.setup.github.effect.nonCmux" = "從清單執行多個項目時，每一列都會開啟新的分頁。";
 "app.setup.github.effect.pane.new" = "每個選取的項目都會在同一個新工作區中開啟為一個 pane。";
+"app.setup.github.effect.rex.pane" = "每個選取的項目都會在同一個新分頁中開啟為一個 pane。";
 "app.setup.github.effect.pane.named" = "若找到名為「%@」的工作區，原 pane 會保持原樣，並為每一列新增一個 pane；否則會建立同名工作區。";
 "app.setup.github.effect.tab.new" = "每個選取的項目都會在同一個新工作區中開啟為一個分頁。";
 "app.setup.github.effect.tab.named" = "若找到名為「%@」的工作區，原分頁會保持原樣，並為每一列新增一個分頁；否則會建立同名工作區。";

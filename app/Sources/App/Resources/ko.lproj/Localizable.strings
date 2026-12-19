@@ -220,6 +220,7 @@
 "app.setup.github.batch.workspace" = "workspace";
 "app.setup.github.effect.nonCmux" = "목록에서 여러 개를 실행하면 행마다 새 탭을 엽니다.";
 "app.setup.github.effect.pane.new" = "선택한 각 행을 새 workspace의 pane으로 엽니다.";
+"app.setup.github.effect.rex.pane" = "선택한 각 행을 새 탭 하나의 pane으로 엽니다.";
 "app.setup.github.effect.pane.named" = "「%@」 workspace를 찾으면 원래 pane은 그대로 두고 행마다 pane을 추가하며, 없으면 그 이름으로 workspace를 새로 만듭니다.";
 "app.setup.github.effect.tab.new" = "선택한 각 행을 새 workspace의 탭으로 엽니다.";
 "app.setup.github.effect.tab.named" = "「%@」 workspace를 찾으면 원래 탭은 그대로 두고 행마다 새 탭을 추가하며, 없으면 그 이름으로 workspace를 새로 만듭니다.";

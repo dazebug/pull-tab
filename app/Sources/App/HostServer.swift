@@ -10,7 +10,7 @@ private struct BoundSocket {
     var identity: (dev: dev_t, ino: ino_t)?
 }
 
-/// The values HostServer hands to the grouped executor. Keeping the deadline closure with the
+/// The values HostServer hands to the cmux grouped executor. Keeping the deadline closure with the
 /// prepared batch lets the production factory use the same request budget as the test seam.
 struct CmuxBatchExecutionRequest {
     let prepared: [PreparedRequest]
@@ -18,6 +18,18 @@ struct CmuxBatchExecutionRequest {
     let channel: CmuxChannel
     let activation: TabActivation
     let deadlineExceeded: () -> Bool
+}
+
+struct GroupedBatchExecutionRequest {
+    let prepared: [PreparedRequest]
+    let activation: TabActivation
+    let deadlineExceeded: () -> Bool
+}
+
+private struct GroupedBatchExecution {
+    let results: [Result<TerminalSessionHandle, Error>]
+    let placementMessage: String
+    let itemCreatedMessage: String
 }
 
 /// The unix socket server that takes the relay's requests and runs them in the terminal.
@@ -49,6 +61,10 @@ final class HostServer {
         String, Terminal, ClaudeDelivery.Admission?, TabActivation
     ) throws -> TerminalSessionHandle
     private let runCmuxBatchFactory: (CmuxBatchExecutionRequest) -> CmuxGroupedExecution
+    private let runRexPaneBatchFactory: (GroupedBatchExecutionRequest) -> [Result<TerminalSessionHandle, Error>]
+    private let deliverGroupedClaudeInputs: (
+        [String], TerminalSessionHandle, DeliveryTimeline, ClaudeDelivery.Admission
+    ) -> Void
     private let timelineFactory: (Date, String?) -> DeliveryTimeline
     private let log: (String) -> Void
     private let now: () -> Date
@@ -78,6 +94,17 @@ final class HostServer {
                 deadlineExceeded: request.deadlineExceeded
             )
         },
+        runRexPaneBatch: @escaping (GroupedBatchExecutionRequest) -> [Result<TerminalSessionHandle, Error>] = { request in
+            Core.runRexPaneBatch(
+                request.prepared.map(\.command), activation: request.activation,
+                deadlineExceeded: request.deadlineExceeded
+            )
+        },
+        deliverGroupedClaudeInputs: @escaping (
+            [String], TerminalSessionHandle, DeliveryTimeline, ClaudeDelivery.Admission
+        ) -> Void = { inputs, handle, timeline, admission in
+            deliverClaudeInputs(inputs, to: handle, timeline: timeline, admission: admission)
+        },
         timelineFactory: @escaping (Date, String?) -> DeliveryTimeline = { arrival, label in
             DeliveryTimeline(startedAt: arrival, label: label)
         },
@@ -94,6 +121,8 @@ final class HostServer {
         self.socketPath = socketPath
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
+        self.runRexPaneBatchFactory = runRexPaneBatch
+        self.deliverGroupedClaudeInputs = deliverGroupedClaudeInputs
         self.timelineFactory = timelineFactory
         self.log = log
         self.now = now
@@ -230,19 +259,38 @@ final class HostServer {
                 // Like the terminal choice, the base directory has the app's settings as its
                 // single source — hand over the stored string only; validation, normalization,
                 // and `{cd}` assembly belong to Core (no logic here)
-                let runBatch: BatchRun?
+                let executeGroupedBatch: ((GroupedBatchExecutionRequest) -> GroupedBatchExecution)?
                 if let channel = terminal.cmuxChannel, json["items"] != nil {
-                    runBatch = { resolvedItems in
-                        self.runCmuxBatch(
-                            resolvedItems,
-                            channel: channel,
-                            activation: activation,
-                            requestArrival: requestArrival,
-                            requestArrivalMonotonic: requestArrivalMonotonic
+                    executeGroupedBatch = { request in
+                        self.executeCmuxBatch(request, channel: channel)
+                    }
+                } else if terminal == .rex, let items = json["items"] as? [Any],
+                          shouldRunRexPaneBatch(
+                              arrangement: RexPlacementArrangement(
+                                  storedValue: Settings.rexPlacementArrangement
+                              ),
+                              itemCount: items.count
+                          ) {
+                    executeGroupedBatch = { request in
+                        GroupedBatchExecution(
+                            results: self.runRexPaneBatchFactory(request),
+                            placementMessage: "Rex grouped placement: pane",
+                            itemCreatedMessage: "Rex pane created"
                         )
                     }
                 } else {
-                    runBatch = nil
+                    executeGroupedBatch = nil
+                }
+                let runBatch: BatchRun? = executeGroupedBatch.map { execute in
+                    { resolvedItems in
+                        self.runGroupedBatch(
+                            resolvedItems,
+                            activation: activation,
+                            requestArrival: requestArrival,
+                            requestArrivalMonotonic: requestArrivalMonotonic,
+                            execute: execute
+                        )
+                    }
                 }
                 return handleRequest(json: json, baseDirectory: Settings.baseDirectory, run: {
                     resolved, position in
@@ -393,12 +441,42 @@ final class HostServer {
         }
     }
 
-    private func runCmuxBatch(
+    private func executeCmuxBatch(
+        _ request: GroupedBatchExecutionRequest, channel: CmuxChannel
+    ) -> GroupedBatchExecution {
+        let preset = CmuxPlacementPreset.parse(
+            rawIdentityMode: Settings.cmuxPlacementIdentityMode,
+            rawFixedName: Settings.cmuxPlacementFixedName,
+            rawArrangement: Settings.cmuxPlacementArrangement
+        )
+        let plan = cmuxPlacementPlan(
+            preset: preset,
+            commandByteCounts: request.prepared.map { $0.command.utf8.count },
+            batchOperationID: UUID(),
+            itemOperationIDs: request.prepared.map { _ in UUID() }
+        )
+        let execution = runCmuxBatchFactory(CmuxBatchExecutionRequest(
+            prepared: request.prepared,
+            plan: plan,
+            channel: channel,
+            activation: request.activation,
+            deadlineExceeded: request.deadlineExceeded
+        ))
+        var placementMessage = "cmux grouped placement: \(String(describing: execution.path))"
+        if execution.didFallbackToTabs {
+            placementMessage += " (pane fallback to tabs, N=\(request.prepared.count))"
+        }
+        return GroupedBatchExecution(
+            results: execution.results, placementMessage: placementMessage, itemCreatedMessage: "cmux tab created"
+        )
+    }
+
+    private func runGroupedBatch(
         _ resolvedItems: [ResolvedRequest],
-        channel: CmuxChannel,
         activation: TabActivation,
         requestArrival: Date,
-        requestArrivalMonotonic: TimeInterval
+        requestArrivalMonotonic: TimeInterval,
+        execute: (GroupedBatchExecutionRequest) -> GroupedBatchExecution
     ) -> [Result<Void, Error>] {
         let timelines = resolvedItems.indices.map { index in
             timelineFactory(requestArrival, "item \(index + 1)/\(resolvedItems.count)")
@@ -422,18 +500,6 @@ final class HostServer {
             )
         }
 
-        let preset = CmuxPlacementPreset.parse(
-            rawIdentityMode: Settings.cmuxPlacementIdentityMode,
-            rawFixedName: Settings.cmuxPlacementFixedName,
-            rawArrangement: Settings.cmuxPlacementArrangement
-        )
-        let plan = cmuxPlacementPlan(
-            preset: preset,
-            commandByteCounts: preparedItems.map { $0.command.utf8.count },
-            batchOperationID: UUID(),
-            itemOperationIDs: resolvedItems.map { _ in UUID() }
-        )
-
         var admissions = Array<ClaudeDelivery.Admission?>(
             repeating: nil, count: preparedItems.count
         )
@@ -448,21 +514,15 @@ final class HostServer {
         }
 
         let monotonicClock = monotonicNow
-        let execution = runCmuxBatchFactory(CmuxBatchExecutionRequest(
+        let execution = execute(GroupedBatchExecutionRequest(
             prepared: preparedItems,
-            plan: plan,
-            channel: channel,
             activation: activation,
             deadlineExceeded: {
                 monotonicClock() - requestArrivalMonotonic >= batchLaunchResponseBudget
             }
         ))
-        var placementMessage = "cmux grouped placement: \(String(describing: execution.path))"
-        if execution.didFallbackToTabs {
-            placementMessage += " (pane fallback to tabs, N=\(resolvedItems.count))"
-        }
-        for timeline in timelines { timeline.step(placementMessage) }
-        log(placementMessage)
+        for timeline in timelines { timeline.step(execution.placementMessage) }
+        log(execution.placementMessage)
 
         guard execution.results.count == preparedItems.count else {
             let reason = "grouped batch execution returned \(execution.results.count) result(s) for \(resolvedItems.count) item(s)"
@@ -483,14 +543,12 @@ final class HostServer {
         for index in execution.results.indices {
             switch execution.results[index] {
             case .success(let handle):
-                timelines[index].step("cmux tab created")
+                timelines[index].step(execution.itemCreatedMessage)
                 if let admission = admissions[index] {
                     let inputs = preparedItems[index].claudeInputs
                     let timeline = timelines[index]
-                    DispatchQueue.global(qos: .utility).async {
-                        deliverClaudeInputs(
-                            inputs, to: handle, timeline: timeline, admission: admission
-                        )
+                    DispatchQueue.global(qos: .utility).async { [deliverGroupedClaudeInputs] in
+                        deliverGroupedClaudeInputs(inputs, handle, timeline, admission)
                     }
                 }
                 results.append(.success(()))

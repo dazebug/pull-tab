@@ -285,12 +285,13 @@ public func classifyRexConnectionStatus(
     }
 }
 
-public struct RexWindowTarget: Equatable {
-    public let windowID: String
-    public let blockID: String
+struct RexCreatedWindow {
+    let windowID: String
+    let firstBlockID: String
+    let blockIDs: [String?]
 }
 
-public func rexNewWindow(from json: String) throws -> RexWindowTarget {
+func rexCreatedWindow(from json: String) throws -> RexCreatedWindow {
     struct Response: Decodable {
         let window_id: String?
         let block_ids: [String?]?
@@ -303,7 +304,7 @@ public func rexNewWindow(from json: String) throws -> RexWindowTarget {
     }
     try RexIdentifierKind.window.validate(window)
     try RexIdentifierKind.block.validate(block)
-    return RexWindowTarget(windowID: window, blockID: block)
+    return RexCreatedWindow(windowID: window, firstBlockID: block, blockIDs: blocks)
 }
 
 public func rexChildPID(from json: String) throws -> Int32? {

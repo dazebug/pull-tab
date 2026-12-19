@@ -1,6 +1,6 @@
 # Rex integration
 
-The measurements below were made on 2026-12-08 with Rex 1.0.1 / API revision 31.
+Unless otherwise noted, the measurements below were made on 2026-12-08 with Rex 1.0.1 / API revision 31.
 
 ## Foreground placement uses Rex Remote Control
 
@@ -39,6 +39,24 @@ A relay between the CLI and the live server forwarded a `session.new_window` req
 Creation is therefore retried once with the same key in two cases: the CLI process failed to run or was stopped at its timeout, and the CLI reported that it could not read the control stream (exit 1 and the `Error: reading API control: ` prefix). The CLI attaches the session on the same connection before it sends the request, so that message can also mean Rex never saw the request. The same key makes the retry correct in both cases, and the retry is immediate because the contract promises the replay only for a short time. Without the retry the button reported a failure and left an idle tab behind, and pressing it again, with a new key, opened a second one.
 
 An explicit answer is never retried. A rejection arrives in another form, such as exit 3 with `Error: stream response "control-1" failed: session <id> not found (status=404 code=session_not_found)`, and a retry would only be rejected again. A failed dial exits 4 and has sent nothing. The command write is not retried either: a write carries no key, and a command typed twice runs twice.
+
+## List runs use one Rex tab with a pane per row by default
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed on Rex 1.0.1 / API revision 31 on 2026-12-19 by layout probes and framed list requests
+**Source:** live `session.new_window` and `session.view` probes, plus background and foreground runs through the built app's headless server
+**Revisit when:** Rex changes layout creation, the order or lifetime of returned blocks, or the limits on a split tab
+
+`session.new_window` creates the entire split layout atomically in one call. The returned `block_ids` are in depth-first order, visiting `before` first. That order matched the `session.view` tree for both 3 and 25 panes and is the sole basis for mapping rows to panes. Replaying the same call with the same idempotency key and layout returned the same window and block IDs.
+
+A split's `ratio` is the fraction occupied by `before`. The balanced tree allocates `first = ceil(n/2)` leaves to that side and sets `ratio = first/n`, starting horizontally and alternating direction at each depth. For 3 panes the normalized rectangles `[x,y,width,height]` were `[0,0,0.667,0.5]`, `[0,0.5,0.667,0.5]`, and `[0.667,0,0.333,1]`. At 25 panes every area was 0.04 and creation produced no blocks-per-window conflict. The app's pane cap is 25, the same as cmux's pane cap and the request's batch cap, so a request over 25 rows is refused by the batch cap before any launch and no fallback to tabs is reachable. The server's actual blocks-per-window limit remains unmeasured. Split creation uses the same 5-second CLI timeout as single-tab creation (25 panes took 1.3 seconds), so a slower creation can still be in progress when the same-key retry arrives, a case the idempotency contract does not specify.
+
+Background split blocks are live on creation. All 25 reported raw mode on the first poll and measured 80×24 cells without an owner before display. The displayed three-pane split reported 203×44, 203×44, and 100×91 cells with focus on the first pane. Bringing the app to the front remained unconfirmed in that run. In two background runs of the shipped issue-list preset, each of three panes received only its own typed claude input.
+
+Rex stores its arrangement separately in `rexPlacement.arrangement` because cmux's workspace-per-item mode and workspace name lookup have no Rex equivalent. Sharing the key would require an implicit mapping. Named tab reuse and a session per row are outside this feature. A foreground `session.create` with a split in `initial_windows` and a replay with the same key remain device checks.
+
+After the response deadline, the app starts no new selection, activation, raw-mode probe, or command write, and each row the deadline kept from being sent reports a deadline failure. That includes a row whose oversized command was still waiting for raw mode: the wait ends at the deadline, which is reported in place of the raw-mode timeout. A create already in progress can recover its reply once with the same key. A tab can remain with panes whose commands were never sent. When Rex reports success but the creation response is unreadable, the app leaves any created objects in place because the reply does not establish a safe cleanup target.
 
 ## Discovery leaves Rex stopped until a foreground request needs it
 

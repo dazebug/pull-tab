@@ -220,6 +220,7 @@
 "app.setup.github.batch.workspace" = "ワークスペース";
 "app.setup.github.effect.nonCmux" = "リストから複数件を実行すると、行ごとに新しいタブが開きます。";
 "app.setup.github.effect.pane.new" = "選択した各行は、新しい 1 つのワークスペース内の pane で開きます。";
+"app.setup.github.effect.rex.pane" = "選択した各行は、新しい 1 つのタブ内の pane で開きます。";
 "app.setup.github.effect.pane.named" = "「%@」ワークスペースが見つかると元の pane をそのまま残して各行の pane を追加し、見つからない場合はその名前でワークスペースを作成します。";
 "app.setup.github.effect.tab.new" = "選択した各行は、新しい 1 つのワークスペース内のタブで開きます。";
 "app.setup.github.effect.tab.named" = "「%@」ワークスペースが見つかると元のタブをそのまま残して各行のタブを追加し、見つからない場合はその名前でワークスペースを作成します。";

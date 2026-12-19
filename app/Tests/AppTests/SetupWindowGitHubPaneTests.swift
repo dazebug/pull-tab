@@ -236,6 +236,81 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         )
     }
 
+    func testRexShowsTwoPlacementSegmentsAndHidesWorkspaceControls() {
+        let namedCmux = makeState(identityMode: "fixed-name", fixedName: "")
+        let fixture = makePane(state: namedCmux)
+        let pane = fixture.pane
+        XCTAssertFalse(pane.workspaceNameHintIsHiddenForTesting)
+        pane.workspaceNameField.stringValue = "unsaved workspace"
+
+        pane.update(makeState(terminal: .rex, identityMode: "fixed-name", fixedName: ""))
+        XCTAssertFalse(pane.arrangementSegment.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(pane.arrangementSegment.segmentCount, 2)
+        XCTAssertTrue(pane.identitySegment.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(pane.workspaceNameField.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(pane.workspaceNameHintIsHiddenForTesting)
+
+        pane.update(namedCmux)
+        XCTAssertEqual(pane.arrangementSegment.segmentCount, 3)
+        XCTAssertEqual(pane.arrangementSegment.label(forSegment: 2), localized("app.setup.github.batch.workspace"))
+        XCTAssertFalse(pane.identitySegment.isHiddenOrHasHiddenAncestor)
+        XCTAssertFalse(pane.workspaceNameField.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(pane.workspaceNameField.stringValue, "unsaved workspace")
+    }
+
+    func testRexArrangementActionStoresOnlyRexAndRefreshesThePreview() throws {
+        let defaults = UserDefaults.standard
+        let keys = [
+            "terminal", RexPlacementStorageKey.arrangement,
+            CmuxPlacementStorageKey.arrangement, CmuxPlacementStorageKey.identityMode,
+            CmuxPlacementStorageKey.fixedName,
+        ]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, saved) {
+                if let value {
+                    defaults.set(value, forKey: key)
+                } else {
+                    defaults.removeObject(forKey: key)
+                }
+            }
+        }
+        let restoreMachine = SetupWindowTestSupport.installHealthyMachine()
+        let previousRexStatus = PermissionChecker.rexConnectionStatusProvider
+        PermissionChecker.rexConnectionStatusProvider = { .reachable }
+        defer {
+            PermissionChecker.rexConnectionStatusProvider = previousRexStatus
+            restoreMachine()
+        }
+        Settings.terminal = .rex
+        defaults.removeObject(forKey: RexPlacementStorageKey.arrangement)
+        Settings.cmuxPlacementArrangement = CmuxPlacementArrangement.workspacePerItem.rawValue
+        Settings.cmuxPlacementIdentityMode = "fixed-name"
+        Settings.cmuxPlacementFixedName = "Design"
+        _ = NSApplication.shared
+        let controller = SetupWindowController(
+            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem()
+        )
+        let pane = controller.githubPaneForTesting
+        let segment = pane.arrangementSegment
+        let previousCaption = pane.previewCaptionForTesting
+        XCTAssertEqual(segment.selectedSegment, 0)
+
+        segment.selectedSegment = 1
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(segment.action), to: segment.target, from: segment))
+        XCTAssertEqual(Settings.rexPlacementArrangement, "tab")
+        XCTAssertEqual(Settings.cmuxPlacementArrangement, CmuxPlacementArrangement.workspacePerItem.rawValue)
+        XCTAssertEqual(Settings.cmuxPlacementIdentityMode, "fixed-name")
+        XCTAssertEqual(Settings.cmuxPlacementFixedName, "Design")
+        XCTAssertNotEqual(pane.previewCaptionForTesting, previousCaption)
+        XCTAssertEqual(pane.previewView.accessibilityLabel(), pane.previewCaptionForTesting)
+
+        controller.selectTerminalForTesting(.cmux)
+        XCTAssertEqual(segment.selectedSegment, 2)
+        controller.selectTerminalForTesting(.rex)
+        XCTAssertEqual(segment.selectedSegment, 1)
+    }
+
     func testActionControlRolesAreDerivedFromTheirSelectors() throws {
         let fixture = makePane(state: makeState())
         let window = makeWindow(for: fixture.pane)
@@ -257,7 +332,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         let selectors: [SetupWindowGitHubAction: Selector] = [
             .chooseBaseDirectory: #selector(GitHubPaneActionTarget.chooseBaseDirectory(_:)),
             .baseDirectoryEdited: #selector(GitHubPaneActionTarget.baseDirectoryEdited(_:)),
-            .cmuxPlacementArrangementChanged: #selector(GitHubPaneActionTarget.cmuxPlacementArrangementChanged(_:)),
+            .placementArrangementChanged: #selector(GitHubPaneActionTarget.placementArrangementChanged(_:)),
             .cmuxPlacementIdentityChanged: #selector(GitHubPaneActionTarget.cmuxPlacementIdentityChanged(_:)),
             .cmuxPlacementNameEdited: #selector(GitHubPaneActionTarget.cmuxPlacementNameEdited),
         ]
@@ -318,7 +393,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
 private final class GitHubPaneActionTarget: NSObject {
     @objc func chooseBaseDirectory(_ sender: NSButton) {}
     @objc func baseDirectoryEdited(_ sender: NSTextField) {}
-    @objc func cmuxPlacementArrangementChanged(_ sender: NSSegmentedControl) {}
+    @objc func placementArrangementChanged(_ sender: NSSegmentedControl) {}
     @objc func cmuxPlacementIdentityChanged(_ sender: NSSegmentedControl) {}
     @objc func cmuxPlacementNameEdited() {}
 }

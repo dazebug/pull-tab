@@ -194,21 +194,29 @@ final class RexControlTests: XCTestCase {
 
     func testNewWindowReturnsFirstBlockAndValidatesIdentifiers() throws {
         let response = #"{"window_id":"window:01a252a3-a5bb-76b6-8653-cc8a46558ba5","block_ids":["block:01a252a3-a5aa-7451-8e26-c046bdc445f9"],"revision":2}"#
-        XCTAssertEqual(try rexNewWindow(from: response), RexWindowTarget(windowID: window, blockID: block))
-        let multiple = response.replacingOccurrences(of: "\"\(block)\"]", with: "\"\(block)\",\"block:abc\"]")
-        XCTAssertEqual(try rexNewWindow(from: multiple).blockID, block)
-        XCTAssertThrowsError(try rexNewWindow(from: response.replacingOccurrences(of: "[\"\(block)\"]", with: "[]")))
-        XCTAssertThrowsError(try rexNewWindow(from: response.replacingOccurrences(of: window, with: client)))
+        let created = try rexCreatedWindow(from: response)
+        XCTAssertEqual(created.windowID, window)
+        XCTAssertEqual(created.firstBlockID, block)
+        XCTAssertEqual(created.blockIDs, [block])
+        let multiple = try rexCreatedWindow(
+            from: response.replacingOccurrences(of: "\"\(block)\"]", with: "\"\(block)\",\"block:abc\"]")
+        )
+        XCTAssertEqual(multiple.firstBlockID, block)
+        XCTAssertEqual(multiple.blockIDs, [block, "block:abc"])
+        XCTAssertThrowsError(try rexCreatedWindow(from: response.replacingOccurrences(of: "[\"\(block)\"]", with: "[]")))
+        XCTAssertThrowsError(try rexCreatedWindow(from: response.replacingOccurrences(of: window, with: client)))
     }
 
     func testNewWindowRejectsMissingTargetsButAllowsNullableLaterBlocks() throws {
-        XCTAssertEqual(try rexNewWindow(from: #"{"window_id":"\#(window)","block_ids":["\#(block)",null],"revision":2}"#).blockID, block)
+        let nullable = try rexCreatedWindow(from: #"{"window_id":"\#(window)","block_ids":["\#(block)",null],"revision":2}"#)
+        XCTAssertEqual(nullable.firstBlockID, block)
+        XCTAssertEqual(nullable.blockIDs, [block, nil])
         for response in [
             #"{"window_id":null,"block_ids":["\#(block)"],"revision":2}"#,
             #"{"window_id":"\#(window)","block_ids":null,"revision":2}"#,
             #"{"window_id":"\#(window)","block_ids":[null,"\#(block)"],"revision":2}"#,
         ] {
-            XCTAssertThrowsError(try rexNewWindow(from: response))
+            XCTAssertThrowsError(try rexCreatedWindow(from: response))
         }
     }
 
