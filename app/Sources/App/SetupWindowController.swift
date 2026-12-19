@@ -240,6 +240,19 @@ final class SetupWindowWrappingLabel: NSTextField {
         invalidateIntrinsicContentSize()
     }
 
+    /// Ask for the unwrapped width and keep AppKit's height. AppKit caps the width it reports at the
+    /// last wrap width, so a label sized by its own content could never grow: a longer text wrapped
+    /// inside the width its shorter predecessor had left ("Running…", then a sentence one word wide).
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        guard let cell, preferredMaxLayoutWidth > 0 else { return size }
+        let unbounded = NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let natural = alignmentRect(forFrame: NSRect(origin: .zero, size: cell.cellSize(forBounds: unbounded)))
+        // Rounded up: a width a fraction short of the text sends its last word to a second line.
+        size.width = max(size.width, natural.width.rounded(.up))
+        return size
+    }
+
     private func configureWrapping() {
         usesSingleLineMode = false
         cell?.wraps = true

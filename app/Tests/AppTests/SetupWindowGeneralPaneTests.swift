@@ -144,6 +144,27 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         )
     }
 
+    /// The request line grows as its relative time does ("just now", then "12 minutes ago"). With
+    /// room left in its row the longer line must still fit on one line; it used to wrap inside the
+    /// width the shorter line had left.
+    func testRequestStatusGetsTheRoomALongerLineNeeds() throws {
+        AppLocalization.tagOverrideForTesting = "ko"
+        let fixture = makePane(state: makeState(requestRecorded: true, requestRelativeTime: "방금"))
+        let window = makeWindow(for: fixture.pane)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let label = fixture.pane.requestStatusLabel
+        let oneLine = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
+
+        fixture.pane.update(makeState(requestRecorded: true, requestRelativeTime: "12분 전"))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+
+        XCTAssertEqual(label.stringValue, localized("app.setup.general.request.recorded", "12분 전"))
+        XCTAssertEqual(
+            try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label)), oneLine, accuracy: 0.5,
+            "the longer line wraps at the width it was given although its row has room"
+        )
+    }
+
     func testTerminalTestSuccessUsesACompleteLocalizedSentenceForItsDestination() throws {
         let fixture = makePane(state: makeState(terminalTestResult: .succeeded(.iterm)))
         let window = makeWindow(for: fixture.pane)
@@ -300,6 +321,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
     private func makeState(
         requestRecorded: Bool = false,
+        requestRelativeTime: String = "3 hours ago",
         terminal: Terminal = .iterm,
         tabActivation: TabActivation = .foreground,
         installed: [Terminal: Bool] = Dictionary(uniqueKeysWithValues: Terminal.allCases.map { ($0, true) }),
@@ -321,7 +343,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         return SetupWindowGeneralPaneState(
             presentation: SetupWindowPresentationModel.make(from: snapshot),
             appVersion: "v1.2.3",
-            requestRelativeTime: requestRecorded ? "3 hours ago" : nil,
+            requestRelativeTime: requestRecorded ? requestRelativeTime : nil,
             terminalInstallations: installations,
             nativeHostStatus: .init(text: localized("app.setup.install.nativeHost.complete"), tone: .success),
             appSocketStatus: .init(text: "Listening", tone: .success),
@@ -339,6 +361,9 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         )
     }
 
+    /// Assert horizontal facts only in this window: nothing fits the document stack, so the pane
+    /// has no height (measured 720×0) and labels are squeezed vertically. Vertical geometry needs
+    /// the controller's window.
     private func makeWindow(for pane: SetupWindowGeneralPane) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 430),
