@@ -91,12 +91,17 @@ func sendRexCommand(
 ) throws -> TerminalSessionHandle {
     try checkRexBatchDeadline(deadlineExceeded)
     let payload = command + claudeSubmitKey
-    let gate = awaitShellReading(payloadByteCount: payload.utf8.count, now: now, sleep: sleep) {
+    let gate = awaitShellReading(
+        payloadByteCount: payload.utf8.count, now: now, sleep: sleep, stopWaiting: deadlineExceeded
+    ) {
         guard let response = try? rpc.call(
             .inputMode, sessionID: sessionID, blockID: blockID, timeout: 1
         ), let canonical = try? rexCanonicalMode(from: response) else { return nil }
         return !canonical
     }
+    // The batch deadline outranks the gate's answer: a wait it cut short, and a raw-mode timeout
+    // that arrives together with it, both report the deadline.
+    try checkRexBatchDeadline(deadlineExceeded)
     switch gate {
     case .send, .sendDespiteCanonical:
         break
@@ -110,7 +115,6 @@ func sendRexCommand(
         throw TerminalError.rexRPCFailed("The Rex tab was left open. The shell-reading wait did not finish.")
     }
 
-    try checkRexBatchDeadline(deadlineExceeded)
     do {
         let response = try rpc.call(
             .write, sessionID: sessionID, blockID: blockID,

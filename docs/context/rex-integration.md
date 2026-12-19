@@ -56,7 +56,7 @@ Background split blocks are live on creation. All 25 reported raw mode on the fi
 
 Rex stores its arrangement separately in `rexPlacement.arrangement` because cmux's workspace-per-item mode and workspace name lookup have no Rex equivalent. Sharing the key would require an implicit mapping. Named tab reuse and a session per row are outside this feature. A foreground `session.create` with a split in `initial_windows` and a replay with the same key remain device checks.
 
-After the response deadline, the app starts no new selection, activation, or command write and reports a deadline failure for each row the deadline prevented from starting. A create already in progress can recover its reply once with the same key. A tab can remain with panes whose commands were never sent. When Rex reports success but the creation response is unreadable, the app leaves any created objects in place because the reply does not establish a safe cleanup target.
+After the response deadline, the app starts no new selection, activation, raw-mode probe, or command write, and each row the deadline kept from being sent reports a deadline failure. That includes a row whose oversized command was still waiting for raw mode: the wait ends at the deadline, which is reported in place of the raw-mode timeout. A create already in progress can recover its reply once with the same key. A tab can remain with panes whose commands were never sent. When Rex reports success but the creation response is unreadable, the app leaves any created objects in place because the reply does not establish a safe cleanup target.
 
 ## Discovery leaves Rex stopped until a foreground request needs it
 

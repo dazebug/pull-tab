@@ -474,4 +474,24 @@ final class RexLaunchTests: XCTestCase {
         afterGateResults.dropFirst().forEach { assertDeadlineFailure($0) }
         XCTAssertEqual(afterGate.methods, ["client.list", "session.new_window", "input_mode", "write", "input_mode"])
     }
+
+    /// An oversized command waits for raw mode, and the batch deadline ends that wait: no probe
+    /// starts after it, and the row reports the deadline, not the raw-mode timeout.
+    func testPaneBatchDeadlineEndsTheRawModeWait() {
+        let calls = Calls()
+        calls.blockIDs = paneBlocks.map(Optional.some)
+        calls.overrides = { $0 == RexBlockMethod.inputMode.rawValue ? (0, #"{"canonical":true}"#, "") : nil }
+        let oversized = String(repeating: "x", count: 1024)
+        // Probes run at 0, 0.1 and 0.2 on the fake clock; the deadline passes during the third sleep.
+        let results = runRexPaneBatch(
+            [oversized, oversized, oversized], activation: .background,
+            rpc: RexRPC(cliPath: "/test/rex", run: calls.run),
+            open: calls.open, now: { calls.time }, sleep: { calls.time += $0 },
+            deadlineExceeded: { calls.time >= 0.25 }
+        )
+        XCTAssertEqual(results.count, 3)
+        results.forEach { assertDeadlineFailure($0) }
+        XCTAssertEqual(calls.methods.filter { $0 == RexBlockMethod.inputMode.rawValue }.count, 3)
+        XCTAssertFalse(calls.methods.contains(RexBlockMethod.write.rawValue))
+    }
 }

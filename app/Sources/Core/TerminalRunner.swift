@@ -515,15 +515,19 @@ func cmuxRawModeProbeArguments(ttyPath: String) -> [String] {
 /// Only an oversized payload continues polling for raw mode; sending it earlier lands in a
 /// canonical-mode line buffer that silently discards the excess and CR while every layer reports
 /// success, leaving the command truncated and unsubmitted with the kernel's echo ahead of the
-/// prompt.
+/// prompt. `stopWaiting` lets a caller with a deadline of its own end the wait: it is asked before
+/// every probe, and once it answers true no probe starts and the answer is `.waitLonger`, which
+/// nothing else returns.
 func awaitShellReading(
     payloadByteCount: Int,
     now: () -> TimeInterval = { Date().timeIntervalSinceReferenceDate },
     sleep: (TimeInterval) -> Void = Thread.sleep(forTimeInterval:),
+    stopWaiting: () -> Bool = { false },
     rawModeObserved: () -> Bool?
 ) -> ShellCommandSendGate {
     let deadline = now() + shellReadingWaitTimeout
     while true {
+        if stopWaiting() { return .waitLonger }
         let gate = shellCommandSendGate(
             rawModeObserved: rawModeObserved(),
             deadlineExpired: now() >= deadline,
