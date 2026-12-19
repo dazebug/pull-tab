@@ -303,6 +303,37 @@ final class SetupWindowControllerActionTests: XCTestCase {
         try pump(until: { controller.generalPaneForTesting.terminalTestResultTextForTesting == success }, in: window)
     }
 
+    /// The success sentence replaces a short "Running…" line. It must get the column's width and be
+    /// shown whole; it used to wrap inside the width the shorter line had left, one word per line.
+    func testTerminalTestSuccessSentenceIsShownWholeAfterTheRunningLine() throws {
+        let effects = SetupWindowControllerEffectsStub()
+        let finish = DispatchSemaphore(value: 0)
+        effects.terminalRunner = { _, _, _ in _ = finish.wait(timeout: .now() + 5) }
+        let savedProvider = PermissionChecker.rexConnectionStatusProvider
+        defer { PermissionChecker.rexConnectionStatusProvider = savedProvider }
+        PermissionChecker.rexConnectionStatusProvider = { .reachable }
+        AppLocalization.tagOverrideForTesting = "ko"
+        let controller = makeController(.rex, effects: effects.dependencies)
+        let window = try XCTUnwrap(controller.window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let pane = controller.generalPaneForTesting
+
+        sendAction(pane.terminalTestButton)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertEqual(pane.terminalTestResultTextForTesting, localized("app.test.running"))
+        finish.signal()
+        let success = localized("app.setup.general.terminalTest.success.tab")
+        try pump(until: { pane.terminalTestResultTextForTesting == success }, in: window)
+
+        let label = try XCTUnwrap(pane.wrappingStatusLabelsForTesting.first { $0.stringValue == success })
+        XCTAssertGreaterThan(
+            label.frame.width, pane.leftColumnForTesting.frame.width * 0.9,
+            "the sentence was left in a narrow column"
+        )
+        let needed = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
+        XCTAssertLessThanOrEqual(needed, label.bounds.height + 0.5, "part of the sentence is cut off")
+    }
+
     func testRexTerminalTestFailureUsesSelectedLanguage() throws {
         let effects = SetupWindowControllerEffectsStub()
         effects.terminalRunner = { _, terminal, _ in
