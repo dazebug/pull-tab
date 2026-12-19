@@ -264,22 +264,19 @@ final class HostServer {
                     executeGroupedBatch = { request in
                         self.executeCmuxBatch(request, channel: channel)
                     }
-                } else if terminal == .rex, let items = json["items"] as? [Any] {
-                    let arrangement = RexPlacementArrangement(storedValue: Settings.rexPlacementArrangement)
-                    if shouldRunRexPaneBatch(arrangement: arrangement, itemCount: items.count) {
-                        executeGroupedBatch = { request in
-                            GroupedBatchExecution(
-                                results: self.runRexPaneBatchFactory(request),
-                                placementMessage: "Rex grouped placement: pane",
-                                itemCreatedMessage: "Rex pane created"
-                            )
-                        }
-                    } else {
-                        if arrangement == .pane, items.count > rexPaneItemLimit,
-                           items.count <= batchItemLimit {
-                            log("Rex grouped placement: pane fallback to tabs, N=\(items.count)")
-                        }
-                        executeGroupedBatch = nil
+                } else if terminal == .rex, let items = json["items"] as? [Any],
+                          shouldRunRexPaneBatch(
+                              arrangement: RexPlacementArrangement(
+                                  storedValue: Settings.rexPlacementArrangement
+                              ),
+                              itemCount: items.count
+                          ) {
+                    executeGroupedBatch = { request in
+                        GroupedBatchExecution(
+                            results: self.runRexPaneBatchFactory(request),
+                            placementMessage: "Rex grouped placement: pane",
+                            itemCreatedMessage: "Rex pane created"
+                        )
                     }
                 } else {
                     executeGroupedBatch = nil

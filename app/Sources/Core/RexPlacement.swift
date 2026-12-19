@@ -13,6 +13,9 @@ public enum RexPlacementArrangement: String {
     }
 }
 
+/// Twenty-five panes is the largest split measured on Rex (docs/context/rex-integration.md). The
+/// batch limit is 25 as well, so a longer request is refused on either path and this bound decides
+/// nothing today; if that limit grows, it keeps a pane count nobody measured on the per-row path.
 public let rexPaneItemLimit = 25
 
 public func shouldRunRexPaneBatch(arrangement: RexPlacementArrangement, itemCount: Int) -> Bool {
