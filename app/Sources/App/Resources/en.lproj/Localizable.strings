@@ -65,8 +65,8 @@
 "app.slack.loginItem.requiresApproval" = "Allow Pull Tab under Login Items in System Settings.";
 "app.slack.loginItem.failed" = "The login item could not be changed: %@";
 "app.slack.error.clipboardEmpty" = "The clipboard holds no text. In Slack, use Copy link on a message first.";
-"app.slack.error.invalidSlackLink" = "The clipboard does not hold a supported Slack message link.";
-"app.slack.error.slackLinkTooLong" = "The Slack message link is too long.";
+"app.slack.error.invalidSlackLink" = "The clipboard does not hold a supported Slack message link. In Slack, use Copy link on a message.";
+"app.slack.error.slackLinkTooLong" = "The Slack message link is too long. In Slack, use Copy link on a message.";
 "app.slack.error.workDirectoryNotConfigured" = "Set a work folder.";
 "app.slack.error.workDirectoryNotAbsolute" = "The work folder must be an absolute path.";
 "app.slack.error.workDirectoryInvalidCharacters" = "The work folder contains unsupported characters, including spaces.";

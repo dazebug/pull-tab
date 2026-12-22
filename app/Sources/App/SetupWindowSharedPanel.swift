@@ -39,7 +39,7 @@ enum SetupWindowSharedPanelAction: String, CaseIterable, Hashable {
     case refreshRexStatus
     case restartApp
     case openTerminalSettings
-    case openSlackSettings
+    case recoverSlackRequest
     case openBaseDirectorySettings
     case showZoxideInstallHelp
     case showGhInstallHelp
@@ -66,6 +66,12 @@ struct SetupWindowSharedPanelBlockCopy {
     let paragraphs: [String]
     let effects: [String]
     let buttons: [SetupWindowSharedPanelButtonModel]
+}
+
+enum SetupWindowSlackRecovery {
+    case workDirectory
+    case instruction
+    case terminal
 }
 
 final class SetupWindowSharedPanel: NSView {
@@ -199,7 +205,8 @@ final class SetupWindowSharedPanel: NSView {
         installStepsExpanded: Bool,
         installFeedback: String?,
         cmuxActionResult: SetupWindowCmuxActionResult? = nil,
-        appSocketRestart: SetupWindowActionFeedback? = nil
+        appSocketRestart: SetupWindowActionFeedback? = nil,
+        slackRecovery: [Int: SetupWindowSlackRecovery] = [:]
     ) {
         self.presentation = presentation
         self.manifest = manifest
@@ -225,6 +232,8 @@ final class SetupWindowSharedPanel: NSView {
         var ordered: [SetupWindowProblemBlockView] = []
         for problem in visibleProblems {
             let role = Self.blockRoleQualifier(for: problem)
+            let recovery = problem.openingReasonOrder.flatMap { slackRecovery[$0] }
+            let copy = Self.copy(for: problem, manifest: manifest, slackRecovery: recovery)
             let block: SetupWindowProblemBlockView
             if let retained = blocksByRole[role] {
                 block = retained
@@ -232,7 +241,7 @@ final class SetupWindowSharedPanel: NSView {
                 let created = SetupWindowProblemBlockView(
                     problem: problem,
                     roleQualifier: role,
-                    copy: Self.copy(for: problem, manifest: manifest),
+                    copy: copy,
                     target: actionTarget,
                     selectors: selectors
                 )
@@ -244,7 +253,7 @@ final class SetupWindowSharedPanel: NSView {
             }
             block.update(
                 problem: problem,
-                copy: Self.copy(for: problem, manifest: manifest),
+                copy: copy,
                 actionFeedback: {
                     switch problem.copy {
                     case .cmuxAccessDenied: return cmuxActionResult.map(SetupWindowActionFeedback.cmux)
@@ -331,7 +340,8 @@ final class SetupWindowSharedPanel: NSView {
 
     private static func copy(
         for problem: SetupWindowProblem,
-        manifest: SetupWindowManifestStatus
+        manifest: SetupWindowManifestStatus,
+        slackRecovery: SetupWindowSlackRecovery? = nil
     ) -> SetupWindowSharedPanelBlockCopy {
         func button(
             _ title: String,
@@ -370,7 +380,12 @@ final class SetupWindowSharedPanel: NSView {
                 title: localized("app.setup.problem.slack.title"),
                 paragraphs: [problem.detail ?? localized("app.setup.problem.slack.detailUnavailable")],
                 effects: [],
-                buttons: [button(localized("app.setup.action.openSlackSettings"), .openSlackSettings)]
+                buttons: slackRecovery.map { recovery in
+                    let title = recovery == .terminal
+                        ? localized("app.setup.action.openTerminalSettings")
+                        : localized("app.setup.action.openSlackSettings")
+                    return [button(title, .recoverSlackRequest)]
+                } ?? []
             )
         case .manifestNotRegistered, .manifestWrongRelayPath, .manifestWrongExtensionID:
             let cause: String
@@ -726,6 +741,7 @@ final class SetupWindowProblemBlockView: NSView {
                 continue
             }
             let model = copy.buttons[index]
+            button.tag = problem.openingReasonOrder ?? 0
             button.title = model.title
             if let selector = selectors[model.action] {
                 button.target = actionTarget

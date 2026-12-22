@@ -367,6 +367,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var lastSlackLoginItemFailure: Error?
     private var lastSlackRequestFailure: Error?
     private var slackRequestFailuresByOrder: [Int: Error] = [:]
+    private var slackRecoveryByOrder: [Int: SetupWindowSlackRecovery] = [:]
     private var openingReasons: [SetupWindowOpeningReason] = []
     private var nextReasonOrder = 0
     private var selectedPane: SetupWindowPane = .general
@@ -711,6 +712,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             feedbackTerminal = terminal
         }
         let presentation = environment.presentation
+        slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues {
+            slackRecovery(for: $0, problems: presentation.problems)
+        }
         sharedPanel.update(
             presentation,
             manifest: environment.manifest,
@@ -718,7 +722,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             installStepsExpanded: guideStepsExpanded,
             installFeedback: installFeedbackShown ? localized("app.setup.install.chrome.feedback") : nil,
             cmuxActionResult: cmuxFeedback,
-            appSocketRestart: appSocketRestartFeedback
+            appSocketRestart: appSocketRestartFeedback,
+            slackRecovery: slackRecoveryByOrder
         )
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
@@ -728,7 +733,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             endHotKeyRecording()
             slackState = makeSlackState()
         }
-        slackPane.update(slackState)
+        slackPane.update(slackState, revealInstruction: slackRecoveryByOrder.values.contains(.instruction))
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
     }
@@ -967,7 +972,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .openRex: #selector(openRex),
             .restartApp: #selector(restartApp),
             .openTerminalSettings: #selector(openTerminalSettings),
-            .openSlackSettings: #selector(openSlackSettings),
+            .recoverSlackRequest: #selector(recoverSlackRequest(_:)),
             .openBaseDirectorySettings: #selector(openBaseDirectorySettings),
             .showZoxideInstallHelp: #selector(showZoxideInstallHelp(_:)),
             .showGhInstallHelp: #selector(showGhInstallHelp(_:)),
@@ -1513,9 +1518,45 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window?.makeFirstResponder(generalPane.terminalPopup)
     }
 
-    @objc private func openSlackSettings() {
-        selectPane(.slack)
-        window?.makeFirstResponder(slackPane.workDirectoryField)
+    private func slackRecovery(for error: Error, problems: [SetupWindowProblem]) -> SetupWindowSlackRecovery? {
+        if let error = error as? SlackThreadRequestError {
+            switch error {
+            case .clipboardEmpty, .invalidSlackLink, .slackLinkTooLong, .appendedPromptUnavailable:
+                return nil
+            case .workDirectoryNotConfigured, .invalidWorkDirectory, .workDirectoryUnavailable:
+                return .workDirectory
+            case .invalidInstruction:
+                return .instruction
+            }
+        }
+        if let error = error as? SlackThreadHotKeyError {
+            switch error {
+            case .serverUnavailable: return nil
+            }
+        }
+        let hasTerminalAction = problems.contains { problem in
+            switch problem.copy {
+            case .selectedTerminalNotInstalled, .iTermAutomation, .cmuxNotInstalled,
+                 .cmuxNotRunning, .cmuxAccessDenied, .cmuxCheckFailed, .rexNotRunning,
+                 .rexRemoteControlOff, .warpAccessibilityRequired, .claudeInputRejected:
+                return true
+            default:
+                return false
+            }
+        }
+        return hasTerminalAction ? nil : .terminal
+    }
+
+    @objc private func recoverSlackRequest(_ sender: NSButton) {
+        guard let recovery = slackRecoveryByOrder[sender.tag] else { return }
+        switch recovery {
+        case .terminal:
+            openTerminalSettings()
+        case .workDirectory, .instruction:
+            selectPane(.slack)
+            let field = recovery == .workDirectory ? slackPane.workDirectoryField : slackPane.instructionField
+            window?.makeFirstResponder(field)
+        }
     }
 
     @objc private func openBaseDirectorySettings() {

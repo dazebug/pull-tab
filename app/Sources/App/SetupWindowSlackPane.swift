@@ -122,7 +122,7 @@ final class SetupWindowSlackPane: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func update(_ state: SetupWindowSlackPaneState) {
+    func update(_ state: SetupWindowSlackPaneState, revealInstruction: Bool = false) {
         updateDraft(
             workDirectoryField,
             storedValue: state.storedWorkDirectory,
@@ -151,7 +151,7 @@ final class SetupWindowSlackPane: NSView {
 
         updateHotKey(state)
         updateLoginItem(state)
-        instructionSection.isHidden = state.storedWorkDirectory.isEmpty && state.storedInstruction.isEmpty
+        instructionSection.isHidden = !revealInstruction && state.storedWorkDirectory.isEmpty && state.storedInstruction.isEmpty
         loginItemSection.isHidden = state.hotKeyDisplayString == nil && state.loginItemStatus == .disabled
             && state.loginItemFailureMessage?.isEmpty != false
         previewFolder.stringValue = localized("app.setup.preview.slack.folder", state.storedWorkDirectory)

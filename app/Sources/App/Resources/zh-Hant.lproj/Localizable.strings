@@ -58,8 +58,8 @@
 "app.slack.loginItem.requiresApproval" = "請在系統設定的登入項目中允許 Pull Tab。";
 "app.slack.loginItem.failed" = "無法變更登入項目：%@";
 "app.slack.error.clipboardEmpty" = "剪貼簿中沒有文字。請先在 Slack 複製訊息連結。";
-"app.slack.error.invalidSlackLink" = "剪貼簿中沒有支援的 Slack 訊息連結。";
-"app.slack.error.slackLinkTooLong" = "Slack 訊息連結太長。";
+"app.slack.error.invalidSlackLink" = "剪貼簿中沒有支援的 Slack 訊息連結。請在 Slack 複製訊息連結。";
+"app.slack.error.slackLinkTooLong" = "Slack 訊息連結太長。請在 Slack 複製訊息連結。";
 "app.slack.error.workDirectoryNotConfigured" = "請設定工作資料夾。";
 "app.slack.error.workDirectoryNotAbsolute" = "工作資料夾必須是絕對路徑。";
 "app.slack.error.workDirectoryInvalidCharacters" = "工作資料夾含有不支援的字元，包括空格。";

@@ -660,6 +660,62 @@ final class SetupWindowLayoutTests: XCTestCase {
         )
     }
 
+    func testSlackFailureActionsMatchEachReasonAndFocusTheirOwnField() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        defer { Settings.slackThreadWorkDirectory = savedFolder }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        let fallback = NSError(domain: "Terminal test failure", code: 1)
+        let cases: [(Error, String?)] = [
+            (SlackThreadRequestError.clipboardEmpty, nil),
+            (SlackThreadRequestError.invalidSlackLink, nil),
+            (SlackThreadRequestError.slackLinkTooLong, nil),
+            (SlackThreadRequestError.workDirectoryNotConfigured, "folder"),
+            (SlackThreadRequestError.invalidWorkDirectory(underlying: fallback), "folder"),
+            (SlackThreadRequestError.workDirectoryUnavailable, "folder"),
+            (SlackThreadRequestError.invalidInstruction, "message"),
+            (SlackThreadRequestError.appendedPromptUnavailable, nil),
+            (SlackThreadHotKeyError.serverUnavailable, nil),
+            (fallback, "terminal"),
+        ]
+        let controller = makeController(.wezterm)
+        let window = try XCTUnwrap(controller.window)
+        let pane = controller.slackPaneForTesting
+        for (error, target) in cases {
+            controller.presentSlackThreadRequestFailure(error)
+            controller.presentSlackThreadRequestFailure(SlackThreadRequestError.clipboardEmpty)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let blocks = controller.sharedPanelForTesting.problemBlockViews.filter {
+                $0.problem.copy == .slackThreadRequestFailed
+            }
+            let block = try XCTUnwrap(blocks.dropFirst().first)
+            let button = block.actionButtons.first { !$0.isHidden }
+            XCTAssertEqual(button != nil, target != nil, String(describing: error))
+            if let target, let button {
+                XCTAssertTrue(button.isPrimary)
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
+                if target == "terminal" {
+                    XCTAssertTrue(window.firstResponder === controller.generalPaneForTesting.terminalPopup)
+                } else {
+                    let field = target == "folder" ? pane.workDirectoryField : pane.instructionField
+                    XCTAssertNotNil(field.currentEditor(), target)
+                    XCTAssertTrue(window.firstResponder === field.currentEditor(), target)
+                }
+            }
+            controller.clearSlackThreadRequestFailure()
+        }
+
+        PermissionChecker.terminalInstallationStatusProvider = { _ in false }
+        controller.presentSlackThreadRequestFailure(fallback)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let visibleProblems = controller.sharedPanelForTesting.problemBlockViews
+        let slackFailure = try XCTUnwrap(visibleProblems.first { $0.problem.copy == .slackThreadRequestFailed })
+        XCTAssertFalse(slackFailure.actionButtons.contains { !$0.isHidden })
+        let missingTerminal = try XCTUnwrap(visibleProblems.first {
+            $0.problem.copy == .selectedTerminalNotInstalled(.wezterm)
+        })
+        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && $0.isPrimary })
+    }
+
     func testShortVisibleFrameClampsTheWindowFrameAndLeavesTheDocumentScrollable() throws {
         let controller = makeController(.warp)
         let window = try XCTUnwrap(controller.window)

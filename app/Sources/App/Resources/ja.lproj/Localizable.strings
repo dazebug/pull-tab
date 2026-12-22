@@ -57,8 +57,8 @@
 "app.slack.loginItem.requiresApproval" = "システム設定のログイン項目で Pull Tab を許可してください。";
 "app.slack.loginItem.failed" = "ログイン項目を変更できませんでした: %@";
 "app.slack.error.clipboardEmpty" = "クリップボードにテキストがありません。先に Slack でメッセージのリンクをコピーしてください。";
-"app.slack.error.invalidSlackLink" = "クリップボードに対応している Slack メッセージリンクがありません。";
-"app.slack.error.slackLinkTooLong" = "Slack メッセージリンクが長すぎます。";
+"app.slack.error.invalidSlackLink" = "クリップボードに対応している Slack メッセージリンクがありません。Slack でメッセージのリンクをコピーしてください。";
+"app.slack.error.slackLinkTooLong" = "Slack メッセージリンクが長すぎます。Slack でメッセージのリンクをコピーしてください。";
 "app.slack.error.workDirectoryNotConfigured" = "作業フォルダを設定してください。";
 "app.slack.error.workDirectoryNotAbsolute" = "作業フォルダには絶対パスを指定してください。";
 "app.slack.error.workDirectoryInvalidCharacters" = "作業フォルダに空白など使用できない文字が含まれています。";

@@ -27,7 +27,8 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         manifest: SetupWindowManifestStatus = .registered,
         extensionFolder: SetupWindowExtensionFolderStatus = .present,
         installStepsExpanded: Bool = false,
-        installFeedback: String? = nil
+        installFeedback: String? = nil,
+        slackRecovery: [Int: SetupWindowSlackRecovery] = [:]
     ) throws -> SetupWindowSharedPanel {
         let target = NSObject()
         let selectors = Dictionary(uniqueKeysWithValues: SetupWindowSharedPanelAction.allCases.map {
@@ -42,6 +43,11 @@ final class SetupWindowSharedPanelTests: XCTestCase {
             target: target,
             selectors: selectors
         )
+        if !slackRecovery.isEmpty {
+            panel.update(presentation, manifest: manifest, extensionFolder: extensionFolder,
+                         installStepsExpanded: installStepsExpanded, installFeedback: installFeedback,
+                         slackRecovery: slackRecovery)
+        }
         let document = FittedContentStackView(views: [panel])
         document.orientation = .vertical
         document.alignment = .leading
@@ -128,7 +134,8 @@ final class SetupWindowSharedPanelTests: XCTestCase {
                 openingReasonOrder: 1
             ),
         ]
-        let panel = try makePanel(presentation: presentation(problems: problems))
+        let panel = try makePanel(presentation: presentation(problems: problems),
+                                  slackRecovery: [4: .workDirectory, 1: .instruction])
 
         XCTAssertEqual(panel.problemBlockViews.map(\.problem), problems)
         let roles = try panel.problemBlockViews.map { block in
