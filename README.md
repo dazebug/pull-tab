@@ -364,7 +364,7 @@ Open the settings window (launch Pull Tab from Spotlight); the shared problem ar
 <details>
 <summary><b>You denied a permission</b></summary>
 
-Use the action in the relevant problem block to open Automation or Accessibility settings. For iTerm2, allow Pull Tab under **Privacy & Security → Automation**; Warp's screen reading uses **Accessibility**.
+For iTerm2, click **Open System Settings** in the problem block. Under **Privacy & Security → Automation**, turn on iTerm2 under Pull Tab, then press the button again on GitHub. For Warp screen reading, use the action in its problem block to open **Accessibility** settings.
 
 </details>
 

@@ -170,4 +170,14 @@ run_batch_case "batch content validation launches no items" \
   '{"command":"echo {repo}","items":[{"variables":{}},{"variables":{"repo":"good"}}]}' \
   content
 
-echo "e2e: all 13 cases passed"
+out=$(frame '{"action":"open_settings","failure_code":"repo_directory_unusable"}' | "$RELAY" | unframe)
+python3 - "$out" <<'PYTEST'
+import json
+import sys
+
+response = json.loads(sys.argv[1])
+if set(response) != {"success", "error"} or response["success"] is not False or not response["error"]:
+    raise SystemExit(f"FAIL: headless settings request — got: {response!r}")
+PYTEST
+echo "PASS: headless settings request"
+echo "e2e: all 14 cases passed"

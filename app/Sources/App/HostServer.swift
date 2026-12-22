@@ -56,6 +56,7 @@ final class HostServer {
     /// Startup and teardown therefore cannot observe half of the other transition.
     private let lifecycle = NSLock()
     private let acceptQueue = DispatchQueue(label: "terminal-checkout.accept")
+    private let openSettings: ((FailureCode) -> Void)?
     private let execQueue = DispatchQueue(label: "terminal-checkout.exec") // serializes terminal launches
     private let runInTerminalFactory: (
         String, Terminal, ClaudeDelivery.Admission?, TabActivation
@@ -116,9 +117,11 @@ final class HostServer {
             (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction)
         },
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
-        claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable }
+        claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
+        openSettings: ((FailureCode) -> Void)? = nil
     ) {
         self.socketPath = socketPath
+        self.openSettings = openSettings
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
         self.runRexPaneBatchFactory = runRexPaneBatch
@@ -133,8 +136,8 @@ final class HostServer {
         self.claudeExecutableProvider = claudeExecutableProvider
     }
 
-    /// Binds the socket, records the file identity, and then arms the accept loop. Every request is
-    /// a command; no locale state is read or written on this path.
+    /// Binds the socket, records the file identity, and then arms the accept loop.
+    /// No locale state is read or written on this path.
     func start() throws {
         lifecycle.lock()
         defer { lifecycle.unlock() }
@@ -236,6 +239,19 @@ final class HostServer {
         }
     }
 
+    private func settingsReply(_ request: SettingsRequest) -> Data {
+        switch request {
+        case .invalid:
+            return Data(#"{"success":false,"error":"Invalid settings request"}"#.utf8)
+        case .open(let code):
+            guard let openSettings else {
+                return Data(#"{"success":false,"error":"Settings window is unavailable"}"#.utf8)
+            }
+            DispatchQueue.main.async { openSettings(code) }
+            return Data(#"{"success":true}"#.utf8)
+        }
+    }
+
     private func serve(fd: Int32) {
         defer { close(fd) }
         while let data = readFramedMessage(fromFD: fd) {
@@ -243,6 +259,10 @@ final class HostServer {
             // Chrome → relay → socket path works
             Settings.recordRequestEvidence()
             let json = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+            if let request = parseSettingsRequest(json) {
+                guard writeFramedMessage(settingsReply(request), toFD: fd) else { return }
+                continue
+            }
             // A stopwatch over each item's success path. It starts **when the request arrived**, before
             // the serial launch queue, so every item's "total" stays on the same axis as the wait the
             // user feels after pressing the button.

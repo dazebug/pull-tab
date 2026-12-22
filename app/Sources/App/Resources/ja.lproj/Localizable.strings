@@ -71,7 +71,7 @@
 "app.setup.action.chromeInstall" = "Chrome 拡張機能の設定を開く";
 "app.setup.action.dismissSetupGuide" = "セットアップ案内を閉じる";
 "app.setup.action.openAccessibilitySettings" = "アクセシビリティ設定を開く";
-"app.setup.action.openAutomationSettings" = "オートメーション設定を開く";
+"app.setup.action.openAutomationSettings" = "システム設定を開く";
 "app.setup.action.openBaseDirectorySettings" = "リポジトリの基本フォルダを選ぶ";
 "app.setup.action.openCmuxConfig" = "cmux の設定をコピーしてファイルを開く";
 "app.setup.action.openSlackSettings" = "Slack の設定を開く";
@@ -127,8 +127,8 @@
 "app.setup.problem.gh.cause" = "gh を使う Issue プリセットと、基本フォルダにないリポジトリの clone が失敗します。";
 "app.setup.problem.gh.effect" = "brew install gh で gh をインストールし、gh auth login を実行してください。";
 "app.setup.problem.gh.title" = "gh が見つかりません";
-"app.setup.problem.iterm.denied.cause" = "システム設定 → プライバシーとセキュリティ → オートメーションで、Pull Tab の iTerm2 を許可してください。この権限は Chrome ではなくこのアプリに付与されます。";
-"app.setup.problem.iterm.denied.title" = "iTerm2 のオートメーションアクセスが拒否されました";
+"app.setup.problem.iterm.denied.cause" = "オートメーションで Pull Tab の下にある iTerm2 をオンにしてから、GitHub でボタンをもう一度押してください。";
+"app.setup.problem.iterm.denied.title" = "Pull Tab に iTerm2 の制御権限が必要です";
 "app.setup.problem.iterm.notDetermined.cause" = "権限を要求すると、macOS が許可するか確認します。この権限は Chrome ではなくこのアプリに付与されます。";
 "app.setup.problem.iterm.notDetermined.title" = "iTerm2 のオートメーション権限が必要です";
 "app.setup.problem.iterm.targetNotRunning.cause" = "iTerm2 は起動していません。権限を要求すると iTerm2 が起動します。";

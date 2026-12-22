@@ -31,13 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Takes the user somewhere that explains a rejection. The extension shows a failure as a
-        // single ❌, so this window is the user-facing channel for the reason as well as the console.
-        // Rejections come off the socket queue, hence the hop to
-        // main. The headless server (`--headless-server`) never builds this delegate, so the hook
-        // stays nil there — which is why e2e does not open a window
+        // Older extensions cannot explain the rejection, so the window opens automatically.
+        // The headless server never creates this delegate, so e2e does not open a window.
         ClaudeInputGuidance.present = { [weak self] blocker in
-            DispatchQueue.main.async { self?.showSetupWindow(claudeBlocker: blocker) }
+            DispatchQueue.main.async { self?.showSetupWindowInForeground(claudeBlocker: blocker) }
         }
         startServer()
         Installer.autoSetup()
@@ -59,8 +56,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // LaunchServices may reopen after a foreground request. Keep the selected pane.
         showSetupWindow()
         return true
+    }
+
+    private func showSetupWindowInForeground(
+        pane: SetupWindowPane? = nil, claudeBlocker: ClaudeInputBlocker? = nil
+    ) {
+        showSetupWindow(pane: pane, claudeBlocker: claudeBlocker)
+        guard let bundle = settingsActivationBundleURL(Bundle.main.bundleURL) else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let result = try runProcess("/usr/bin/open", [bundle.path])
+                if result.status != 0 { checkoutLog("settings activation failed — \(result.stderr)") }
+            } catch {
+                checkoutLog("settings activation failed — \(errorMessage(error))")
+            }
+        }
     }
 
     /// **The helpers go before the app does.**
@@ -89,7 +102,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Starts the socket server after the app has adopted its stored language. Binding is the
     /// process's ownership check; request handling is the only work the socket path performs.
     private func startServer() {
-        let server = HostServer(socketPath: defaultSocketPath())
+        let server = HostServer(socketPath: defaultSocketPath(), openSettings: { [weak self] code in
+            self?.showSetupWindowInForeground(pane: setupPane(for: code))
+        })
         do {
             try server.start()
             self.server = server
@@ -136,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// this window is open. Launching it again (from Spotlight, say) arrives as a reopen event,
     /// which is what brings the window back.
     private func showSetupWindow(
+        pane: SetupWindowPane? = nil,
         claudeBlocker: ClaudeInputBlocker? = nil,
         slackRequestFailure: Error? = nil
     ) {
@@ -158,12 +174,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let claudeBlocker { setupWindow?.presentClaudeInputRejection(claudeBlocker) }
             if let slackRequestFailure { setupWindow?.presentSlackThreadRequestFailure(slackRequestFailure) }
         }
+        if let pane { setupWindow?.presentCurrentProblems(in: pane) }
         // A regular app while the window is up, so it appears in the Dock and ⌘Tab
         NSApp.setActivationPolicy(.regular)
         setupWindow?.showWindow(nil)
         setupWindow?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
+}
+
+func setupPane(for code: FailureCode) -> SetupWindowPane {
+    code == .repoDirectoryUnusable ? .github : .general
+}
+
+func settingsActivationBundleURL(_ url: URL) -> URL? {
+    url.isFileURL && url.pathExtension == "app" ? url : nil
 }
 
 /// The setup window opens on its own only when the user opened the app — not for a relay launch

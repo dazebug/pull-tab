@@ -282,7 +282,7 @@ func scrollOrigin(anchorTop: CGFloat, offset: CGFloat, clip: CGFloat) -> CGFloat
     max(0, anchorTop - offset - clip)
 }
 
-private enum SetupWindowPane: String, CaseIterable {
+enum SetupWindowPane: String, CaseIterable {
     case general
     case github
     case slack
@@ -1037,12 +1037,16 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         openingReasons.append(reason)
     }
 
+    func presentCurrentProblems(in pane: SetupWindowPane) {
+        selectPane(pane)
+        refresh()
+        rootStack.afterNextWindowUpdate { [weak self] in self?.scrollToProblems() }
+    }
+
     func presentClaudeInputRejection(_ blocker: ClaudeInputBlocker) {
         guard blocker.setupWindowCanHelp else { return }
         appendOpeningReason(.claudeInputRejected(blocker: blocker, arrivalOrder: nextArrival()))
-        selectPane(.general)
-        refresh()
-        rootStack.afterNextWindowUpdate { [weak self] in self?.revealNewestOpeningReason() }
+        presentCurrentProblems(in: .general)
     }
 
     func presentSlackThreadRequestFailure(_ error: Error) {
@@ -1052,17 +1056,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         appendOpeningReason(.slackThreadRequestFailed(
             detail: slackThreadRequestErrorMessage(error), arrivalOrder: arrivalOrder
         ))
-        selectPane(.slack)
-        refresh()
-        rootStack.afterNextWindowUpdate { [weak self] in self?.revealNewestOpeningReason() }
+        presentCurrentProblems(in: .slack)
     }
 
-    private func revealNewestOpeningReason() {
+    private func scrollToProblems() {
         guard let window,
               let scrollView = window.contentView as? NSScrollView,
               let document = scrollView.documentView else { return }
 
-        // The newest reason is the first block at the top of the document, so scroll to the top.
+        // Problems and opening reasons appear at the top of the document.
         let clipHeight = scrollView.contentView.bounds.height
         document.scroll(NSPoint(x: 0, y: document.isFlipped ? 0 : max(0, document.bounds.height - clipHeight)))
         scrollView.reflectScrolledClipView(scrollView.contentView)

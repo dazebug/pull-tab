@@ -79,7 +79,7 @@
 "app.setup.action.chromeInstall" = "Open Chrome extension setup";
 "app.setup.action.dismissSetupGuide" = "Close this setup guide";
 "app.setup.action.openAccessibilitySettings" = "Open Accessibility settings";
-"app.setup.action.openAutomationSettings" = "Open Automation settings";
+"app.setup.action.openAutomationSettings" = "Open System Settings";
 "app.setup.action.openBaseDirectorySettings" = "Choose a repository base folder";
 "app.setup.action.openCmuxConfig" = "Copy cmux settings and open the file";
 "app.setup.action.openSlackSettings" = "Open Slack settings";
@@ -135,8 +135,8 @@
 "app.setup.problem.gh.cause" = "Issue presets that use gh fail, as does cloning a repository that is not already under the base folder.";
 "app.setup.problem.gh.effect" = "Install gh with brew install gh, then run gh auth login.";
 "app.setup.problem.gh.title" = "gh could not be found";
-"app.setup.problem.iterm.denied.cause" = "In System Settings → Privacy & Security → Automation, allow iTerm2 under Pull Tab. This permission belongs to this app, not Chrome.";
-"app.setup.problem.iterm.denied.title" = "iTerm2 automation access was denied";
+"app.setup.problem.iterm.denied.cause" = "In Automation, turn on iTerm2 under Pull Tab, then press the button again on GitHub.";
+"app.setup.problem.iterm.denied.title" = "Pull Tab needs permission to control iTerm2";
 "app.setup.problem.iterm.notDetermined.cause" = "Request permission and macOS will ask whether to allow it. This permission belongs to this app, not Chrome.";
 "app.setup.problem.iterm.notDetermined.title" = "iTerm2 automation permission is needed";
 "app.setup.problem.iterm.targetNotRunning.cause" = "iTerm2 is not running. Requesting permission will launch it.";

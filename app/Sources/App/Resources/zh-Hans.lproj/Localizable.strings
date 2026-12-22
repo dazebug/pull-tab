@@ -71,7 +71,7 @@
 "app.setup.action.chromeInstall" = "打开 Chrome 扩展程序设置";
 "app.setup.action.dismissSetupGuide" = "关闭此设置指南";
 "app.setup.action.openAccessibilitySettings" = "打开辅助功能设置";
-"app.setup.action.openAutomationSettings" = "打开自动化设置";
+"app.setup.action.openAutomationSettings" = "打开系统设置";
 "app.setup.action.openBaseDirectorySettings" = "选择存储库基础文件夹";
 "app.setup.action.openCmuxConfig" = "复制 cmux 设置并打开文件";
 "app.setup.action.openSlackSettings" = "打开 Slack 设置";
@@ -127,8 +127,8 @@
 "app.setup.problem.gh.cause" = "使用 gh 的 Issue 预设会失败；克隆基础文件夹中尚不存在的存储库也会失败。";
 "app.setup.problem.gh.effect" = "运行 brew install gh 安装 gh，然后运行 gh auth login。";
 "app.setup.problem.gh.title" = "找不到 gh";
-"app.setup.problem.iterm.denied.cause" = "在系统设置 → 隐私与安全性 → 自动化中，允许 Pull Tab 控制 iTerm2。此权限属于此应用，而不是 Chrome。";
-"app.setup.problem.iterm.denied.title" = "iTerm2 自动化访问被拒绝";
+"app.setup.problem.iterm.denied.cause" = "在“自动化”列表中打开 Pull Tab 下的 iTerm2，然后在 GitHub 上再次点击按钮。";
+"app.setup.problem.iterm.denied.title" = "Pull Tab 需要控制 iTerm2 的权限";
 "app.setup.problem.iterm.notDetermined.cause" = "请求权限后，macOS 会询问是否允许。此权限属于此应用，而不是 Chrome。";
 "app.setup.problem.iterm.notDetermined.title" = "需要 iTerm2 自动化权限";
 "app.setup.problem.iterm.targetNotRunning.cause" = "iTerm2 尚未运行。请求权限时会启动 iTerm2。";
