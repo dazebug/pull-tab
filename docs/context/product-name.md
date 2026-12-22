@@ -30,6 +30,6 @@ The installer puts `~/Applications/Pull Tab.app` in place first, compares its co
 **Source:** maintainer decision, 2026-12-22
 **Revisit when:** either icon needs to work at a different display size
 
-The extension uses an orange can on its own. The macOS app puts the same can on a dark plum tile. An earlier drawing had too many details to distinguish at toolbar size. The maintainer wanted the terminal connection to remain visible, so the design keeps the can, its pull tab, and the `>_` prompt.
+The extension uses an orange can on its own. The macOS app puts the same can on a dark plum tile. The toolbar icons used to be cropped from the app icon, but a tile and its details are hard to tell apart at 16 px. The maintainer wanted the terminal connection to remain visible, so the design keeps the can, its pull tab, and the `>_` prompt.
 
-The source artwork is `docs/assets/app-icon.svg` and `docs/assets/extension-icon.svg`. The PNG and ICNS assets are rendered from these SVGs at the required pixel sizes.
+The source artwork is `docs/assets/app-icon.svg` and `docs/assets/extension-icon.svg`. Render each PNG from its SVG at its own pixel size on a transparent background instead of scaling a larger PNG down; the current files were rendered with headless Chrome. `extension-icon.svg` gives the 16, 32, 48, and 128 px files in `extension/icons/`. `app-icon.svg` gives the 192 px `docs/assets/icon.png` and the ten iconset sizes that `iconutil -c icns` packs into `app/AppIcon.icns`.

@@ -68,10 +68,10 @@ The selected pane is temporary navigation context for the current app run, not a
 
 **Type:** decision
 **Status:** active
-**Evidence:** confirmed — the user asked for more app identity in the settings window and specified app-derived Chrome extension icons while preserving the extension ID
-**Source:** user decisions (2026-10-03); PR #108; `app/AppIcon.icns`, `docs/assets/icon.png`, `app/Sources/App/SetupWindowGeneralPane.swift`, `app/Sources/App/SetupWindowPreviewView.swift`, and `extension/manifest.json`
-**Revisit when:** the source app icon is replaced or the user changes the icon treatment
+**Evidence:** confirmed — the user asked for more app identity in the settings window
+**Source:** user decisions (2026-10-03, 2026-12-22); PR #108; `app/Sources/App/SetupWindowGeneralPane.swift`, `app/Sources/App/SetupWindowController.swift`, and `app/Sources/App/SetupWindowPreviewView.swift`
+**Revisit when:** the user changes the icon treatment in the settings window
 
-The General toolbar item and General header use the app icon so its identity appears in the settings window; GitHub and Slack use SF Symbols. The preview prompt uses the green closest to the icon, selected by comparing the source colors. Chrome icons are regenerated from `app/AppIcon.icns`: unpack it with `iconutil -c iconset`, measure the nontransparent tile from the alpha channel, crop the tile for 16 and 32 px so it fills the toolbar canvas, and resize with `sips`; retain the source transparent margin for 48 and 128 px, resizing the 128 px image from a 512 px source. The measured alpha bounds on the 1024 × 1024 source are x=97…926 and y=97…926 inclusive. The manifest points to these PNGs and keeps its existing key so the extension ID remains stable.
+The General toolbar item and General header use the app icon so its identity appears in the settings window; GitHub and Slack use SF Symbols. The preview prompt is green because the app icon had a green prompt when the window was designed. The orange can replaced that icon in December 2026 and the prompt color stayed. The artwork, and why the extension no longer takes its icons from the app icon, are in [product-name.md](product-name.md).
 
 **Rejected — use a gear for General.** The user asked for the app identity to be more visible, so the app icon is used in the toolbar and header.
