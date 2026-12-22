@@ -302,7 +302,7 @@ test('review redraw restores Apply and Keep focus unless the replacement is disa
 });
 
 test('a confirmed discard or reset releases the waiting editor location after settling', async () => {
-  for (const action of ['discard', 'reset', 'failed discard', 'retry', 'retry after Tab']) {
+  for (const action of ['discard', 'reset', 'failed discard', 'retry', 'retry after Tab', 'retry succeeds', 'retry succeeds after Tab', 'retry succeeds with a waiting location']) {
     const nodes = [];
     const app = { append() {} };
     const document = {
@@ -348,7 +348,9 @@ test('a confirmed discard or reset releases the waiting editor location after se
         return new Promise(resolve => { settle = resolve; });
       },
     };
-    const context = vm.createContext({ window: {}, document, tr: key => key, tHTML: key => key, DEFAULT_MAIN: 'main', ResizeObserver: class { observe() {} }, createCanIcon: () => ({ classList: { add() {} }, setAttribute() {} }), STATUS_GLYPH_PATHS: new Map() });
+    const focusDefault = document.createElement();
+    const optionsReplica = { showPage() { focusDefault.focus(); } };
+    const context = vm.createContext({ window: { optionsReplica }, document, tr: key => key, tHTML: key => key, DEFAULT_MAIN: 'main', ResizeObserver: class { observe() {} }, createCanIcon: () => ({ classList: { add() {} }, setAttribute() {} }), STATUS_GLYPH_PATHS: new Map() });
     vm.runInContext(source, context);
     context.window.optionsShell.mount(document.createElement(), engine, document.createElement());
     const byId = id => nodes.find(node => node.id === id);
@@ -358,11 +360,14 @@ test('a confirmed discard or reset releases the waiting editor location after se
       Object.assign(snapshot.load, { retryAvailable: true, errorMessage: 'read failed' });
       retry.focus();
       const retried = retry.events.click();
-      if (action === 'retry after Tab') external.focus();
-      settle({ ok: false });
+      const succeeds = action.startsWith('retry succeeds');
+      const focusMoved = action.endsWith('after Tab') || action.endsWith('with a waiting location');
+      if (focusMoved) external.focus();
+      if (succeeds) Object.assign(snapshot.load, { retryAvailable: false, errorMessage: null });
+      settle({ ok: succeeds });
       await retried;
       await new Promise(resolve => setImmediate(resolve));
-      assert.equal(document.activeElement, action === 'retry' ? retry : external);
+      assert.equal(document.activeElement, focusMoved ? external : succeeds ? focusDefault : retry, action);
       continue;
     }
     byId(action === 'reset' ? 'shell-reset' : 'shell-discard').events.click();

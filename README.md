@@ -152,7 +152,7 @@ On issues, Open in Claude schedules these shell-mode lines. Start work on issues
 
 ### claude input
 
-If a button's command runs `claude`, select it on the example page to edit up to 10 inputs in its popover — for example `!gh pr diff {number}` followed by `Summarize the risky parts`; reorder rows by dragging or with `↑`/`↓`. The example panel shows the command and inputs filled with example values for display only; the app builds the real command when the button runs. The app supplies an eligible opening message at launch or types inputs into the running session:
+If a button's command runs `claude`, select it on the example page to edit up to 10 inputs in the panel beside the example — for example `!gh pr diff {number}` followed by `Summarize the risky parts`; reorder rows by dragging or with `↑`/`↓`. [Example run] under the command shows the command with example values for display only; the app builds the real command when the button runs. The app supplies an eligible opening message at launch or types inputs into the running session:
 
 - **`!` inputs are typed into claude's shell mode**, so they run as real shell commands and their output stays in the session. Consecutive ones are merged into one line only when the safety checks pass and the line fits within 4 KiB.
 - **Exactly one plain-text input can become the opening message** when the command, shell and executable checks below pass; otherwise it is typed.

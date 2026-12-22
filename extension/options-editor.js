@@ -591,7 +591,9 @@ function createOptionsEditor(root, engine) {
     inputHeader.append(makeElement('h3', '', tr('ext.field.claudeInputs')), inputCount, add);
     const inputLimit = makeElement('p', 'editor-copy', tr('ext.d.editor.inputLimit', MAX_CLAUDE_INPUTS));
     const inputWarning = makeElement('p', 'editor-field-error', tr('ext.field.claudeInputs.warn'));
-    panel.content.append(inputHeader, rows, reorderHint, inputLimit, inputWarning);
+    const inputList = makeElement('div', 'editor-input-list');
+    inputList.append(rows, reorderHint);
+    panel.content.append(inputHeader, inputList, inputLimit, inputWarning);
 
     const fields = makeElement('div', 'editor-fields');
     const face = editorField(tr('ext.field.face'), 'face');

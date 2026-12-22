@@ -628,8 +628,9 @@ window.optionsShell = Object.freeze({
     retry.addEventListener('click', async () => {
       const hadFocus = document.activeElement === retry;
       const result = await runAction({ type: 'retry-load' });
-      if (!result.ok && hadFocus && !retry.disabled
-        && (document.activeElement === document.body || document.activeElement === retry)) retry.focus();
+      if (!hadFocus || (document.activeElement !== document.body && document.activeElement !== retry)) return;
+      if (result.ok) window.optionsReplica.showPage();
+      else if (!retry.disabled) retry.focus();
     });
     migrationBadge.addEventListener('click', () => { void runAction({ type: 'migration-panel-toggle' }); });
     migrationPanel.addEventListener('change', event => {

@@ -252,6 +252,16 @@ test('an editor location focuses its first edit control and repeating it leaves 
     assert.equal(focused, 'editor');
     assert.deepEqual(target, { mode, kind: 'pr', uid: 'pr-second' });
   }
+  for (const mode of ['edit', 'replace']) {
+    replica.showPage('pr');
+    const editor = target = { mode, kind: 'repo', uid: 'repo-first' };
+    focused = 'editor';
+    replica.showPage('repo');
+    assert.match(root.innerHTML, /id="replica-tab-repo"[^>]*aria-selected="true"/);
+    assert.equal(target, editor);
+    assert.equal(focused, 'editor');
+  }
+  replica.showPage('pr');
   replica.showPage('repo');
   assert.equal(focused, 'repo-first');
   assert.equal(target.kind, 'repo');

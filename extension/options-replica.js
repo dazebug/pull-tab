@@ -414,11 +414,17 @@ function showReplicaPage(kind) {
   else focusReplicaKey(`page:${kind}`);
 }
 
-function openReplicaLocation(kind, { diagnostic = false } = {}) {
+function openReplicaLocation(kind = mounted?.pageKind, { diagnostic = false } = {}) {
   if (diagnostic) return showReplicaPage(kind);
   if (!mounted || !Object.hasOwn(BUTTON_KINDS, kind)) return;
   const target = mounted.editor?.target?.();
-  if (target?.kind === kind && (target.mode === 'edit' || target.mode === 'replace')) return;
+  if (target?.kind === kind && (target.mode === 'edit' || target.mode === 'replace')) {
+    if (mounted.pageKind !== kind) {
+      mounted.pageKind = kind;
+      renderReplica();
+    }
+    return;
+  }
   if (mounted.pageKind !== kind || target?.kind !== kind) {
     if (!selectReplicaPage(kind)) return;
     renderReplica();

@@ -101,7 +101,7 @@
 .editor-example-steps { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
 .editor-field-error { color: var(--err); font-size: var(--font-size-small); }
 .editor-input-rows { display: grid; gap: 4px; }
-.editor-input-rows:empty { display: none; }
+.editor-input-list:has(.editor-input-rows:empty) { display: none; }
 .editor-input-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px; align-items: start; }
 .editor-row-text { position: relative; min-width: 0; border: 1px solid var(--outline); border-radius: 6px; background: var(--chip); }
 .editor-row-text textarea { overflow: hidden; }
@@ -127,7 +127,16 @@
   display: none;
   position: sticky;
   bottom: 0;
-  padding-block: 6px;
+  --hint-height: calc(1.2em + 1em);
+  box-sizing: border-box;
+  block-size: var(--hint-height);
+  margin-block-end: calc(-1 * var(--hint-height));
+  padding-block: .5em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
   background: var(--panel);
   z-index: 1;
 }
