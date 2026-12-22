@@ -1687,8 +1687,9 @@ function mountSavedGroup(harness, kind, configs) {
         || node.className === 'terminal-split-btn');
     },
     change: configs => {
+      const oldValue = context.configs;
       context.configs = configs;
-      return storageListeners[0]({ [run(`BUTTON_KINDS['${kind}'].storageKey`)]: {} }, 'sync');
+      return storageListeners[0]({ [run(`BUTTON_KINDS['${kind}'].storageKey`)]: { oldValue, newValue: configs } }, 'sync');
     },
   };
 }
@@ -1757,6 +1758,7 @@ test('an open stale note closes on refusal, preserves its draft and anchors by t
     assert.equal(mount.views()[0], original);
     await run('submitNote(notePopover)');
     assert.equal(run('notePopover'), null);
+    assert.equal(mount.views()[reorder ? 1 : 0].children[0].dataset.phase, '');
     assert.notEqual(mount.views()[0], original);
     const anchor = reorder ? mount.views()[1].children[0] : mount.group.children[0];
     assert.equal(run('failureAnchor(failureNotice.identity, failureNotice.kind)'), anchor);
@@ -1766,17 +1768,35 @@ test('an open stale note closes on refusal, preserves its draft and anchors by t
   }
 });
 
-test('redraw keeps focus by position and role and leaves GitHub focus alone', async () => {
-  for (const role of ['body', 'caret', 'missing', 'external']) {
+test('redraw only restores command focus to the same fingerprint', async () => {
+  for (const mode of ['reorder', 'changed', 'caret', 'external']) {
     const harness = page(async () => ({ success: true }));
-    const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+    const a = savedButton('a'), b = savedButton('b'), c = savedButton('c');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
     const external = new harness.Element('input');
-    const index = role === 'caret' ? 1 : 0;
-    (role === 'external' ? external : mount.views()[1].children[index]).focus();
-    await mount.change(role === 'missing' ? [savedButton('c')] : [savedButton('c'), savedButton('d')]);
-    assert.equal(harness.focused(), role === 'external' ? external : role === 'missing'
-      ? mount.group.children[0] : mount.views()[1].children[index]);
+    (mode === 'external' ? external : mount.views()[1].children[mode === 'caret' ? 1 : 0]).focus();
+    await mount.change(mode === 'reorder' ? [b, a] : [a, c]);
+    assert.equal(harness.focused(), mode === 'external' ? external : mode === 'reorder'
+      ? mount.views()[0].children[0] : mode === 'caret' ? mount.views()[1].children[1] : mount.group.children[0]);
   }
+});
+
+test('a saved draft is found after an edit on another PR and a rebuilt header', async () => {
+  const harness = page(async () => ({ success: true }));
+  const { run, context } = harness;
+  const a = savedButton('a'), b = savedButton('b');
+  const original = mountSavedGroup(harness, 'pr', [a]);
+  original.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft for PR 7'; closeNotePopover()");
+  context.location.href = 'https://github.com/o/r/pull/8';
+  run('onUrlChange()');
+  const other = mountSavedGroup(harness, 'pr', [a]);
+  await other.change([b]);
+  context.location.href = 'https://github.com/o/r/pull/7';
+  run('onUrlChange()');
+  const rebuilt = mountSavedGroup(harness, 'pr', [b]);
+  rebuilt.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.input.value'), 'draft for PR 7');
 });
 
 test('list refresh keeps selection, count and summary while the replacement waits for the reply', async () => {
@@ -1803,7 +1823,7 @@ test('list refresh keeps selection, count and summary while the replacement wait
   assert.equal(run('[...listRuns.values()].filter(record => record.pending).length'), 0);
 });
 
-test('closing a note refreshes immediately and draft moves respect destination eligibility', async () => {
+test('closing a note refreshes immediately without lending deleted drafts to surviving buttons', async () => {
   for (const mode of ['vacant', 'occupied', 'no-note']) {
     const harness = page(async () => ({ success: true }));
     const { run } = harness;
@@ -1816,7 +1836,7 @@ test('closing a note refreshes immediately and draft moves respect destination e
     }
     original.children[1].events.click(realClick);
     run("notePopover.input.value = 'source draft'");
-    const replacement = mode === 'no-note' ? savedButton('shell', 'echo test') : b;
+    const replacement = mode === 'no-note' ? savedButton('shell', 'echo test') : mode === 'occupied' ? b : savedButton('c');
     await mount.change([replacement]);
     assert.equal(mount.views()[0], original);
     await run('closeNotePopover()');
@@ -1830,6 +1850,41 @@ test('closing a note refreshes immediately and draft moves respect destination e
     mount.views()[0].children[1].events.click(realClick);
     if (mode !== 'vacant') assert.equal(run('notePopover.input.value'), 'source draft');
   }
+});
+
+test('a late failure cannot replace a newer open draft, and clearing that draft reveals the older one', async () => {
+  let reject;
+  const harness = page(() => new Promise(resolve => { reject = resolve; }));
+  const { run } = harness;
+  const a = savedButton('a'), b = savedButton('b');
+  const mount = mountSavedGroup(harness, 'pr', [a]);
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'older'");
+  const pending = run('submitNote(notePopover)');
+  await mount.change([b]);
+  await run('closeNotePopover()');
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'newer'; closeNotePopover()");
+  mount.views()[0].children[1].events.click(realClick);
+  reject({ success: false, error: 'rejected' });
+  await pending;
+  assert.equal(run('notePopover.input.value'), 'newer');
+  run("notePopover.input.value = ''; closeNotePopover()");
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.input.value'), 'older');
+  await run('closeNotePopover()');
+  await mount.change([a]);
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.input.value'), 'older');
+});
+
+test('a failure on a duplicate fingerprint stays under the pressed button', async () => {
+  const harness = page(async () => ({ success: false, error: 'rejected' }));
+  const a = savedButton('a');
+  const mount = mountSavedGroup(harness, 'pr', [a, a]);
+  const pressed = mount.views()[1].children[0];
+  await pressed.events.click(realClick);
+  assert.equal(harness.run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)'), pressed);
 });
 
 test('a note sent before redraw clears on success and moves after failure', async () => {
@@ -1864,7 +1919,8 @@ test('a stale list note keeps its draft and selection with the refusal in the su
   run("notePopover.input.value = 'draft'");
   await mount.change([savedButton('b')]);
   assert.equal(mount.views()[0], original);
-  await run('submitNote(notePopover)');
+  await run('submitNote(notePopover, true)');
+  assert.equal(harness.focused(), mount.views()[0].children[1]);
   assert.equal(run('notePopover'), null);
   assert.equal(run('failureNotice'), null);
   assert.match(summaryAnchor.summary.textContent, /buttons have been redrawn/i);
