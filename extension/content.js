@@ -268,20 +268,23 @@ function createOwnedListCheckbox(row, checked) {
 function syncListSelectionControls(kind, rows, mode) {
   const previous = listSelectionState;
   const sameRows = previous?.kind === kind && sameListRows(previous.rows, rows);
-  const canCarry = previous?.kind === kind && sameRows;
-  const selectedKeys = canCarry
+  // The row can survive an inner redraw. Keep attached controls and replace only missing owned boxes.
+  if (sameRows && previous.mode === mode) {
+    for (const row of rows) {
+      const control = listCheckboxForRow(row, mode);
+      if (control?.isConnected && row.element.contains(control)) continue;
+      if (mode === 'owned') row.ownedCheckbox = createOwnedListCheckbox(row, false);
+    }
+    listSelectionState = { kind, mode, rows };
+    return;
+  }
+
+  const selectedKeys = sameRows
     ? attachedCheckedListRowKeys(previous.rows.map(row => ({
       ...row,
       selectionControl: listCheckboxForRow(row, previous.mode),
     })))
     : [];
-
-  // A stable DOM and stable mode need no work on the one-second poll; in particular, don't replace
-  // a focused native checkbox while the user is selecting rows.
-  if (sameRows && canCarry && previous.mode === mode) {
-    listSelectionState = { kind, mode, rows };
-    return;
-  }
 
   restoreNativeListCheckboxes(previous?.rows);
   restoreNativeListCheckboxes(rows);
@@ -296,7 +299,7 @@ function syncListSelectionControls(kind, rows, mode) {
       const current = rows.find(candidate => candidate.key === row.key);
       current.ownedCheckbox = createOwnedListCheckbox(current, row.checked);
     }
-  } else if (mode === 'native' && canCarry && previous.mode !== 'native') {
+  } else if (mode === 'native' && sameRows && previous.mode !== 'native') {
     for (const row of carryListRowChecks(rows, selectedKeys)) {
       const control = listCheckboxForRow(row, mode);
       if (control && row.checked !== readCheckboxChecked(control)) control.click();
@@ -411,10 +414,10 @@ const LIST_RESULT_COUNTS = {
 };
 
 function listResultCopy(copy) {
-  const terminal = copy.terminal || failureText(failureControls.terminal);
+  const terminal = copy.terminal || failureControls.terminal();
   return {
-    title: failureText(copy.title, ...(copy.args ?? [copy.variable || terminal])),
-    action: copy.action ? failureText(copy.action, terminal) : '',
+    title: copy.title(...(copy.args ?? [copy.variable || terminal])),
+    action: copy.action ? copy.action(terminal) : '',
   };
 }
 
@@ -514,7 +517,7 @@ function createListSummary(run, copy) {
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '×';
-  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.setAttribute('aria-label', failureControls.close());
   close.className = 'terminal-list-summary-close';
   onUserClick(close, clearListBatchResult);
   const content = document.createElement('div');
@@ -833,11 +836,11 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
   // uses — one validator, one answer to "is this a page of ours".
   onUserClick(body, event => {
     const target = pageTargetOfUrl(location.href);
-    if (splitButtonRuns.phaseOf(drawingIdentityOn(view, target))) {
+    if (splitButtonRuns.phaseOf(phaseIdentity(view, target))) {
       dismissFailureNotice();
       return;
     }
-    runSplitButton(view, { target, keyboard: event.detail === 0 });
+    return runSplitButton(view, { target, keyboard: event.detail === 0 });
   });
   drawnSplitButtons.add(view);
   if (!buttonTakesClaudeNote(config)) {
@@ -855,8 +858,17 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
 // A drawing shows the run of the page on screen, whichever node it is and whichever page it was drawn
 // for. The body stays off through the outcome marker as it always has; the caret is off only while the
 // request is in flight.
+function listRunPending(view) {
+  return view.list && listRun?.pending === true && pageURLIdentity(listRun.href) === pageURLIdentity(location.href);
+}
+
+function phaseIdentity(view, target) {
+  const identity = drawingIdentityOn(view, target);
+  return view.list ? JSON.stringify([identity, pageURLIdentity(location.href)]) : identity;
+}
+
 function paintSplitButton(view) {
-  const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
+  const onScreen = phaseIdentity(view, pageTargetOfUrl(location.href));
   const phase = splitButtonRuns.phaseOf(onScreen);
   if (view.phaseNode) {
     view.body.dataset.phase = phase || '';
@@ -864,11 +876,11 @@ function paintSplitButton(view) {
   }
   view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));
   const unresolved = phase === 'error' || phase === 'unknown';
-  view.body.disabled = phase !== null && (view.list || !unresolved);
+  view.body.disabled = listRunPending(view) || phase !== null && (view.list || !unresolved);
   if (unresolved && !view.list) view.body.setAttribute('aria-disabled', 'true');
   else view.body.removeAttribute('aria-disabled');
   if (view.caret) {
-    view.caret.disabled = phase === 'busy';
+    view.caret.disabled = listRunPending(view) || phase === 'busy';
   }
 }
 
@@ -893,6 +905,7 @@ function repaintSplitButtons() {
 //
 // The list selection is captured before the run starts. The worker checks it again before sending.
 async function runSplitButton(view, { target, note, popover, typed, keyboard }) {
+  if (listRunPending(view)) return;
   dismissFailureNotice();
   const href = location.href;
   const page = pageGeneration;
@@ -901,70 +914,84 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
+  if (view.list) run.identity = phaseIdentity(view, target);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   let batchRun;
-  let batch;
-  if (view.list) {
-    refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
-    clearListBatchResult();
-    batchRun = listRun = { href };
-  }
-  let phase = 'done';
-  let reason = null;
-  if (notice) {
-    phase = 'error';
-    reason = notice;
-    const refusal = {
-      failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
-      command_not_sent: true, selection_count: selected.length,
-    };
-    batch = { items: [], refusal };
-  } else {
-    if (popover) startNoteSend(popover);
-    repaintSplitButtons();
-    if (view.phaseNode) announceButtonPhase(token, tr('ext.button.phase.busy'));
-    try {
-      if (view.list) {
-        const outcome = await sendListBatchMessage(run.message);
-        const result = listBatchResultView(selected, outcome);
-        const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
-        batch = { items };
-        phase = items.some(item => item.success !== true && failurePresentation(item).glyph === 'error')
-          ? 'error' : items.every(item => item.success === true) ? 'done' : 'unknown';
-      } else {
-        await sendButtonMessage(run.message);
-      }
-    } catch (failure) {
-      console.error('command error:', failure);
-      failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
-      phase = failurePresentation(failed).glyph === 'warning' ? 'unknown' : 'error';
-      if (view.list) {
-        batch = { items: [], refusal: failed };
-        failed = null;
+  let settled = false;
+  try {
+    let batch;
+    if (view.list) {
+      refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
+      clearListBatchResult();
+      batchRun = listRun = { href, pending: true };
+    }
+    let phase = 'done';
+    let reason = null;
+    if (notice) {
+      phase = 'error';
+      reason = notice;
+      const refusal = {
+        failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
+        command_not_sent: true, selection_count: selected.length,
+      };
+      batch = { items: [], refusal };
+    } else {
+      if (popover) startNoteSend(popover);
+      repaintSplitButtons();
+      if (view.phaseNode) announceButtonPhase(token, tr('ext.button.phase.busy'));
+      try {
+        if (view.list) {
+          const outcome = await sendListBatchMessage(run.message);
+          const result = listBatchResultView(selected, outcome);
+          const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
+          batch = { items };
+          phase = items.some(item => item.success !== true && failurePresentation(item).glyph === 'error')
+            ? 'error' : items.every(item => item.success === true) ? 'done' : 'unknown';
+        } else {
+          await sendButtonMessage(run.message);
+        }
+      } catch (failure) {
+        console.error('command error:', failure);
+        failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+        phase = failurePresentation(failed).glyph === 'warning' ? 'unknown' : 'error';
+        if (view.list) {
+          batch = { items: [], refusal: failed };
+          failed = null;
+        }
       }
     }
+    if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
+    if (batchRun) batchRun.pending = false;
+    splitButtonRuns.finish(run.identity, token, phase, reason);
+    repaintSplitButtons();
+    onUrlChange();
+    if (phaseAnnouncementToken === token) {
+      if (phase === 'done' && page === pageGeneration && !view.list) announceButtonPhase(token, tr('ext.button.phase.done'));
+      else announceButtonPhase(null, '');
+    }
+    if (popover) settleNoteSend(popover, phase, typed);
+    if (failed && popover && notePopover === popover) {
+      showNoteStatus(popover, '', true);
+      popover.status.hidden = false;
+      renderFailure(popover.status, failed, { inline: true });
+    } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
+      publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
+    }
+    setTimeout(() => {
+      if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
+      if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
+    }, view.delays[phase]);
+    settled = true;
+  } finally {
+    if (!settled) {
+      if (batchRun) batchRun.pending = false;
+      splitButtonRuns.clear(run.identity, token);
+      if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
+      if (popover?.sending) settleNoteSend(popover, 'error', typed);
+      repaintSplitButtons();
+    }
   }
-  if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
-  splitButtonRuns.finish(run.identity, token, phase, reason);
-  repaintSplitButtons();
-  onUrlChange();
-  if (phaseAnnouncementToken === token) {
-    if (phase === 'done' && page === pageGeneration && !view.list) announceButtonPhase(token, tr('ext.button.phase.done'));
-    else announceButtonPhase(null, '');
-  }
-  if (popover) settleNoteSend(popover, phase, typed);
-  if (failed && popover && notePopover === popover) {
-    showNoteStatus(popover, '', true);
-    popover.status.hidden = false;
-    renderFailure(popover.status, failed, { inline: true });
-  } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
-    publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
-  }
-  setTimeout(() => {
-    if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
-    if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
-  }, view.delays[phase]);
 }
 
 function createNoteCaret(view) {
@@ -976,7 +1003,20 @@ function createNoteCaret(view) {
   caret.setAttribute('aria-haspopup', 'dialog');
   caret.setAttribute('aria-expanded', 'false');
   caret.appendChild(noteCaretIcon());
-  onUserClick(caret, () => { dismissFailureNotice(); toggleNotePopover(view); });
+  onUserClick(caret, event => {
+    if (listRunPending(view)) return;
+    dismissFailureNotice();
+    if (chrome.runtime.id === undefined) {
+      closeNotePopover({ restoreFocus: false });
+      publishFailureNotice({
+        identity: drawingIdentityOn(view, pageTargetOfUrl(location.href)),
+        failure: { failure_code: 'extension_reloaded', command_not_sent: true },
+        keyboard: event.detail === 0,
+      });
+      return;
+    }
+    toggleNotePopover(view);
+  });
   return caret;
 }
 
@@ -996,7 +1036,7 @@ function noteCaretIcon() {
 }
 
 function toggleNotePopover(view) {
-  if (splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href))) === 'busy') return;
+  if (listRunPending(view) || splitButtonRuns.phaseOf(phaseIdentity(view, pageTargetOfUrl(location.href))) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
@@ -1138,6 +1178,7 @@ function refuseControlCharacterInsert(popover, event, original) {
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
 function submitNote(popover, keyboard) {
+  if (listRunPending(popover.view)) return;
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
@@ -1176,8 +1217,8 @@ function showNoteStatus(popover, message, problem) {
 // The send button is off while the box is empty, while this button has a run in flight, and while
 // this popover's own note is on its way
 function syncNoteSend(popover) {
-  const off = popover.sending || popover.input.value === ''
-    || splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy';
+  const off = popover.sending || listRunPending(popover.view) || popover.input.value === ''
+    || splitButtonRuns.phaseOf(phaseIdentity(popover.view, pageTargetOfUrl(location.href))) === 'busy';
   popover.send.disabled = off;
 }
 
@@ -1202,7 +1243,7 @@ function settleNoteSend(popover, phase, typed) {
   noteDrafts.set(popover.identity, typed);
   if (notePopover !== popover) return;
   popover.input.readOnly = false;
-  popover.send.textContent = failureText(failureControls.send);
+  popover.send.textContent = failureControls.send();
   syncNoteSend(popover);
 }
 
@@ -1420,6 +1461,7 @@ function onUrlChange() {
   // target and redraw the buttons; query-only pagination or filtering within one list keeps it stable.
   if (!sameTarget(target, lastTarget)) removeInsertedButtons();
   lastTarget = target;
+  if (target?.kind === 'pr-list' || target?.kind === 'issue-list') repaintSplitButtons();
   // On a URL change, wait a moment before trying to insert the buttons
   setTimeout(tryInsertButton, 300);
 }
@@ -1488,30 +1530,16 @@ const failureControls = {
   send: () => tr('ext.claudeNote.send'),
 };
 
-const cachedFailureCopy = new Map();
-for (const read of [
-  ...Object.values(failureControls),
-  ...Object.values(FAILURE_COPY.get('extension_reloaded')),
-  FAILURE_COPY.get('unknown').title,
-  unknownTerminalAction,
-  FAILURE_COPY.get('note_rejected').title,
-]) {
-  cachedFailureCopy.set(read, read());
-}
-cachedFailureCopy.set(FAILURE_COPY.get('unknown').action, cachedFailureCopy.get(unknownTerminalAction));
+// Prime the messages a page can still need after the extension context is gone.
+for (const read of Object.values(failureControls)) read();
+for (const failure of [
+  { failure_code: 'extension_reloaded', command_not_sent: true },
+  { failure_code: 'app_reply_lost' },
+]) listResultCopy(failurePresentation(failure));
 
 let failureNotice = null;
 let pendingFailureNotice = null;
 let failureAnnouncement = null;
-
-function failureText(read, ...args) {
-  try {
-    return read(...args);
-  } catch (error) {
-    if (error.message !== 'Extension context invalidated.') throw error;
-    return cachedFailureCopy.get(read) || '';
-  }
-}
 
 function failureAnchor(identity) {
   const can = optionsCanAnchors.get(identity);
@@ -1579,9 +1607,9 @@ function renderFailure(container, failure, { inline = false } = {}) {
   const copy = failure.failure_code === 'options_unavailable'
     ? { glyph: 'warning', title: failureControls.optionsUnavailable }
     : failurePresentation(failure);
-  const name = copy.terminal || failureText(failureControls.terminal);
+  const name = copy.terminal || failureControls.terminal();
   const heading = document.createElement('b');
-  heading.textContent = failureText(copy.title, copy.variable || name);
+  heading.textContent = copy.title(copy.variable || name);
   const icon = createFailureGlyph(copy.glyph);
   if (inline) {
     heading.className = 'terminal-failure-inline-heading';
@@ -1594,7 +1622,7 @@ function renderFailure(container, failure, { inline = false } = {}) {
   const action = document.createElement('p');
   action.className = 'terminal-failure-action';
   if (copy.action) {
-    action.textContent = failureText(copy.action, name);
+    action.textContent = copy.action(name);
     container.append(action);
   }
   appendRawFailure(container, rawFailureText(copy, failure));
@@ -1606,9 +1634,9 @@ function renderFailure(container, failure, { inline = false } = {}) {
 function createFailureSettingsButton(failure) {
   const settings = document.createElement('button');
   settings.type = 'button';
-  settings.textContent = failureText(failureControls.settings);
+  settings.textContent = failureControls.settings();
   settings.className = 'terminal-failure-settings';
-  const manual = failureText(failureControls.manual);
+  const manual = failureControls.manual();
   onUserClick(settings, async event => {
     if (settings.disabled) return;
     settings.disabled = true;
@@ -1661,7 +1689,7 @@ function showFailureNotice(identity, failure, keyboard) {
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '×';
-  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.setAttribute('aria-label', failureControls.close());
   close.className = 'terminal-failure-close';
   onUserClick(close, () => dismissFailureNotice(true));
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());

@@ -67,6 +67,7 @@
 | 2 | Button shape, mounts, can and replica rendering | Presentation | — | `extension/{content,layout,background,defaults,options-replica}.js` · manifest, page and replica CSS, five catalogues and pins · extension tests · `docs/context/` · `docs/new-terminal-checklist.md` | 1 | verified | node --test 500 pass · check-locales 0 · live GitHub pages at 1012 and 1280 px, short and five long labels, light and dark (driver) | |
 | 3 | Selection count, checkbox inset and note styling | List and note | — | `extension/content.js` · `extension/layout.js` · DOM tests | 2 | verified | node --test 501 pass · check-locales 0 · live GitHub lists signed out, 3 rows checked one by one, note box empty and typed (driver) | |
 | 4 | Close list notes on completion and keep results above the list | List result presentation | — | `extension/content.js` · `tests/{buttons,failure-notice,i18n}.test.js` · four README files · `docs/context/actionable-failures.md` · `docs/new-terminal-checklist.md` | 3 | claimed | Focused Node red: exit 1, 1 failed. Node suite: exit 0, 521 passed. Locale check: exit 0, 5 catalogues. | |
+| 5 | Recover from extension reloads, serialize same-page list runs, and restore missing row controls | Final review fixes | — | `extension/{content,i18n}.js` · `tests/{failure-notice,i18n}.test.js` · four READMEs · `docs/context/actionable-failures.md` · `docs/new-terminal-checklist.md` | 4 | claimed | Focused red: exit 1, 3 failed. Node: exit 0, 524 passed. Locale check: exit 0, 5 catalogues. | |
 
 Implement and commit in order 1, 2, 3, one commit per item.
 

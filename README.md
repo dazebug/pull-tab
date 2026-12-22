@@ -196,7 +196,7 @@ A button whose command has the word `claude` in it gets a ▾ caret, on page hea
 
 The note is one line of plain text, at most 4096 bytes of UTF-8. It may not start with `!`, `/`, `#` or another kind of space or invisible character, contain a `{…}` span, or hold line breaks, tabs or other control characters.
 
-Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box closes and the result appears above the list; a note that did not reach every row is there when you open the box again.
+Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box closes. Each row says whether it opened, and if not every row did, the reason and the next step appear above the list. A note that did not reach every row is there when you open the box again.
 
 <details>
 <summary>More on notes</summary>
@@ -205,7 +205,7 @@ Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means
 - Ordinary spaces at either end are removed before the checks. The first-character rule exists because the app would read those characters as a shell command or an input-box command, and a `{…}` span because the app would read it as a variable. Line breaks, tabs and other control characters are refused rather than removed, and text with a line break in it is refused as you paste or drop it, instead of being flattened onto one line.
 - If the button's stored inputs change after the page drew it (you edit it in the options page, or another device syncs), sending is refused rather than sent behind a list that is no longer true; reload the page.
 - Keys an IME is still composing with are left to it: in Korean one Enter commits the last syllable and sends the whole note once, and Esc closes the box with the note kept; in Japanese the Enter that confirms a conversion only confirms it, and the next Enter sends.
-- When a button press fails, a notice under the button gives the reason and what to do next; for a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
+- On detail and repository pages, a failed button press shows the reason and next step below the button. If you sent a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
 - On list pages the batch carries the rows selected when you press send.
 - The route it takes — typed into the session or handed over as the opening message — follows the [claude input](#claude-input) rules, and the app decides it after its own trimming, so it is not promised here. A typed note on Warp needs the Accessibility permission like any typed input.
 - The extension icon still runs the first button without a note.

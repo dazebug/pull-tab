@@ -45,7 +45,7 @@ function page(sendMessage) {
     window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    chrome: { runtime: { sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
+    chrome: { runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
     console: { error() {}, warn() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
@@ -162,17 +162,31 @@ test('an old app refusing settings leaves the execution reason and shows the man
   assert.equal(messages.length, 2);
 });
 
-for (const sync of [true, false]) {
-  test(`invalidated context uses cached copy for ${sync ? 'synchronous refusal' : 'lost reply'}`, async () => {
-    const fail = () => { throw new Error('Extension context invalidated.'); };
-    const { run, context } = page(sync ? fail : async () => fail());
+test('invalidated context settles real buttons and refuses to open a note', async () => {
+  const fail = () => { throw new Error('Extension context invalidated.'); };
+  for (const scenario of ['detail', 'list', 'caret', 'pending list']) {
+    const list = scenario.includes('list');
+    const { run, context, summaryAnchor } = list ? listPage() : page(fail);
+    let reject;
+    context.chrome.runtime.sendMessage = scenario === 'pending list'
+      ? () => new Promise((_, rejectReply) => { reject = rejectReply; }) : fail;
+    const group = run(`createButtonGroup('${list ? 'pr-list' : 'pr'}', [{config:{face:'Review',command:'claude'},index:0}])`);
+    context.document.querySelector = () => group;
+    if (list) context.rows[1].control.checked = false;
+    const [button, caret] = group.children[1].children;
+    if (scenario === 'pending list') button.events.click(trustedClick);
     context.chrome.i18n.getMessage = fail;
-    await press(run);
-    const root = run('failureNotice.root');
-    assert.match(root.children[1].children[0].textContent, sync ? /was updated/ : /Could not confirm/);
-    assert.equal(root.children[2].tag, 'button');
-  });
-}
+    context.chrome.runtime.id = undefined;
+    if (scenario === 'caret') caret.events.click(trustedClick);
+    else if (scenario === 'pending list') reject(new Error('Extension context invalidated.'));
+    else button.events.click(trustedClick);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(button.dataset.phase, 'busy', scenario);
+    assert.equal(run('notePopover'), null, scenario);
+    const notice = list ? summaryAnchor.summary : run('failureNotice?.root');
+    assert.match(notice?.textContent ?? '', scenario === 'pending list' ? /Check the terminal first/ : /was updated/, scenario);
+  }
+});
 
 test('an open note retains its draft and shows the same typed failure inline', async () => {
   const { run, context, Element } = page(async () => ({
@@ -506,7 +520,7 @@ test('a fragment change keeps the list run and a query change leaves its note an
   assert.ok(await finish());
   run('onUrlChange()');
   assert.ok(run('listRun'));
-  run('notePopover = {}; listSelectionState = { rows: [] };');
+  run("view.action = LIST_BATCH_ACTION; view.list = true; view.kind = 'pr-list'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view); listSelectionState = { rows: [] };");
   context.location.href = 'https://github.com/o/r/pulls?page=2';
   run('onUrlChange()');
   assert.ok(run('notePopover'));
@@ -529,41 +543,35 @@ test('transition to native clicks only controls that differ from the carried sel
   assert.deepEqual(context.rows.map(entry => entry.control.checked), [true, true, false]);
 });
 
-test('the latest list button owns badges and summary while an older run settles its own face', async () => {
-  const { run, context, Element, summaryAnchor } = listPage();
-  const pending = [];
-  context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
-  context.secondBody = new Element('button');
-  run(`
-    Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION,
-      phaseNode: document.createElement('span') });
-    const second = { ...view, index: 1, body: secondBody, phaseNode: document.createElement('span') };
-    drawnSplitButtons.add(second);
-  `);
-  const first = press(run);
-  const second = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
-  const itemKeys = context.snapshot.map(row => row.key);
-  pending[1]({
-    success: true, itemKeys,
-    batch: { success: false, items: itemKeys.map(() => ({
-      success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
-    })) },
-  });
-  await second;
-  const summary = summaryAnchor.summary;
-  const badges = context.rows.map(row => row.anchor.badge);
-  const announcement = run('failureAnnouncement.children');
-  assert.equal(context.secondBody.dataset.phase, 'error');
-  assert.equal(context.view.body.dataset.phase, 'busy');
-  assert.equal(announcement[0].textContent.startsWith('2 failed'), true);
-
-  pending[0]({ success: true, itemKeys, batch: { success: true, items: itemKeys.map(() => ({ success: true })) } });
-  await first;
-  assert.equal(context.view.body.dataset.phase, 'done');
-  assert.equal(context.secondBody.dataset.phase, 'error');
-  assert.equal(summaryAnchor.summary, summary);
-  context.rows.forEach((row, index) => assert.equal(row.anchor.badge, badges[index]));
-  assert.equal(run('failureAnnouncement.children'), announcement);
+test('a pending list run blocks other bodies, carets and sends until its result is shown', async () => {
+  for (const clearSelection of [true, false]) {
+    const { run, context, summaryAnchor } = listPage();
+    let finish;
+    let requests = 0;
+    context.chrome.runtime.sendMessage = () => {
+      requests++;
+      return new Promise(resolve => { finish = resolve; });
+    };
+    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+    const [a] = group.children[1].children;
+    const [b, caret] = group.children[2].children;
+    caret.events.click(trustedClick);
+    run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
+    a.events.click(trustedClick);
+    if (clearSelection) context.rows.forEach(row => { row.control.checked = false; });
+    assert.equal(b.disabled, true);
+    assert.equal(caret.disabled, true);
+    assert.equal(run('notePopover.send.disabled'), true);
+    b.events.click(trustedClick);
+    await run('submitNote(notePopover)');
+    assert.equal(requests, 1);
+    finish({ success: false, failure_code: 'app_reply_lost' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.equal(b.disabled, false);
+    assert.equal(caret.disabled, false);
+    assert.equal(run('notePopover.send.disabled'), false);
+  }
 });
 
 test('a reply before the next insertion pass cannot change a new query', async () => {
@@ -1272,4 +1280,61 @@ test('list note closes after partial, refused, unconfirmed and successful runs',
     caret.events.click(trustedClick);
     assert.equal(run('notePopover.input.value'), marker === 'done' ? '' : 'draft');
   }
+});
+
+test('a stable row whose contents changed gets one fresh unchecked box', () => {
+  const { run, context, Element, row } = listPage({ native: false });
+  for (const entry of context.rows) {
+    entry.element.children = [entry.control];
+    entry.element.contains = node => entry.element.children.includes(node);
+    entry.element.insertBefore = node => entry.element.children.unshift(node);
+  }
+  run("listSelectionState = {kind:'pr-list', rows, mode:'owned'}");
+  const group = run("createButtonGroup('pr-list', [])");
+  context.document.querySelector = () => group;
+  const [first, second] = context.rows;
+  first.element.children = [];
+  first.control.remove();
+  first.ownedCheckbox = null;
+  run("syncListSelectionControls('pr-list', rows, 'owned')");
+  const replacement = first.element.children[0];
+  assert.ok(replacement);
+  assert.equal(replacement.checked, false);
+  assert.equal(second.element.children[0], second.control);
+  assert.equal(second.control.checked, true);
+  first.control = replacement;
+  run("refreshListSelectionCount('pr-list', document.querySelector())");
+  assert.equal(group.children.at(-1).textContent, '1 selected');
+  run("syncListSelectionControls('pr-list', rows, 'owned'); syncListSelectionControls('pr-list', rows, 'owned')");
+  assert.deepEqual(first.element.children, [replacement]);
+});
+
+test('an unexpected exception after start releases the page and drawing locks', async () => {
+  const { run } = listPage();
+  const split = run("createCommandButton({face:'Run',command:'claude'},0,'pr-list')");
+  run("announceButtonPhase = () => { throw new Error('unexpected'); };");
+  await assert.rejects(split.children[0].events.click(trustedClick), /unexpected/);
+  assert.equal(split.children[0].dataset.phase, '');
+  assert.equal(split.children[0].disabled, false);
+  assert.equal(split.children[1].disabled, false);
+  assert.equal(run('listRun.pending'), false);
+});
+
+test('a new list search can send while the former search is pending', async () => {
+  const { run, context } = listPage();
+  const replies = [];
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => replies.push(resolve));
+  const button = run("createCommandButton({face:'Run',command:'echo ok'},0,'pr-list')");
+  const first = button.events.click(trustedClick);
+  context.location.href += '?q=new';
+  run('onUrlChange()');
+  assert.equal(button.disabled, false);
+  const second = button.events.click(trustedClick);
+  assert.equal(replies.length, 2);
+  replies[0]({ success: false, failure_code: 'app_reply_lost' });
+  await first;
+  assert.equal(button.dataset.phase, 'busy');
+  replies[1]({ success: false, failure_code: 'app_reply_lost' });
+  await second;
+  assert.equal(button.dataset.phase, 'unknown');
 });

@@ -1649,7 +1649,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
       + 'their settings — it is theirs, and translating it would rename the button they named — or, '
       + 'while the marker of a press it refused is up, why, through the literal lookups in '
       + '`listSelectionNoticeText`',
-    "failureText(failureControls.close": 'the cached localized failure dismiss label',
+    "failureControls.close(": 'the cached localized failure dismiss label',
     'tooltip': 'the localized row result and raw app error when permitted',
     'accessible': 'the localized result label shared by a row badge title and aria label',
     'row.title': "GitHub's own row title, shown on the extension-owned list checkbox — it is page "
@@ -1676,8 +1676,8 @@ test('every text-bearing attribute in the markup is a message or a declared lite
     'content.js aria-label = accessible',
     'content.js aria-label = buttonName',
     'content.js aria-label = canName',
-    "content.js aria-label = failureText(failureControls.close",
-    "content.js aria-label = failureText(failureControls.close",
+    "content.js aria-label = failureControls.close(",
+    "content.js aria-label = failureControls.close(",
     'content.js aria-label = row.title',
     "content.js aria-label = tr('ext.claudeNote.caret'",
     "content.js aria-label = tr('ext.claudeNote.caret'",
@@ -2208,4 +2208,18 @@ test('no extension-root name starts with an underscore except the ones Chrome it
   const reserved = fs.readdirSync(extension)
     .filter(name => name.startsWith('_') && !chromeOwned.has(name));
   assert.deepEqual(reserved, [], `Chrome will refuse to load the extension: ${reserved.join(', ')}`);
+});
+
+test('the Chrome message backend keeps only previously read answers after invalidation', () => {
+  const context = vm.createContext({
+    chrome: { i18n: { getMessage: (id, args) => `${id}:${args.join(',')}` } },
+  });
+  vm.runInContext(read('i18n.js'), context);
+  const run = source => vm.runInContext(source, context);
+  assert.equal(run("tr('ext.list.selectedCount', 2)"), 'ext_list_selectedCount:2');
+  run("chrome.i18n.getMessage = () => { throw new Error('Extension context invalidated.'); };");
+  assert.equal(run("tr('ext.list.selectedCount', 2)"), 'ext_list_selectedCount:2');
+  assert.equal(run("tr('ext.list.selectedCount', 3)"), '');
+  run("chrome.i18n.getMessage = () => { throw new Error('unexpected'); };");
+  assert.throws(() => run("tr('ext.list.selectedCount', 2)"), /unexpected/);
 });

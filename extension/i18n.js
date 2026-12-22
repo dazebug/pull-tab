@@ -84,9 +84,19 @@ function installMessageBackend(backend) {
 // inject gets a `ReferenceError` instead of text, and the tests cannot end up with a fake that is
 // more generous than the runtime. That is also why the realm tests build their own contexts: a
 // `chrome` left on Node's global by another test would answer this call and hide exactly that.
+const chromeMessageCache = new Map();
+
 function messageFor(physicalId, substitutions) {
-  const backend = messageBackend || ((id, subs) => chrome.i18n.getMessage(id, subs));
-  return backend(physicalId, substitutions);
+  if (messageBackend) return messageBackend(physicalId, substitutions);
+  const key = JSON.stringify([physicalId, substitutions]);
+  try {
+    const message = chrome.i18n.getMessage(physicalId, substitutions);
+    chromeMessageCache.set(key, message);
+    return message;
+  } catch (error) {
+    if (error.message !== 'Extension context invalidated.') throw error;
+    return chromeMessageCache.get(key) ?? '';
+  }
 }
 
 // A message, from whichever catalogue Chrome chose. **Resolved when called, never when a file
