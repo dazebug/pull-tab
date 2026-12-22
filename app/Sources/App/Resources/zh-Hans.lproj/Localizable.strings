@@ -74,6 +74,7 @@
 "app.setup.action.openBaseDirectorySettings" = "选择存储库基础文件夹";
 "app.setup.action.openCmuxConfig" = "复制 cmux 设置并打开文件";
 "app.setup.action.openSlackSettings" = "打开 Slack 设置";
+"app.setup.action.showSetting" = "查看“%@”设置";
 "app.setup.action.openTerminalSettings" = "选择其他终端";
 "app.setup.action.refreshCmuxStatus" = "再次检查 cmux 状态";
 "app.setup.action.openRex" = "打开 Rex";

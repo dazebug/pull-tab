@@ -72,6 +72,7 @@ enum SetupWindowSlackRecovery {
     case workDirectory
     case instruction
     case terminal
+    case activation
 }
 
 final class SetupWindowSharedPanel: NSView {
@@ -381,9 +382,12 @@ final class SetupWindowSharedPanel: NSView {
                 paragraphs: [problem.detail ?? localized("app.setup.problem.slack.detailUnavailable")],
                 effects: [],
                 buttons: slackRecovery.map { recovery in
-                    let title = recovery == .terminal
-                        ? localized("app.setup.action.openTerminalSettings")
-                        : localized("app.setup.action.openSlackSettings")
+                    let title = switch recovery {
+                    case .terminal: localized("app.setup.action.openTerminalSettings")
+                    case .activation:
+                        localized("app.setup.action.showSetting", localized("app.setup.general.afterAction.title"))
+                    case .workDirectory, .instruction: localized("app.setup.action.openSlackSettings")
+                    }
                     return [button(title, .recoverSlackRequest)]
                 } ?? []
             )

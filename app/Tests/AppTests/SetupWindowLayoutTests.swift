@@ -660,6 +660,49 @@ final class SetupWindowLayoutTests: XCTestCase {
         )
     }
 
+    func testRepositoryNoticeFitsInEveryLanguage() throws {
+        Settings.baseDirectory = "relative/path"
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.refreshForTesting()
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            try SetupWindowTestSupport.assertFullWrappingHeight(
+                controller.githubPaneForTesting.baseDirectoryNoticeLabel, context: tag
+            )
+        }
+    }
+
+    func testSlackTerminalActivationFailuresLinkToActivationSetting() throws {
+        let saved = PermissionChecker.rexConnectionStatusProvider
+        let savedActivation = Settings.tabActivation
+        defer {
+            PermissionChecker.rexConnectionStatusProvider = saved
+            Settings.tabActivation = savedActivation
+        }
+        Settings.tabActivation = .foreground
+        PermissionChecker.rexConnectionStatusProvider = { .remoteControlOff }
+        for (terminal, error): (Terminal, TerminalError) in [
+            (.wezterm, .backgroundNeedsARunningTerminal("WezTerm")), (.rex, .rexRemoteControlOff)
+        ] {
+            let controller = makeController(terminal, slackFailure: error)
+            let window = try XCTUnwrap(controller.window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let blocks = controller.sharedPanelForTesting.problemBlockViews
+            if terminal == .rex {
+                XCTAssertTrue(blocks.contains { $0.problem.copy == .rexRemoteControlOff })
+            }
+            let failure = try XCTUnwrap(blocks.first { $0.problem.copy == .slackThreadRequestFailed })
+            let button = try XCTUnwrap(failure.actionButtons.first { !$0.isHidden })
+            XCTAssertEqual(button.title, "Show “" + localized("app.setup.general.afterAction.title") + "”")
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
+            XCTAssertEqual(controller.selectedPaneForTesting, "general")
+            XCTAssertTrue(window.firstResponder === controller.generalPaneForTesting.activationSegment)
+        }
+    }
+
     func testSlackFailureActionsMatchEachReasonAndFocusTheirOwnField() throws {
         let savedFolder = Settings.slackThreadWorkDirectory
         defer { Settings.slackThreadWorkDirectory = savedFolder }

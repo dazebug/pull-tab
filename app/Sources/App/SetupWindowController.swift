@@ -1534,6 +1534,18 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             case .serverUnavailable: return nil
             }
         }
+        if let error = error as? TerminalError {
+            switch error {
+            case .backgroundNeedsARunningTerminal, .rexRemoteControlOff:
+                return .activation
+            case .cmuxSocketDenied, .goingAway, .claudeInputNotDeliverable:
+                return nil
+            case .appleScriptFailed, .wezTermNotFound, .warpNotFound, .warpTabConfigFailed,
+                 .cmuxNotFound, .cmuxRPCFailed, .cmuxNotReachable, .rexNotFound,
+                 .rexNotReachable, .rexRPCFailed, .timeout:
+                break
+            }
+        }
         let hasTerminalAction = problems.contains { problem in
             switch problem.copy {
             case .selectedTerminalNotInstalled, .iTermAutomation, .cmuxNotInstalled,
@@ -1552,6 +1564,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         switch recovery {
         case .terminal:
             openTerminalSettings()
+        case .activation:
+            selectPane(.general)
+            window?.makeFirstResponder(generalPane.activationSegment)
         case .workDirectory, .instruction:
             selectPane(.slack)
             let field = recovery == .workDirectory ? slackPane.workDirectoryField : slackPane.instructionField

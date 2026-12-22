@@ -21,6 +21,41 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         super.tearDown()
     }
 
+    func testExplanatoryTextFitsInEveryLanguageAndRestartState() throws {
+        let savedTerminal = Settings.terminal
+        let restoreMachine = SetupWindowTestSupport.installHealthyMachine()
+        defer {
+            Settings.terminal = savedTerminal
+            restoreMachine()
+        }
+        Settings.terminal = .cmux
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            let result = SetupWindowGeneralTerminalTestResult.failed(.cmux, TerminalError.cmuxSocketDenied)
+            let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present }
+            ))
+            let pane = controller.generalPaneForTesting
+            let window = try XCTUnwrap(controller.window)
+            for change: SetupWindowGeneralLanguageChange in [.changed, .restartBlocked, .restartFailed, .unchanged] {
+                pane.update(makeState(terminal: .cmux, tabActivation: .background, languageChange: change, terminalTestResult: result))
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                let labels = pane.wrappingStatusLabelsForTesting
+                let note = pane.languageNoteLabel
+                XCTAssertEqual(note.isHiddenOrHasHiddenAncestor, change == .unchanged, tag)
+                XCTAssertEqual(note.stringValue, change.message ?? "", tag)
+                if change != .unchanged {
+                    try SetupWindowTestSupport.assertFullWrappingHeight(note, context: "\(tag) \(change)")
+                }
+                for message in [pane.terminalTestResultTextForTesting, pane.previewCaptionForTesting] {
+                    let label = try XCTUnwrap(labels.first { $0.stringValue == message })
+                    try SetupWindowTestSupport.assertFullWrappingHeight(label, context: tag)
+                }
+            }
+        }
+    }
+
     func testRequestRecordIsTheSameInFooterAndHelp() throws {
         let waiting = makePane(state: makeState())
         let waitingWindow = makeWindow(for: waiting.pane)

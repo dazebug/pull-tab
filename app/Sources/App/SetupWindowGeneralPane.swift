@@ -390,8 +390,6 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         languageRestartButton.identifier = setupWindowControlRole(selectors[.restartForLanguage]!)
         languageNoteLabel.font = Theme.ui(11)
         languageNoteLabel.textColor = Theme.dim
-        languageNoteLabel.maximumNumberOfLines = 2
-        previewCaption.maximumNumberOfLines = 4
 
         guideButton.title = localized("app.button.showSetupGuide")
         guideButton.bezelStyle = .rounded

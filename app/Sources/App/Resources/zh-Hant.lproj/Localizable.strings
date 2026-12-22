@@ -75,6 +75,7 @@
 "app.setup.action.openBaseDirectorySettings" = "選擇儲存庫基本資料夾";
 "app.setup.action.openCmuxConfig" = "複製 cmux 設定並開啟檔案";
 "app.setup.action.openSlackSettings" = "開啟 Slack 設定";
+"app.setup.action.showSetting" = "查看「%@」設定";
 "app.setup.action.openTerminalSettings" = "選擇其他終端";
 "app.setup.action.refreshCmuxStatus" = "再次檢查 cmux 狀態";
 "app.setup.action.openRex" = "開啟 Rex";
