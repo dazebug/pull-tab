@@ -82,7 +82,6 @@
 "app.setup.action.openBaseDirectorySettings" = "Choose a repository base folder";
 "app.setup.action.openCmuxConfig" = "Copy cmux settings and open the file";
 "app.setup.action.openSlackSettings" = "Open Slack settings";
-"app.setup.action.showSetting" = "Show “%@”";
 "app.setup.action.openTerminalSettings" = "Choose a different terminal";
 "app.setup.action.refreshCmuxStatus" = "Check cmux status again";
 "app.setup.action.openRex" = "Open Rex";

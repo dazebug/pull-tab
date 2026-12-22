@@ -366,7 +366,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var hotKeyNeedsModifier = false
     private var lastSlackLoginItemFailure: Error?
     private var lastSlackRequestFailure: Error?
-    private var slackRequestFailuresByOrder: [Int: (error: Error, terminal: Terminal)] = [:]
+    private var slackRequestFailuresByOrder: [Int: Error] = [:]
     private var slackRecoveryByOrder: [Int: SetupWindowSlackRecovery] = [:]
     private var openingReasons: [SetupWindowOpeningReason] = []
     private var nextReasonOrder = 0
@@ -449,7 +449,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         if let slackRequestFailure {
             lastSlackRequestFailure = slackRequestFailure
             let arrivalOrder = nextArrival()
-            slackRequestFailuresByOrder[arrivalOrder] = (slackRequestFailure, Settings.terminal)
+            slackRequestFailuresByOrder[arrivalOrder] = slackRequestFailure
             appendOpeningReason(.slackThreadRequestFailed(
                 detail: slackThreadRequestErrorMessage(slackRequestFailure), arrivalOrder: arrivalOrder
             ))
@@ -658,7 +658,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             guard case .slackThreadRequestFailed(_, let arrivalOrder) = reason,
                   let failure = slackRequestFailuresByOrder[arrivalOrder] else { return reason }
             return .slackThreadRequestFailed(
-                detail: slackThreadRequestErrorMessage(failure.error), arrivalOrder: arrivalOrder
+                detail: slackThreadRequestErrorMessage(failure), arrivalOrder: arrivalOrder
             )
         }
         let socket = PermissionChecker.appSocketStatusProvider()
@@ -712,10 +712,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             feedbackTerminal = terminal
         }
         let presentation = environment.presentation
-        slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues {
-            slackRecovery(for: $0.error, failedTerminal: $0.terminal,
-                          selectedTerminal: terminal, problems: presentation.problems)
-        }
+        slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues(slackRecovery(for:))
         sharedPanel.update(
             presentation,
             manifest: environment.manifest,
@@ -1074,7 +1071,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     func presentSlackThreadRequestFailure(_ error: Error) {
         lastSlackRequestFailure = error
         let arrivalOrder = nextArrival()
-        slackRequestFailuresByOrder[arrivalOrder] = (error, Settings.terminal)
+        slackRequestFailuresByOrder[arrivalOrder] = error
         appendOpeningReason(.slackThreadRequestFailed(
             detail: slackThreadRequestErrorMessage(error), arrivalOrder: arrivalOrder
         ))
@@ -1519,10 +1516,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window?.makeFirstResponder(generalPane.terminalPopup)
     }
 
-    private func slackRecovery(
-        for error: Error, failedTerminal: Terminal, selectedTerminal: Terminal,
-        problems: [SetupWindowProblem]
-    ) -> SetupWindowSlackRecovery? {
+    private func slackRecovery(for error: Error) -> SetupWindowSlackRecovery? {
         if let error = error as? SlackThreadRequestError {
             switch error {
             case .clipboardEmpty, .invalidSlackLink, .slackLinkTooLong, .appendedPromptUnavailable:
@@ -1533,50 +1527,14 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
                 return .instruction
             }
         }
-        if let error = error as? SlackThreadHotKeyError {
-            switch error {
-            case .serverUnavailable: return nil
-            }
-        }
-        guard failedTerminal == selectedTerminal else { return nil }
-        if let error = error as? TerminalError {
-            switch error {
-            case .backgroundNeedsARunningTerminal, .rexRemoteControlOff:
-                return .activation
-            case .cmuxSocketDenied, .goingAway, .claudeInputNotDeliverable:
-                return nil
-            case .appleScriptFailed, .wezTermNotFound, .warpNotFound, .warpTabConfigFailed,
-                 .cmuxNotFound, .cmuxRPCFailed, .cmuxNotReachable, .rexNotFound,
-                 .rexNotReachable, .rexRPCFailed, .timeout:
-                break
-            }
-        }
-        let hasTerminalAction = problems.contains { problem in
-            switch problem.copy {
-            case .selectedTerminalNotInstalled, .iTermAutomation, .cmuxNotInstalled,
-                 .cmuxNotRunning, .cmuxAccessDenied, .cmuxCheckFailed, .rexNotRunning,
-                 .rexRemoteControlOff, .warpAccessibilityRequired, .claudeInputRejected:
-                return true
-            default:
-                return false
-            }
-        }
-        return hasTerminalAction ? nil : .terminal
+        return nil
     }
 
     @objc private func recoverSlackRequest(_ sender: NSButton) {
         guard let recovery = slackRecoveryByOrder[sender.tag] else { return }
-        switch recovery {
-        case .terminal:
-            openTerminalSettings()
-        case .activation:
-            selectPane(.general)
-            window?.makeFirstResponder(generalPane.activationSegment)
-        case .workDirectory, .instruction:
-            selectPane(.slack)
-            let field = recovery == .workDirectory ? slackPane.workDirectoryField : slackPane.instructionField
-            window?.makeFirstResponder(field)
-        }
+        selectPane(.slack)
+        let field = recovery == .workDirectory ? slackPane.workDirectoryField : slackPane.instructionField
+        window?.makeFirstResponder(field)
     }
 
     @objc private func openBaseDirectorySettings() {

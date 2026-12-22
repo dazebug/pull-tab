@@ -154,9 +154,10 @@ final class SetupWindowSlackPane: NSView {
         instructionSection.isHidden = !revealInstruction && state.storedWorkDirectory.isEmpty && state.storedInstruction.isEmpty
         loginItemSection.isHidden = state.hotKeyDisplayString == nil && state.loginItemStatus == .disabled
             && state.loginItemFailureMessage?.isEmpty != false
-        previewFolder.stringValue = localized("app.setup.preview.slack.folder", state.storedWorkDirectory)
-        previewFolder.isHidden = state.storedWorkDirectory.isEmpty
-        let message = normalizedSlackThreadInstruction(state.storedInstruction)
+        let folder = try? validatedSlackThreadWorkDirectory(state.storedWorkDirectory)
+        previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
+        previewFolder.isHidden = folder == nil
+        let message = (try? validatedSlackThreadInstruction(state.storedInstruction)) ?? ""
         previewInstruction.stringValue = message
         previewInstruction.isHidden = message.isEmpty
 

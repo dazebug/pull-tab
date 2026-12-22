@@ -147,6 +147,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 | D4 | Driver | Invalid nonempty Slack folder | Show message field and preview folder line and retain the error | Assignment reply | — |
 | D5 | Driver | Missing probe | Preserve existing rules | Assignment reply | — |
 | D6 | Driver | Localization ownership | Reuse established keys and revise their values in place. Use established vocabulary | Assignment reply | — |
+| D7 | Driver | Slack recovery | Offer buttons only for the work folder and message. Terminal problems keep their own actions | User decision | — |
 
 ## 전수 소탕 표
 
@@ -172,5 +173,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 #### 설계 리뷰 — draft
 
 - Review and driver disposition pending. No promotion, test execution or code changes.
+
+- R16 review of 97c0d8e ended with “이 구현에 합의하는가: no”. Reproductions: switch terminals while a Slack request is running, then receive its failure. Enter a multiline Slack message or an unavailable folder and see it in the preview.
 
 ## 열린 질문

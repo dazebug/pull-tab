@@ -74,7 +74,6 @@
 "app.setup.action.openBaseDirectorySettings" = "リポジトリの基本フォルダを選ぶ";
 "app.setup.action.openCmuxConfig" = "cmux の設定をコピーしてファイルを開く";
 "app.setup.action.openSlackSettings" = "Slack の設定を開く";
-"app.setup.action.showSetting" = "「%@」の設定を表示";
 "app.setup.action.openTerminalSettings" = "別のターミナルを選ぶ";
 "app.setup.action.refreshCmuxStatus" = "cmux の状態をもう一度確認";
 "app.setup.action.openRex" = "Rex を開く";

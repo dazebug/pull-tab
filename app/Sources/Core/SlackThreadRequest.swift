@@ -33,6 +33,16 @@ public func validateSlackThreadSettings(
     instruction: String,
     directoryIsValid: (String) -> Bool = slackThreadWorkDirectoryIsValid
 ) throws -> SlackThreadSettingsValidation {
+    try SlackThreadSettingsValidation(
+        workDirectory: validatedSlackThreadWorkDirectory(workDirectory, directoryIsValid: directoryIsValid),
+        instruction: validatedSlackThreadInstruction(instruction)
+    )
+}
+
+public func validatedSlackThreadWorkDirectory(
+    _ workDirectory: String?,
+    directoryIsValid: (String) -> Bool = slackThreadWorkDirectoryIsValid
+) throws -> String {
     let normalizedWorkDirectory: String?
     do {
         normalizedWorkDirectory = try normalizedBaseDirectory(workDirectory ?? "")
@@ -46,20 +56,17 @@ public func validateSlackThreadSettings(
         throw SlackThreadRequestError.workDirectoryUnavailable
     }
 
+    return normalizedWorkDirectory
+}
+
+public func validatedSlackThreadInstruction(_ instruction: String) throws -> String {
     do {
         try validateClaudeInputBoundary(instruction, what: "slack instruction")
     } catch {
         throw SlackThreadRequestError.invalidInstruction
     }
 
-    return SlackThreadSettingsValidation(
-        workDirectory: normalizedWorkDirectory,
-        instruction: normalizedSlackThreadInstruction(instruction)
-    )
-}
-
-public func normalizedSlackThreadInstruction(_ instruction: String) -> String {
-    instruction.trimmingCharacters(in: .whitespaces)
+    return instruction.trimmingCharacters(in: .whitespaces)
 }
 
 /// Reads the Slack message link the user copied. The whole clipboard text, without surrounding

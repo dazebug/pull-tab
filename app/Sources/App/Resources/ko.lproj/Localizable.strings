@@ -74,7 +74,6 @@
 "app.setup.action.openBaseDirectorySettings" = "기본 폴더 정하기";
 "app.setup.action.openCmuxConfig" = "cmux 설정 복사하고 파일 열기";
 "app.setup.action.openSlackSettings" = "Slack 설정 보기";
-"app.setup.action.showSetting" = "‘%@’ 설정 보기";
 "app.setup.action.openTerminalSettings" = "다른 터미널 고르기";
 "app.setup.action.refreshCmuxStatus" = "cmux 상태 다시 확인";
 "app.setup.action.openRex" = "Rex 열기";

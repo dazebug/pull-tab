@@ -23,7 +23,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
     }
 
     func testSlackVisibilityMatrix() {
-        for (path, error) in [("", "unset"), ("/valid", nil), ("bad", "invalid"), ("/missing", "missing")] {
+        for (path, error) in [("", "unset"), ("/", nil), ("bad", "invalid"), ("/missing", "missing")] {
             for hasShortcut in [false, true] {
                 for (login, failure) in [(LoginItemStatus.disabled, nil), (.enabled, nil),
                                          (.requiresApproval, nil), (.disabled, "refused")] {
@@ -38,7 +38,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
                         XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting,
                                        error != nil && (!path.isEmpty || hasShortcut), context)
                         XCTAssertEqual(pane.hotKeyButton.isEnabled, hasShortcut || error == nil, context)
-                        XCTAssertEqual(!pane.previewFolder.isHidden, !path.isEmpty, context)
+                        XCTAssertEqual(!pane.previewFolder.isHidden, path == "/", context)
                         XCTAssertEqual(!pane.instructionField.isHiddenOrHasHiddenAncestor,
                                        !path.isEmpty || !message.isEmpty, context)
                         XCTAssertEqual(!pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor,
@@ -50,8 +50,8 @@ final class SetupWindowSlackPaneTests: XCTestCase {
     }
 
     func testRefreshKeepsBothFieldDraftsAndTheSameControls() throws {
-        let fixture = makePane(state: makeState(workDirectory: "/saved/work", instruction: "saved instruction"))
-        XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, "/saved/work")
+        let fixture = makePane(state: makeState(workDirectory: NSHomeDirectory(), instruction: "saved instruction"))
+        XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, NSHomeDirectory())
         XCTAssertEqual(fixture.pane.instructionField.stringValue, "saved instruction")
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
@@ -60,7 +60,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
 
         fixture.pane.workDirectoryField.stringValue = "~/draft work folder"
         fixture.pane.instructionField.stringValue = "draft instruction"
-        fixture.pane.update(makeState(workDirectory: "/saved/work", instruction: "saved instruction"))
+        fixture.pane.update(makeState(workDirectory: NSHomeDirectory(), instruction: "saved instruction"))
 
         XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, "~/draft work folder")
         XCTAssertEqual(fixture.pane.instructionField.stringValue, "draft instruction")
@@ -161,11 +161,11 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(pane.previewFolder.isHidden)
         XCTAssertTrue(pane.previewInstruction.isHidden)
         XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withoutHotKey"))
-        pane.update(makeState(workDirectory: "/saved/work", instruction: "Read this thread",
+        pane.update(makeState(workDirectory: NSHomeDirectory(), instruction: "Read this thread",
                               hotKeyDisplayString: "⌃⌘C"))
         XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withHotKey", "⌃⌘C"))
         XCTAssertFalse(pane.previewFolder.isHidden)
-        XCTAssertTrue(pane.previewFolder.stringValue.contains("/saved/work"))
+        XCTAssertTrue(pane.previewFolder.stringValue.contains(NSHomeDirectory()))
         XCTAssertEqual(pane.previewLink.stringValue, "https://example.slack.com/archives/C0123456789/p1766000000000000")
         XCTAssertEqual(pane.previewInstruction.stringValue, "Read this thread")
         XCTAssertFalse(pane.previewInstruction.isHidden)
@@ -185,6 +185,24 @@ final class SetupWindowSlackPaneTests: XCTestCase {
             XCTAssertEqual(pane.previewInstruction.stringValue, expected)
             XCTAssertEqual(pane.previewInstruction.isHidden, expected.isEmpty)
             XCTAssertEqual(request.claudeInputs, [expected.isEmpty ? link : link + " " + expected])
+        }
+    }
+
+    func testPreviewOmitsInvalidValuesIndependently() {
+        let pane = makePane(state: makeState()).pane
+        let folder = NSHomeDirectory()
+        let missing = folder + "/" + UUID().uuidString
+        for (path, message, showsFolder, showsMessage) in [
+            (folder, "line one\nline two", true, false),
+            (folder, "Bell\u{7}", true, false),
+            (missing, "Read this thread", false, true),
+            (missing, "line one\nline two", false, false),
+            (folder, "  Read this thread  ", true, true),
+        ] {
+            pane.update(makeState(workDirectory: path, instruction: message))
+            XCTAssertEqual(!pane.previewFolder.isHidden, showsFolder, path)
+            XCTAssertEqual(!pane.previewInstruction.isHidden, showsMessage, message)
+            XCTAssertEqual(pane.previewInstruction.stringValue, showsMessage ? "Read this thread" : "")
         }
     }
 
