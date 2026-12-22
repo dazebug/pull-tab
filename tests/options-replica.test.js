@@ -89,16 +89,24 @@ test('an editor location focuses its first edit control and repeating it leaves 
     focus() { frames.push(this.dataset.pageKind); },
     setAttribute(name, value) { this[name] = value; },
   }));
+  const body = {};
+  const ownerDocument = { body, activeElement: body, addEventListener() {} };
+  const prButton = {
+    dataset: { kind: 'pr', uid: 'pr-first' },
+    classList: { toggle() {} },
+    focus() { ownerDocument.activeElement = this; frames.push('pr-first'); },
+  };
   const repoButton = { dataset: { kind: 'repo', uid: 'repo-first' }, classList: { toggle() {} }, focus: () => frames.push('repo-first') };
   const listAdd = { dataset: { slotKind: 'pr-list' }, focus: () => frames.push('pr-list-add') };
   const root = {
-    ownerDocument: { addEventListener() {} },
+    ownerDocument,
+    contains: node => node === prButton || node === repoButton || cards.includes(node),
     addEventListener() {},
     querySelector(selector) {
       return { '.replica-browser-address': address, '.replica-drawer': drawer }[selector] ?? null;
     },
     querySelectorAll(selector) {
-      if (selector === '[data-replica-button]') return [repoButton];
+      if (selector === '[data-replica-button]') return [prButton, repoButton];
       if (selector === '.replica-slot-add') return [listAdd];
       return ['[data-focus-key]', '.replica-page-card'].includes(selector) ? cards : [];
     },
@@ -116,13 +124,30 @@ test('an editor location focuses its first edit control and repeating it leaves 
   vm.runInContext(source, runtime);
   const view = runtime.window.optionsReplica;
   let editing = false;
-  view.mount(root, { getSnapshot: () => ({ buttons: { repo: [{ uid: 'repo-first', label: 'first' }] } }), subscribe() {} }, {
+  view.mount(root, { getSnapshot: () => ({ buttons: { pr: [{ uid: 'pr-first', label: 'first' }], repo: [{ uid: 'repo-first', label: 'first' }] } }), subscribe() {} }, {
     isOpen: () => editing,
     close() {
       if (editing) closed.push(address.textContent);
       editing = false;
     },
   });
+  const initialMarkup = root.innerHTML;
+  view.showPage('pr');
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(root.innerHTML, initialMarkup);
+
+  ownerDocument.activeElement = body;
+  editing = true;
+  view.showPage('pr');
+  assert.equal(ownerDocument.activeElement, body);
+  assert.equal(editing, true);
+  editing = false;
+  const settingsInput = {};
+  ownerDocument.activeElement = settingsInput;
+  view.showPage('pr');
+  assert.equal(ownerDocument.activeElement, settingsInput);
+  assert.deepEqual(frames, ['pr-first']);
+
   view.openDrawer();
   assert.equal(view.isDrawerOpen(), true);
   const previous = address.textContent;
@@ -131,16 +156,16 @@ test('an editor location focuses its first edit control and repeating it leaves 
   assert.deepEqual(closed, [previous]);
   assert.equal(drawer.hidden, true);
   assert.equal(cards.find(card => card.dataset.pageKind === 'repo')['aria-current'], 'page');
-  assert.deepEqual(frames, ['repo-first']);
+  assert.deepEqual(frames, ['pr-first', 'repo-first']);
   editing = true;
   view.showPage('repo');
   assert.equal(editing, true);
-  assert.deepEqual(frames, ['repo-first']);
+  assert.deepEqual(frames, ['pr-first', 'repo-first']);
   view.showPage('pr-list');
   assert.equal(editing, false);
   root.onclick({ target: new runtime.Element(), preventDefault() {} });
   assert.equal(cards.find(card => card.dataset.pageKind === 'issue')['aria-current'], 'page');
-  assert.deepEqual(frames, ['repo-first', 'pr-list-add', 'issue']);
+  assert.deepEqual(frames, ['pr-first', 'repo-first', 'pr-list-add', 'issue']);
 });
 
 test('a slot\'s + opens the add picker beside it, not the preset drawer', () => {

@@ -831,8 +831,14 @@ function showReplicaPage(kind) {
 }
 
 function openReplicaLocation(kind) {
-  if (mounted?.pageKind === kind || !selectReplicaPage(kind)) return;
-  renderReplica();
+  if (!mounted) return;
+  if (mounted.pageKind === kind) {
+    const { activeElement, body } = mounted.root.ownerDocument;
+    if (activeElement !== body || mounted.editor?.isOpen()) return;
+  } else {
+    if (!selectReplicaPage(kind)) return;
+    renderReplica();
+  }
   focusReplicaButton(kind, mounted.snapshot.buttons?.[kind]?.[0]?.uid);
 }
 
