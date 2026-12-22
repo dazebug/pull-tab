@@ -554,13 +554,16 @@ function listSummaryText(run) {
     };
     case 'unknown': return { title: headline, action: copy.action, glyph: 'warning', showRowReason: true };
     case 'deadline': return { title: headline, action: tr('ext.list.result.deadlineSelected', summary.counts.error), glyph: 'error' };
-    case 'shared': return {
-      title: headline, glyph: 'error', settings: summary.copy.settings,
-      causeTitle: copy.title,
-      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
-        : summary.counts.success ? tr('ext.list.result.selectFailed') : copy.action,
-      cause: summary.cause,
-    };
+    case 'shared': {
+      const selection = run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
+        : summary.counts.success ? tr('ext.list.result.selectFailed') : '';
+      return {
+        title: headline, glyph: 'error', settings: summary.copy.settings,
+        causeTitle: copy.title,
+        action: selection && summary.copy.settings ? selection : [selection, copy.action].filter(Boolean).join(' '),
+        cause: summary.cause,
+      };
+    }
     case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
   }
 }

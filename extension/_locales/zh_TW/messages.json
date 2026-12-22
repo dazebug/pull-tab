@@ -1129,10 +1129,10 @@
     }
   },
   "ext_list_result_selectFailed": {
-    "message": "請只選取失敗的列，然後再按一次按鈕。"
+    "message": "請先只選取失敗的列。"
   },
   "ext_list_result_failedSelected": {
-    "message": "失敗的 $ARG1$ 項仍保持選取。",
+    "message": "已將選取範圍縮小為失敗的 $ARG1$ 項。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -1140,7 +1140,7 @@
     }
   },
   "ext_list_result_deadlineSelected": {
-    "message": "因逾時未能傳送指令的 $ARG1$ 項仍保持選取。",
+    "message": "因逾時，已將選取範圍縮小為未能傳送指令的 $ARG1$ 項。",
     "placeholders": {
       "ARG1": {
         "content": "$1"

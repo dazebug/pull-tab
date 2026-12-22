@@ -1129,10 +1129,10 @@
     }
   },
   "ext_list_result_selectFailed": {
-    "message": "请只选中失败的行，然后再次按下按钮。"
+    "message": "请先只选中失败的行。"
   },
   "ext_list_result_failedSelected": {
-    "message": "失败的 $ARG1$ 项仍保持选中。",
+    "message": "已将选择缩小到失败的 $ARG1$ 项。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -1140,7 +1140,7 @@
     }
   },
   "ext_list_result_deadlineSelected": {
-    "message": "因超时未能发送命令的 $ARG1$ 项仍保持选中。",
+    "message": "因超时，已将选择缩小到未能发送命令的 $ARG1$ 项。",
     "placeholders": {
       "ARG1": {
         "content": "$1"

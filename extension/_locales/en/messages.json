@@ -1129,10 +1129,10 @@
     }
   },
   "ext_list_result_selectFailed": {
-    "message": "Select only the failed rows, then press the button again."
+    "message": "Select only the failed rows first."
   },
   "ext_list_result_failedSelected": {
-    "message": "Only the failed rows stay selected ($ARG1$).",
+    "message": "Narrowed the selection to the failed rows ($ARG1$).",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -1140,7 +1140,7 @@
     }
   },
   "ext_list_result_deadlineSelected": {
-    "message": "Time ran out, so only the unsent rows stay selected ($ARG1$).",
+    "message": "Time ran out. Narrowed the selection to the unsent rows ($ARG1$).",
     "placeholders": {
       "ARG1": {
         "content": "$1"

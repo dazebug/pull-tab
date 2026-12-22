@@ -401,7 +401,7 @@ test('native selection is clicked once and a refused change never claims selecti
   const copy = await finish();
   assert.equal(context.rows[0].control.clicks, 1);
   assert.equal(context.rows[0].control.checked, true);
-  assert.equal(copy.action, 'Select only the failed rows, then press the button again.');
+  assert.equal(copy.action, 'Select only the failed rows first. Press the button again.');
   assert.doesNotMatch(copy.action, /Time ran out/);
 });
 
@@ -414,7 +414,7 @@ test('a changed selection is untouched, and a selection restored before completi
   const restored = listPage({ native: false });
   restored.context.rows[1].control.checked = false;
   restored.context.rows[1].control.checked = true;
-  assert.equal((await restored.finish()).action, 'Time ran out, so only the unsent rows stay selected (1).');
+  assert.equal((await restored.finish()).action, 'Time ran out. Narrowed the selection to the unsent rows (1).');
   assert.equal(restored.context.rows[0].control.checked, false);
   assert.equal(restored.context.rows[0].control.clicks, 0);
 });
@@ -673,17 +673,31 @@ for (const { label, second, kind, showsTitles } of [
   });
 }
 
-test('mixed opened and unsent rows without selection repair ask to select only failed rows', async () => {
-  const { context, finish, items } = listPage();
+test('a shared list cause follows selection guidance with its remedy', async () => {
+  const remedy = 'Open a cmux window, then press the button again.';
+  for (const [changed, selection] of [
+    [false, 'Narrowed the selection to the failed rows (1).'],
+    [true, 'Select only the failed rows first.'],
+  ]) {
+    const { context, finish, items } = listPage();
+    Object.assign(items[1], { failure_code: 'terminal_unreachable', terminal_name: 'cmux' });
+    if (changed) context.rows[1].control.checked = false;
+    assert.equal((await finish()).action, selection + ' ' + remedy);
+    items[0] = { ...items[1], key: items[0].key };
+    assert.equal((await finish()).action, remedy);
+  }
+});
+
+test('a settings remedy keeps the selection guidance and shows the settings button', async () => {
+  const { context, finish, items, summaryAnchor } = listPage();
   context.rows[1].control.checked = false;
-  items[1].failure_code = 'terminal_missing';
-  items[1].terminal_name = 'Rex';
-  const mixed = await finish();
-  assert.equal(mixed.action, 'Select only the failed rows, then press the button again.');
-  assert.equal(mixed.causeTitle, 'Could not find Rex on this Mac');
-  assert.equal(mixed.settings, true);
-  items[0] = { ...items[1], key: items[0].key };
-  assert.match((await finish()).action, /choose another terminal|install Rex/i);
+  Object.assign(items[1], { failure_code: 'terminal_missing', terminal_name: 'Rex' });
+  const copy = await finish();
+  assert.equal(copy.action, 'Select only the failed rows first.');
+  assert.equal(copy.causeTitle, 'Could not find Rex on this Mac');
+  assert.equal(copy.settings, true);
+  const descendants = node => [node, ...node.children.flatMap(descendants)];
+  assert.ok(descendants(summaryAnchor.summary).some(node => node.tag === 'button' && /settings/i.test(node.textContent)));
 });
 
 test('a note whose reply is lost still shows uncertainty after a fragment change', async () => {
