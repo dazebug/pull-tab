@@ -235,18 +235,25 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'other']) {
+for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'unknown rerun', 'unknown note', 'other']) {
   test(`a deferred keyboard failure respects note dismissal by ${dismissWith}`, async () => {
     let reply;
+    let requests = 0;
     const { run, context, body, Element, documentEvents, focused } =
-      page(() => reply ? Promise.resolve({ success: true }) : new Promise(resolve => { reply = resolve; }));
+      page(() => {
+        requests++;
+        return reply ? Promise.resolve({ success: true }) : new Promise(resolve => { reply = resolve; });
+      });
     const tasks = [];
     context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const same = run("const sameNode = createCommandButton({face:'A',command:'claude'},0,'pr'); view = commandViews.get(sameNode); sameNode");
     const pending = press(run, true);
-    const [other, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
+    const [other, caret] = run("createCommandButton({face:'Review',command:'claude --review'},1,'pr')").children;
     caret.events.click(trustedClick);
     const note = run('notePopover');
-    reply({ success: false, error: 'legacy' });
+    reply(dismissWith === 'rerun'
+      ? { success: false, failure_code: 'variable_missing', command_not_sent: true }
+      : { success: false, failure_code: 'app_reply_lost' });
     await pending;
     assert.equal(run('failureNotice'), null);
 
@@ -265,11 +272,31 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
       assert.equal(run('failureNotice'), null);
       for (const task of tasks) await task();
       assert.ok(focused() === body);
+    } else if (dismissWith === 'unknown note') {
+      same.children[1].events.click(trustedClick);
+      const sameNote = run('notePopover');
+      sameNote.input.value = 'keep this note';
+      await run('submitNote(notePopover)');
+      assert.equal(requests, 1);
+      assert.ok(run('notePopover') === sameNote);
+      assert.equal(sameNote.input.value, 'keep this note');
+      assert.match(sameNote.status.textContent, /confirm/i);
+      await run('submitNote(notePopover)');
+      assert.equal(requests, 2);
+      return;
+    } else if (dismissWith === 'unknown rerun') {
+      await press(run, true);
+      assert.equal(requests, 1);
+      assert.ok(body.contains(run('failureNotice.root')));
+      await press(run, true);
+      assert.equal(requests, 2);
+      return;
     } else if (dismissWith === 'rerun' || dismissWith === 'other') {
       if (dismissWith === 'rerun') await press(run);
       else await other.events.click(trustedClick);
       await run('tryInsertButton()');
       if (dismissWith === 'rerun') {
+        assert.equal(requests, 2);
         assert.equal(run('failureNotice'), null);
         return;
       }

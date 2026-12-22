@@ -1119,11 +1119,21 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
+  const waiting = pendingFailureNotice;
+  const sameButton = waiting?.identity === run.identity
+    && failureAnchor(waiting.identity, waiting.kind, waiting.view) === view.body;
+  if (sameButton && failurePresentation(waiting.failure).glyph === 'warning') {
+    pendingFailureNotice = null;
+    if (popover) showNoteFailure(popover, waiting.failure);
+    else {
+      closeNotePopover({ restoreFocus: false, showPending: false });
+      publishFailureNotice({ ...waiting, keyboard });
+    }
+    return;
+  }
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  const waiting = pendingFailureNotice;
-  if (waiting?.identity === run.identity
-    && failureAnchor(waiting.identity, waiting.kind, waiting.view) === view.body) pendingFailureNotice = null;
+  if (sameButton) pendingFailureNotice = null;
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -1204,9 +1214,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       focusReplacement(view, true, buttonDrawings.get(findButtonGroup(view.kind))?.views ?? []);
     }
     if (failed && popover && notePopover === popover) {
-      showNoteStatus(popover, '', true);
-      popover.status.hidden = false;
-      renderFailure(popover.status, failed, { inline: true });
+      showNoteFailure(popover, failed);
     } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
       publishFailureNotice({ identity: run.identity, kind: view.kind, view, failure: failed, keyboard });
     }
@@ -1231,9 +1239,7 @@ function refuseReloadedPress(view, keyboard, popover) {
   const failure = { failure_code: 'extension_reloaded', command_not_sent: true };
   dismissFailureNotice();
   if (popover) {
-    showNoteStatus(popover, '', true);
-    popover.status.hidden = false;
-    renderFailure(popover.status, failure, { inline: true });
+    showNoteFailure(popover, failure);
   } else {
     closeNotePopover({ restoreFocus: false, showPending: false });
     publishFailureNotice({
@@ -1486,6 +1492,12 @@ const NOTE_REFUSAL_TEXT = {
 function noteRefusalText(notice) {
   const text = notice && Object.hasOwn(NOTE_REFUSAL_TEXT, notice.messageKey) ? NOTE_REFUSAL_TEXT[notice.messageKey] : null;
   return text ? text(...notice.args) : tr('ext.claudeNote.failed');
+}
+
+function showNoteFailure(popover, failure) {
+  showNoteStatus(popover, '', true);
+  popover.status.hidden = false;
+  renderFailure(popover.status, failure, { inline: true });
 }
 
 function showNoteStatus(popover, message, problem) {

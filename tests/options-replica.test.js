@@ -129,6 +129,7 @@ test('an editor location focuses its first edit control and repeating it leaves 
     close() {
       if (editing) closed.push(address.textContent);
       editing = false;
+      view.setEditTarget(null);
     },
   });
   const initialMarkup = root.innerHTML;
@@ -148,8 +149,12 @@ test('an editor location focuses its first edit control and repeating it leaves 
   assert.equal(ownerDocument.activeElement, presetChoice);
   assert.equal(cards.find(card => card.dataset.pageKind === 'pr')['aria-current'], 'page');
   assert.deepEqual(closed, []);
-  view.setEditTarget(null);
-  editing = false;
+  view.showPage('pr');
+  assert.equal(editing, false);
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(closed.length, 1);
+  closed.length = 0;
+  frames.pop();
 
   const placeholders = {};
   ownerDocument.activeElement = placeholders;

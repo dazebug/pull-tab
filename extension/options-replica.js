@@ -832,7 +832,7 @@ function showReplicaPage(kind) {
 
 function openReplicaLocation(kind) {
   if (!mounted || mounted.editTarget?.kind === kind) return;
-  if (mounted.pageKind !== kind) {
+  if (mounted.pageKind !== kind || mounted.editTarget) {
     if (!selectReplicaPage(kind)) return;
     renderReplica();
   }
