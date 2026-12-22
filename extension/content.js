@@ -1120,7 +1120,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
   const waiting = pendingFailureFor(view, run.identity);
-  if (revealUnknownOutcome(waiting, keyboard)) return;
+  if (revealUnknownOutcome(waiting, view, keyboard)) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   if (waiting) pendingFailureNotice = null;
@@ -1276,7 +1276,7 @@ function toggleNotePopover(view, keyboard) {
   const identity = drawingIdentityOn(view, pageTargetOfUrl(location.href));
   if (listRunPending(view) || splitButtonRuns.phaseOf(identity) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
-  if (!reopening && revealUnknownOutcome(pendingFailureFor(view, identity), keyboard)) return;
+  if (!reopening && revealUnknownOutcome(pendingFailureFor(view, identity), view, keyboard)) return;
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
@@ -1985,14 +1985,16 @@ function createFailureSettingsButton(failure) {
 
 function pendingFailureFor(view, identity) {
   const waiting = pendingFailureNotice;
-  if (waiting?.identity === identity && failureAnchor(identity, waiting.kind, waiting.view) === view.body) return waiting;
+  if (waiting?.identity === identity
+    && (failurePresentation(waiting.failure).glyph === 'warning'
+      || failureAnchor(identity, waiting.kind, waiting.view) === view.body)) return waiting;
 }
 
-function revealUnknownOutcome(waiting, keyboard) {
+function revealUnknownOutcome(waiting, view, keyboard) {
   if (!waiting || failurePresentation(waiting.failure).glyph !== 'warning') return false;
   pendingFailureNotice = null;
   closeNotePopover({ restoreFocus: false, showPending: false });
-  publishFailureNotice({ ...waiting, keyboard });
+  publishFailureNotice({ ...waiting, view, keyboard });
   return true;
 }
 

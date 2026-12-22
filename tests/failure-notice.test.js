@@ -2893,3 +2893,51 @@ test('Escape returns focus to the note caret', () => {
   harness.run('notePopover.root').events.keydown({ ...realClick, key: 'Escape' });
   assert.ok(harness.focused() === caret);
 });
+
+for (const replacement of ['duplicate', 'rename', 'known duplicate']) {
+  for (const control of replacement === 'known duplicate' ? ['body'] : ['body', 'caret']) {
+    test(`an unseen outcome follows the execution identity to a ${replacement} ${control}`, async () => {
+      let reply;
+      let requests = 0;
+      const harness = page(() => {
+        requests++;
+        return requests === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ success: true });
+      });
+      const { run } = harness;
+      const original = savedButton('original');
+      const alias = { ...original, face: 'Alias', label: 'Alias' };
+      const mount = mountSavedGroup(harness, 'pr', replacement === 'rename' ? [original] : [original, alias]);
+      const pending = mount.views()[0].children[0].events.click(realClick);
+      const [, otherCaret] = run("createCommandButton({face:'Other',command:'claude --other'},0,'repo')").children;
+      otherCaret.events.click(realClick);
+      reply(replacement === 'known duplicate'
+        ? { success: false, failure_code: 'variable_missing', command_not_sent: true }
+        : { success: false, failure_code: 'app_reply_lost' });
+      await pending;
+      assert.equal(run('failureNotice'), null);
+      if (replacement === 'rename') await mount.change([alias]);
+      // Let the original outcome marker expire before pressing the body.
+      run('splitButtonRuns.clear(pendingFailureNotice.identity, splitButtonRuns.tokenOf(pendingFailureNotice.identity)); repaintSplitButtons()');
+      const [body, caret] = mount.views().at(-1).children;
+      const pressed = control === 'body' ? body : caret;
+      await pressed.events.click(realClick);
+      if (replacement === 'known duplicate') {
+        assert.equal(requests, 2);
+        await run('tryInsertButton()');
+        const originalBody = mount.views()[0].children[0];
+        assert.ok(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)') === originalBody);
+        return;
+      }
+      assert.equal(requests, 1);
+      assert.equal(run('notePopover'), null);
+      assert.ok(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)') === body);
+      await pressed.events.click(realClick);
+      if (control === 'caret') {
+        assert.ok(run('notePopover.caret') === caret);
+        run("notePopover.input.value = 'note'");
+        await run('submitNote(notePopover)');
+      }
+      assert.equal(requests, 2);
+    });
+  }
+}
