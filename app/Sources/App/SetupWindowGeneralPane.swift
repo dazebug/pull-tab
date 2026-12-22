@@ -316,13 +316,13 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         helpButton.action = #selector(presentGeneralHelp(_:))
         helpButton.identifier = setupWindowControlRole(#selector(presentGeneralHelp(_:)))
 
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        helpButton.setContentHuggingPriority(.required, for: .horizontal)
+        helpButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         requestStatusRow.orientation = .horizontal
+        requestStatusRow.distribution = .fill
         requestStatusRow.alignment = .centerY
         requestStatusRow.spacing = 8
         requestStatusRow.addArrangedSubview(requestStatusLabel)
-        requestStatusRow.addArrangedSubview(spacer)
         requestStatusRow.addArrangedSubview(helpButton)
     }
 
@@ -400,12 +400,16 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         restartRow.orientation = .horizontal
         restartRow.alignment = .centerY
         restartRow.spacing = 8
+        restartRow.distribution = .fill
+        languageRestartButton.setContentHuggingPriority(.required, for: .horizontal)
+        languageRestartButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         languageSection.orientation = .vertical
         languageSection.alignment = .leading
         languageSection.spacing = 7
         languageSection.addArrangedSubview(languageTitle)
         languageSection.addArrangedSubview(languagePopup)
         languageSection.addArrangedSubview(restartRow)
+        restartRow.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
     }
 
     private func buildConnectionPopover() {

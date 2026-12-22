@@ -214,16 +214,56 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let label = fixture.pane.requestStatusLabel
+        let initialWidth = label.frame.width
+        XCTAssertEqual(label.alignmentRect(forFrame: label.frame).maxX + 8,
+                       fixture.pane.helpButton.alignmentRect(forFrame: fixture.pane.helpButton.frame).minX, accuracy: 0.5)
         let oneLine = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
 
         fixture.pane.update(makeState(requestRecorded: true, requestRelativeTime: "12분 전"))
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
+        XCTAssertEqual(label.frame.width, initialWidth, accuracy: 0.5)
         XCTAssertEqual(label.stringValue, localized("app.setup.general.request.recorded", "12분 전"))
         XCTAssertEqual(
             try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label)), oneLine, accuracy: 0.5,
             "the longer line wraps at the width it was given although its row has room"
         )
+    }
+
+    func testWrappingLabelRegrowsInAnUnconstrainedRow() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 2400, height: 100),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let container = try XCTUnwrap(window.contentView)
+        let label = SetupWindowWrappingLabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(label)
+        [
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
+            label.topAnchor.constraint(equalTo: container.topAnchor),
+        ].forEach { $0.isActive = true }
+        let cell = try XCTUnwrap(label.cell)
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            for size: CGFloat in [11, 11.5, 12] {
+                label.font = Theme.ui(size, .medium)
+                for text in [
+                    localized("app.setup.general.request.recorded", "12 minutes"),
+                    localized("app.language.restartDeferred"),
+                    localized("app.setup.general.terminalTest.success.workspace"),
+                    localized("app.slack.error.appendedPromptUnavailable"),
+                ] {
+                    label.stringValue = "OK"
+                    container.layoutSubtreeIfNeeded()
+                    label.stringValue = text
+                    container.layoutSubtreeIfNeeded()
+                    let natural = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: 100_000, height: 100_000))
+                    let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 100_000))
+                    XCTAssertEqual(wrapped.height, natural.height, accuracy: 0.5,
+                        "\(tag) \(text), font \(size), frame \(label.frame), alignment width \(label.alignmentRect(forFrame: label.frame).width), intrinsic \(label.intrinsicContentSize), cell unlimited \(natural), cell current \(wrapped), preferred width \(label.preferredMaxLayoutWidth), scale \(window.backingScaleFactor)")
+                }
+            }
+        }
     }
 
     func testTerminalTestSuccessUsesACompleteLocalizedSentenceForItsDestination() throws {

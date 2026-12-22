@@ -1537,9 +1537,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             guard self?.selectedPane == pane, let control, let section,
                   let scroll = self?.window?.contentView as? NSScrollView,
                   let document = scroll.documentView else { return }
-            let group = section.convert(section.bounds, to: document)
+            let controlRect = control.convert(control.bounds, to: document)
+            let group = section.convert(section.bounds, to: document).union(controlRect).insetBy(dx: 0, dy: -8)
             let target = group.height <= scroll.documentVisibleRect.height
-                ? group : control.convert(control.bounds, to: document)
+                ? group : controlRect.insetBy(dx: 0, dy: -8)
             document.scrollToVisible(target)
         }
     }

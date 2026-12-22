@@ -561,7 +561,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
             XCTAssertTrue(scroll.documentVisibleRect.contains(field.convert(field.bounds, to: document)), selector)
-            XCTAssertTrue(scroll.documentVisibleRect.contains(section.convert(section.bounds, to: document)), selector)
+            XCTAssertTrue(scroll.documentVisibleRect.contains(section.convert(section.bounds, to: document).union(field.convert(field.bounds, to: document)).insetBy(dx: 0, dy: -8)), selector)
         }
     }
 
