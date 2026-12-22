@@ -780,6 +780,8 @@ public func appendedClaudeOpeningMessage(
     _ request: ResolvedRequest, loginShell: String, claudeIsExecutable: Bool
 ) -> String? {
     guard claudeIsExecutable, let message = claudeArgvOpeningMessage(request.claudeInputs),
+          // The judged text differs from `command` only inside app fragments, so its tail — the
+          // `claude` the append rewrites — is the real command's tail.
           commandAcceptsAppendedClaudePrompt(request.commandJudgedForAppendedPrompt),
           shellCanRunAppendedPrompt(loginShell),
           // A newline would submit the command early on iTerm2 and WezTerm.

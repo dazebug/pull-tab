@@ -231,32 +231,43 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
     }
 
     func testWrappingLabelRegrowsInAnUnconstrainedRow() throws {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 2400, height: 100),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        let container = try XCTUnwrap(window.contentView)
-        let label = SetupWindowWrappingLabel()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(label)
-        [
-            label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor),
-            label.topAnchor.constraint(equalTo: container.topAnchor),
-        ].forEach { $0.isActive = true }
-        let cell = try XCTUnwrap(label.cell)
+        let frame = NSRect(x: 0, y: 0, width: 2400, height: 100)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let scroll = NSScrollView(frame: frame)
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let stack = FittedContentStackView(frame: frame)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.distribution = .fill
+        stack.widthAnchor.constraint(equalToConstant: frame.width).isActive = true
+        let labels = (0..<4).map { _ in SetupWindowWrappingLabel() }
+        for label in labels {
+            label.translatesAutoresizingMaskIntoConstraints = false
+            stack.addArrangedSubview(label)
+            label.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
+            label.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor).isActive = true
+        }
+        scroll.documentView = stack
+        window.contentView = scroll
         for tag in supportedLocales {
             AppLocalization.tagOverrideForTesting = tag
             for size: CGFloat in [11, 11.5, 12] {
-                label.font = Theme.ui(size, .medium)
-                for text in [
+                let texts = [
                     localized("app.setup.general.request.recorded", "12 minutes"),
                     localized("app.language.restartDeferred"),
                     localized("app.setup.general.terminalTest.success.workspace"),
                     localized("app.slack.error.appendedPromptUnavailable"),
-                ] {
+                ]
+                for label in labels {
+                    label.font = Theme.ui(size, .medium)
                     label.stringValue = "OK"
-                    container.layoutSubtreeIfNeeded()
-                    label.stringValue = text
-                    container.layoutSubtreeIfNeeded()
+                }
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                for (label, text) in zip(labels, texts) { label.stringValue = text }
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                for (label, text) in zip(labels, texts) {
+                    let cell = try XCTUnwrap(label.cell)
                     let natural = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: 100_000, height: 100_000))
                     let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 100_000))
                     XCTAssertEqual(wrapped.height, natural.height, accuracy: 0.5,
