@@ -729,7 +729,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         var slackState = makeSlackState()
         if isRecordingHotKey, !slackState.canRecordHotKey {
             endHotKeyRecording()
-            slackState = makeSlackState()
+            slackState.isRecordingHotKey = false
         }
         slackPane.update(slackState, revealInstruction: slackRecoveryByOrder.values.contains(.instruction))
         updateSlackToolbarIndicator(presentation)
@@ -847,17 +847,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func makeSlackState() -> SetupWindowSlackPaneState {
-        let workDirectory = slackPane?.workDirectoryField.stringValue ?? Settings.slackThreadWorkDirectory
-        let instruction = slackPane?.instructionField.stringValue ?? Settings.slackThreadInstruction
-        let notice = slackValidationNotice(workDirectory: workDirectory, instruction: instruction)
         let combination = slackHotKey.combination
         let display = combination?.displayString(keyLabel: hotKeyKeyLabel(combination!.keyCode))
         let status: Int32?
         if case .failed(_, let code) = slackHotKey.state { status = code } else { status = nil }
         return SetupWindowSlackPaneState(
-            storedWorkDirectory: Settings.slackThreadWorkDirectory,
-            storedInstruction: Settings.slackThreadInstruction,
-            validationNotice: notice,
+            workDirectory: SetupWindowSlackField(Settings.slackThreadWorkDirectory) {
+                try validatedSlackThreadWorkDirectory($0)
+            },
+            instruction: SetupWindowSlackField(Settings.slackThreadInstruction, validate: validatedSlackThreadInstruction),
             hotKeyDisplayString: display,
             isRecordingHotKey: isRecordingHotKey,
             needsModifierWarning: hotKeyNeedsModifier,
@@ -865,22 +863,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             loginItemStatus: slackLoginItem.status,
             loginItemFailureMessage: lastSlackLoginItemFailure.map(slackLoginItemFailureMessage)
         )
-    }
-
-    private func slackValidationNotice(workDirectory: String, instruction: String) -> SetupWindowSlackValidationNotice? {
-        do {
-            _ = try validateSlackThreadSettings(workDirectory: workDirectory, instruction: instruction)
-            return nil
-        } catch let error as SlackThreadRequestError {
-            switch error {
-            case .invalidInstruction:
-                return .instruction(slackThreadRequestErrorMessage(error))
-            default:
-                return .workDirectory(slackThreadRequestErrorMessage(error))
-            }
-        } catch {
-            return .workDirectory(slackThreadRequestErrorMessage(error))
-        }
     }
 
     private func baseDirectoryProblem(_ value: String) -> BaseDirectoryProblem? {

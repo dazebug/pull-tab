@@ -30,7 +30,6 @@ final class SetupWindowSlackPaneTests: XCTestCase {
                     for message in ["", "Read this thread"] {
                         let pane = makePane(state: makeState(
                             workDirectory: path, instruction: message,
-                            validationNotice: error.map(SetupWindowSlackValidationNotice.workDirectory),
                             hotKeyDisplayString: hasShortcut ? "⌃⌘S" : nil,
                             loginItemStatus: login, loginItemFailureMessage: failure
                         )).pane
@@ -76,15 +75,11 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertTrue(fixture.pane.instructionValidationIsHiddenForTesting)
 
-        fixture.pane.update(makeState(workDirectory: "/invalid", validationNotice: .workDirectory(
-            localized("app.slack.error.workDirectoryUnavailable")
-        )))
+        fixture.pane.update(makeState(workDirectory: "relative"))
         XCTAssertFalse(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertTrue(fixture.pane.instructionValidationIsHiddenForTesting)
 
-        fixture.pane.update(makeState(validationNotice: .instruction(
-            localized("app.slack.error.invalidInstruction")
-        )))
+        fixture.pane.update(makeState(instruction: "one\ntwo"))
         XCTAssertTrue(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertFalse(fixture.pane.instructionValidationIsHiddenForTesting)
         XCTAssertEqual(
@@ -188,24 +183,6 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         }
     }
 
-    func testPreviewOmitsInvalidValuesIndependently() {
-        let pane = makePane(state: makeState()).pane
-        let folder = NSHomeDirectory()
-        let missing = folder + "/" + UUID().uuidString
-        for (path, message, showsFolder, showsMessage) in [
-            (folder, "line one\nline two", true, false),
-            (folder, "Bell\u{7}", true, false),
-            (missing, "Read this thread", false, true),
-            (missing, "line one\nline two", false, false),
-            (folder, "  Read this thread  ", true, true),
-        ] {
-            pane.update(makeState(workDirectory: path, instruction: message))
-            XCTAssertEqual(!pane.previewFolder.isHidden, showsFolder, path)
-            XCTAssertEqual(!pane.previewInstruction.isHidden, showsMessage, message)
-            XCTAssertEqual(pane.previewInstruction.stringValue, showsMessage ? "Read this thread" : "")
-        }
-    }
-
     func testActionControlsUseTheirExistingSelectorsAndActionDerivedRoles() throws {
         let fixture = makePane(state: makeState())
         let window = makeWindow(for: fixture.pane)
@@ -245,7 +222,6 @@ final class SetupWindowSlackPaneTests: XCTestCase {
     private func makeState(
         workDirectory: String = "",
         instruction: String = "",
-        validationNotice: SetupWindowSlackValidationNotice? = nil,
         hotKeyDisplayString: String? = nil,
         isRecording: Bool = false,
         needsModifierWarning: Bool = false,
@@ -254,9 +230,8 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         loginItemFailureMessage: String? = nil
     ) -> SetupWindowSlackPaneState {
         return SetupWindowSlackPaneState(
-            storedWorkDirectory: workDirectory,
-            storedInstruction: instruction,
-            validationNotice: validationNotice,
+            workDirectory: SetupWindowSlackField(workDirectory) { try validatedSlackThreadWorkDirectory($0) },
+            instruction: SetupWindowSlackField(instruction, validate: validatedSlackThreadInstruction),
             hotKeyDisplayString: hotKeyDisplayString,
             isRecordingHotKey: isRecording,
             needsModifierWarning: needsModifierWarning,

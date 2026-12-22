@@ -1,26 +1,34 @@
 import AppKit
 import Core
 
-enum SetupWindowSlackValidationNotice {
-    case workDirectory(String)
-    case instruction(String)
+struct SetupWindowSlackField {
+    let raw: String
+    let value: String?
+    let notice: String
+
+    init(_ raw: String, validate: (String) throws -> String) {
+        self.raw = raw
+        do {
+            value = try validate(raw)
+            notice = ""
+        } catch {
+            value = nil
+            notice = slackThreadRequestErrorMessage(error)
+        }
+    }
 }
 
 struct SetupWindowSlackPaneState {
-    let storedWorkDirectory: String
-    let storedInstruction: String
-    let validationNotice: SetupWindowSlackValidationNotice?
+    let workDirectory: SetupWindowSlackField
+    let instruction: SetupWindowSlackField
     let hotKeyDisplayString: String?
-    let isRecordingHotKey: Bool
+    var isRecordingHotKey: Bool
     let needsModifierWarning: Bool
     let registrationFailureStatus: Int32?
     let loginItemStatus: LoginItemStatus
     let loginItemFailureMessage: String?
 
-    var canRecordHotKey: Bool {
-        if case .workDirectory = validationNotice { return hotKeyDisplayString != nil }
-        return true
-    }
+    var canRecordHotKey: Bool { workDirectory.value != nil || hotKeyDisplayString != nil }
 }
 
 enum SetupWindowSlackAction: CaseIterable, Hashable {
@@ -49,6 +57,7 @@ final class SetupWindowSlackPane: NSView {
     let previewTitleLabel = makeSetupWindowWrappingLabel()
     let previewView = NSStackView()
     let previewFolder = makeSetupWindowWrappingLabel()
+    private let previewMessageBox = NSStackView()
     let previewInstruction = makeSetupWindowWrappingLabel()
     let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C0123456789/p1766000000000000")
     let shortcutBadge = NSTextField(labelWithString: "")
@@ -125,41 +134,33 @@ final class SetupWindowSlackPane: NSView {
     func update(_ state: SetupWindowSlackPaneState, revealInstruction: Bool = false) {
         updateDraft(
             workDirectoryField,
-            storedValue: state.storedWorkDirectory,
+            storedValue: state.workDirectory.raw,
             drawnValue: &drawnWorkDirectory
         )
         updateDraft(
             instructionField,
-            storedValue: state.storedInstruction,
+            storedValue: state.instruction.raw,
             drawnValue: &drawnInstruction
         )
 
-        workDirectoryValidationLabel.stringValue = ""
-        instructionValidationLabel.stringValue = ""
-        workDirectoryValidationStatusRow.isHidden = true
-        instructionValidationStatusRow.isHidden = true
-        switch state.validationNotice {
-        case .workDirectory(let message):
-            workDirectoryValidationLabel.stringValue = message
-            workDirectoryValidationStatusRow.isHidden = message.isEmpty || (state.storedWorkDirectory.isEmpty && state.hotKeyDisplayString == nil)
-        case .instruction(let message):
-            instructionValidationLabel.stringValue = message
-            instructionValidationStatusRow.isHidden = message.isEmpty
-        case nil:
-            break
-        }
+        workDirectoryValidationLabel.stringValue = state.workDirectory.notice
+        instructionValidationLabel.stringValue = state.instruction.notice
+        workDirectoryValidationStatusRow.isHidden = state.workDirectory.notice.isEmpty
+            || (state.workDirectory.raw.isEmpty && state.hotKeyDisplayString == nil)
+        instructionValidationStatusRow.isHidden = state.instruction.notice.isEmpty
 
         updateHotKey(state)
         updateLoginItem(state)
-        instructionSection.isHidden = !revealInstruction && state.storedWorkDirectory.isEmpty && state.storedInstruction.isEmpty
+        instructionSection.isHidden = !revealInstruction && state.workDirectory.raw.isEmpty && state.instruction.raw.isEmpty
         loginItemSection.isHidden = state.hotKeyDisplayString == nil && state.loginItemStatus == .disabled
             && state.loginItemFailureMessage?.isEmpty != false
-        let folder = try? validatedSlackThreadWorkDirectory(state.storedWorkDirectory)
+        let folder = state.workDirectory.value
         previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
         previewFolder.isHidden = folder == nil
-        let message = (try? validatedSlackThreadInstruction(state.storedInstruction)) ?? ""
-        previewInstruction.stringValue = message
-        previewInstruction.isHidden = message.isEmpty
+        let message = state.instruction.value
+        previewMessageBox.isHidden = message == nil || (folder == nil && !state.workDirectory.raw.isEmpty)
+        previewInstruction.stringValue = message ?? ""
+        previewInstruction.isHidden = message?.isEmpty != false
 
         if let hotKeyDisplayString = state.hotKeyDisplayString {
             previewTitleLabel.stringValue = localized(
@@ -382,7 +383,8 @@ final class SetupWindowSlackPane: NSView {
         previewLink.lineBreakMode = .byCharWrapping
         previewInstruction.textColor = Theme.text
         previewInstruction.lineBreakMode = .byCharWrapping
-        let message = NSStackView(views: [heading, previewLink, previewInstruction])
+        let message = previewMessageBox
+        [heading, previewLink, previewInstruction].forEach(message.addArrangedSubview)
         message.orientation = .vertical
         message.alignment = .leading
         message.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)

@@ -534,6 +534,39 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(pane.hotKeyButton.isEnabled)
     }
 
+    func testSlackPreviewAndFieldNoticesUseIndependentValidation() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        let home = NSHomeDirectory()
+        let missing = home + "/" + UUID().uuidString
+        for (folder, message, showsFolderNotice, showsMessageNotice, showsPreview) in [
+            ("", "one\ntwo", false, true, false),
+            (home, "one\ntwo", false, true, false),
+            (missing, "one\ntwo", true, true, false),
+            (home, "Bell\u{7}", false, true, false),
+            (missing, "Read this thread", true, false, false),
+            (missing, "", true, false, false),
+            ("", "", false, false, true),
+            (home, "Read this thread", false, false, true),
+        ] {
+            Settings.slackThreadWorkDirectory = folder
+            Settings.slackThreadInstruction = message
+            let controller = makeController()
+            let window = try XCTUnwrap(controller.window)
+            try select("slack", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.slackPaneForTesting
+            XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting, showsFolderNotice, folder)
+            XCTAssertEqual(!pane.instructionValidationIsHiddenForTesting, showsMessageNotice, folder)
+            XCTAssertEqual(!pane.previewLink.isHiddenOrHasHiddenAncestor, showsPreview, folder)
+            XCTAssertEqual(!pane.previewFolder.isHidden, folder == home, folder)
+        }
+    }
+
     func testSlackTextPreviewFitsLongUnbrokenContentAcrossLocales() throws {
         let savedFolder = Settings.slackThreadWorkDirectory
         let savedMessage = Settings.slackThreadInstruction

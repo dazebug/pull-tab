@@ -70,12 +70,20 @@ final class SlackThreadSettingsTests: XCTestCase {
         ))
         let validationBody = try XCTUnwrap(segment(
             in: windowSource,
-            from: "private func slackValidationNotice(",
+            from: "private func makeSlackState(",
             to: "\n    private func baseDirectoryProblem("
         ))
 
         XCTAssertTrue(requestBody.contains("validateSlackThreadSettings("))
-        XCTAssertEqual(validationBody.components(separatedBy: "validateSlackThreadSettings(").count - 1, 1)
+        let settingsBody = try XCTUnwrap(segment(
+            in: coreSource,
+            from: "public func validateSlackThreadSettings(",
+            to: "\npublic func validatedSlackThreadWorkDirectory("
+        ))
+        for validator in ["validatedSlackThreadWorkDirectory", "validatedSlackThreadInstruction"] {
+            XCTAssertEqual(settingsBody.components(separatedBy: validator).count - 1, 1)
+            XCTAssertEqual(validationBody.components(separatedBy: validator).count - 1, 1)
+        }
         XCTAssertFalse(validationBody.contains("normalizedBaseDirectory("))
     }
 

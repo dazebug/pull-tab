@@ -247,7 +247,6 @@ final class SetupWindowPreviewView: NSView {
                     drawBatchPanes(in: content, labels: labels, leftFraction: 0.5, keepsOriginal: keepsOriginal)
                 case .tabPerItem:
                     drawPreviewTabs(in: &content, labels: keepsOriginal ? [originalTab] + labels : labels, selectedRow: nil)
-                    drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
                 case .workspacePerItem:
                     drawWorkspaceSidebar(in: &content, labels: model.workspaceRows.map { $0.map { "#\($0)" } },
                                          selectedRow: model.selectedWorkspace)
