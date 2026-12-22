@@ -1157,5 +1157,8 @@
         "content": "$2"
       }
     }
+  },
+  "ext_failure_unknown_actionUnnamed": {
+    "message": "터미널에서 먼저 확인하세요."
   }
 }

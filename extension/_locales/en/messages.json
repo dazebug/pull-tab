@@ -1157,5 +1157,8 @@
         "content": "$2"
       }
     }
+  },
+  "ext_failure_unknown_actionUnnamed": {
+    "message": "Check the terminal first."
   }
 }

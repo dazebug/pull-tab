@@ -1157,5 +1157,8 @@
         "content": "$2"
       }
     }
+  },
+  "ext_failure_unknown_actionUnnamed": {
+    "message": "请先在终端中确认。"
   }
 }

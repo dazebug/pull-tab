@@ -18,6 +18,7 @@ function page(sendMessage) {
       this.textContent = '';
     }
 
+    replaceChildren(...nodes) { this.children = nodes; }
     prepend(...nodes) { this.children.unshift(...nodes); }
     append(...nodes) { this.children.push(...nodes); }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
@@ -289,14 +290,14 @@ test('redrawn rows keep their results without another announcement or selection 
   const { run, context, row, finish } = listPage();
   await finish();
   const announcement = run('failureAnnouncement');
-  assert.match(announcement.textContent, /1 opened/);
-  announcement.textContent = '';
+  assert.match(announcement.children[0].textContent, /1 opened/);
+  announcement.replaceChildren();
   context.rows = [...context.rows].reverse().map(item => row(item.key, item.number));
   run('paintListResults(rows)');
   assert.equal(context.rows[0].anchor.badge.children[1].textContent, 'Failed');
   assert.equal(context.rows[1].anchor.badge.children[1].textContent, 'Opened');
   assert.equal(context.rows[1].control.clicks, 0);
-  assert.equal(announcement.textContent, '');
+  assert.equal(announcement.children.length, 0);
 });
 
 test('changing list filters clears results and a late answer does not recreate them', async () => {
@@ -341,7 +342,7 @@ test('a request-wide refusal has only a summary, and all opened has only a live 
   opened.items[1].success = true;
   await opened.finish();
   assert.equal(opened.summaryAnchor.summary, undefined);
-  assert.equal(opened.run('failureAnnouncement.textContent'), '2 opened');
+  assert.equal(opened.run('failureAnnouncement.children[0].textContent'), '2 opened');
   assert.ok(opened.context.rows.every(row => row.anchor.badge));
 });
 
@@ -425,10 +426,10 @@ test('the latest list button owns badges and summary while an older run settles 
   await second;
   const summary = summaryAnchor.summary;
   const badges = context.rows.map(row => row.anchor.badge);
-  const announcement = run('failureAnnouncement.textContent');
+  const announcement = run('failureAnnouncement.children');
   assert.equal(context.secondBody.textContent, 'error');
   assert.equal(context.view.body.textContent, 'working');
-  assert.equal(announcement.startsWith('2 failed'), true);
+  assert.equal(announcement[0].textContent.startsWith('2 failed'), true);
 
   pending[0]({ success: true, itemKeys, batch: { success: true, items: itemKeys.map(() => ({ success: true })) } });
   await first;
@@ -436,5 +437,70 @@ test('the latest list button owns badges and summary while an older run settles 
   assert.equal(context.secondBody.textContent, 'error');
   assert.equal(summaryAnchor.summary, summary);
   context.rows.forEach((row, index) => assert.equal(row.anchor.badge, badges[index]));
-  assert.equal(run('failureAnnouncement.textContent'), announcement);
+  assert.equal(run('failureAnnouncement.children'), announcement);
+});
+
+test('a reply before the next insertion pass cannot change a new query', async () => {
+  const { context, finish, run, summaryAnchor } = listPage();
+  context.location.href += '?q=changed';
+  assert.equal(await finish(), null);
+  assert.equal(context.rows[0].control.clicks, 0);
+  assert.ok(context.rows.every(row => !row.anchor.badge));
+  assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.children.length'), 0);
+});
+
+test('a query change after a native click prevents publication after the frame', async () => {
+  const { context, finish, run, summaryAnchor } = listPage();
+  let frame;
+  context.requestAnimationFrame = callback => { frame = callback; };
+  const pending = finish();
+  assert.equal(context.rows[0].control.clicks, 1);
+  context.location.href += '?q=changed';
+  frame();
+  assert.equal(await pending, null);
+  assert.ok(context.rows.every(row => !row.anchor.badge));
+  assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.children.length'), 0);
+});
+
+test('painting saved results cannot decorate another query before navigation is reconciled', async () => {
+  const { context, finish, row, run, summaryAnchor } = listPage();
+  await finish();
+  const summary = summaryAnchor.summary;
+  summary.remove();
+  context.rows = context.rows.map(entry => row(entry.key, entry.number));
+  context.location.href += '?q=changed';
+  run('paintListResults(rows)');
+  assert.ok(context.rows.every(entry => !entry.anchor.badge));
+  assert.equal(summaryAnchor.summary, summary);
+});
+
+test('a reused row loses its old badge and receives the new item verdict', async () => {
+  const { context, finish, run } = listPage();
+  await finish();
+  const [opened, failed] = context.rows;
+  const old = opened.anchor.badge;
+  opened.key = failed.key;
+  opened.number = failed.number;
+  context.rows = [opened];
+  run('paintListResults(rows)');
+  assert.equal(old.isConnected, false);
+  assert.equal(opened.anchor.badge.children[1].textContent, 'Failed');
+});
+
+test('single and batch alerts put each spoken part in its own block', async () => {
+  const single = page(async () => ({ success: false, error: 'lost' }));
+  await press(single.run);
+  const blocks = harness => Array.from(harness.run('failureAnnouncement.children'), node => [node.tag, node.textContent]);
+  assert.deepEqual(blocks(single), [
+    ['div', 'Could not confirm whether the command ran'], ['div', 'Check the terminal first.'],
+  ]);
+
+  const batch = listPage();
+  batch.items[1].failure_code = 'repo_directory_unusable';
+  const copy = await batch.finish();
+  assert.deepEqual(blocks(batch), [
+    ['div', copy.title], ['div', copy.causeTitle], ['div', copy.action],
+  ]);
 });

@@ -367,7 +367,7 @@ function syncListSelectionControls(kind, rows, mode) {
 }
 
 function clearListBatchResult() {
-  if (listRun?.copy && failureAnnouncement) failureAnnouncement.textContent = '';
+  if (listRun?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
   listRun = null;
   document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}, .terminal-list-result-summary`)
     .forEach(node => node.remove());
@@ -621,24 +621,22 @@ async function finishListRun(run, kind, selected, items, refusal) {
   let repaired = false;
   if (repair) {
     const controls = new Map(current.rows.map(row => [row.key, listCheckboxForRow(row, current.mode)]));
-    if (repair.opened.every(key => controls.get(key)?.isConnected)) {
-      for (const key of repair.opened) {
-        const control = controls.get(key);
-        if (current.mode === 'native') {
-          if (control.isConnected && readCheckboxChecked(control)) control.click();
-        } else {
-          setCheckboxChecked(control, false);
-        }
+    for (const key of repair.opened) {
+      const control = controls.get(key);
+      if (current.mode === 'native') {
+        if (control.isConnected && readCheckboxChecked(control)) control.click();
+      } else {
+        setCheckboxChecked(control, false);
       }
-      if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
-      if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
-      repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
     }
+    if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
+    if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
+    repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
   run.copy = listSummaryText(run);
   paintListResults(readListSelection(document, expectedKind).rows);
-  failureAnnouncement.textContent = [run.copy.title, run.copy.causeTitle, run.copy.action].filter(Boolean).join(' ');
+  announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
   return run.copy;
 }
 
@@ -1662,11 +1660,13 @@ const cachedFailureCopy = new Map();
 for (const read of [
   ...Object.values(failureControls),
   ...Object.values(FAILURE_COPY.get('extension_reloaded')),
-  ...Object.values(FAILURE_COPY.get('unknown')),
+  FAILURE_COPY.get('unknown').title,
+  unknownTerminalAction,
   FAILURE_COPY.get('note_rejected').title,
 ]) {
-  cachedFailureCopy.set(read, read(failureControls.terminal()));
+  cachedFailureCopy.set(read, read());
 }
+cachedFailureCopy.set(FAILURE_COPY.get('unknown').action, cachedFailureCopy.get(unknownTerminalAction));
 
 let failureNotice = null;
 let pendingFailureNotice = null;
@@ -1692,7 +1692,7 @@ function dismissFailureNotice(restoreFocus = false) {
   const { root, identity, keyboard } = failureNotice;
   failureNotice = null;
   root.remove();
-  if (failureAnnouncement) failureAnnouncement.textContent = '';
+  if (failureAnnouncement) failureAnnouncement.replaceChildren();
   if (restoreFocus && keyboard) failureAnchor(identity)?.focus();
 }
 
@@ -1768,7 +1768,7 @@ function renderFailure(container, failure, { inline = false } = {}) {
   appendRawFailure(container, rawFailureText(copy, failure));
   const settings = copy.settings ? createFailureSettingsButton(failure) : null;
   if (settings) container.append(settings);
-  return { icon, settings, announcement: [heading.textContent, action.textContent].filter(Boolean).join(' ') };
+  return { icon, settings, announcement: [heading.textContent, action.textContent] };
 }
 
 function createFailureSettingsButton(failure) {
@@ -1846,8 +1846,17 @@ function showFailureNotice(identity, failure, keyboard) {
   failureNotice = { root, identity, keyboard: moveFocus };
   placeFailureNotice();
   // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
-  if (failureAnnouncement) failureAnnouncement.textContent = announcement;
+  announceFailure(announcement);
   if (moveFocus) (settings || close).focus();
+}
+
+function announceFailure(parts) {
+  const blocks = parts.filter(Boolean).map(text => {
+    const block = document.createElement('div');
+    block.textContent = text;
+    return block;
+  });
+  failureAnnouncement.replaceChildren(...blocks);
 }
 
 function installFailureAnnouncement() {

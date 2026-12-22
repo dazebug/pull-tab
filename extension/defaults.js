@@ -1377,6 +1377,8 @@ const pressAgainAction = () => tr('ext.failure.pressAgain');
 const grantAndPressAgainAction = () => tr('ext.failure.grantAndPressAgain');
 const reloadAndPressAgainAction = () => tr('ext.failure.reloadAndPressAgain');
 
+const unknownTerminalAction = () => tr('ext.failure.unknown.actionUnnamed');
+
 const FAILURE_COPY = new Map([
   ['generic', {
     title: () => tr('ext.failure.generic.title'),
@@ -1500,6 +1502,7 @@ function failurePresentation(failure) {
   }
   return {
     ...FAILURE_COPY.get(code),
+    ...(unknown && !terminal ? { action: unknownTerminalAction } : {}),
     glyph: unknown ? 'warning' : 'error',
     terminal, variable,
     ...(code === 'selection_limit' ? { args: [failure.selection_count ?? MAX_BATCH_ITEMS + 1] } : {}),
