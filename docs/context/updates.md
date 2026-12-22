@@ -1,0 +1,49 @@
+# Updates
+
+## An update waits for the work the app has accepted
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by the app, installer and end-to-end tests. Replacing a running installed app through LaunchServices has yet to be measured.
+**Source:** `app/Sources/App/WorkDrain.swift`, `tools/install-app.sh`, `tests/install-swap.test.js`, and the `SIGTERM` cases in `app/e2e.sh`.
+**Revisit when:** the app gains an updater of its own, or deliveries regularly take longer than the wait.
+
+Replacing the app used to end it at once, in the middle of a list run, a reply, or input still being typed into claude. The page then reported an unknown outcome for commands that would have finished. On `SIGTERM` the app now refuses new work as proven unsent and leaves after its last reply and delivery. The installer stages the new bundle, waits, and swaps with two renames, so the install path is empty only between them. A second wait follows the swap because a button pressed in between can make Chrome's relay start the app again.
+
+The wait ends after five minutes. Without a limit a stuck app could never be replaced, and reinstalling is the usual way out of a stuck app.
+
+An app from before this change has no such handling, so the update away from it still ends running work at once. `uninstall.sh` sends `KILL` because removal must not wait.
+
+**Rejected alternatives:** a quit request over the socket, because older apps record any request as the extension's first contact and would hide the install guide; the quit Apple event, because it could hold up a logout and whether it raises an Automation prompt was not measured; and a lock shared with the relay, which has to stay a forwarder.
+
+## The app compares the extension Chrome runs with the one it ships
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by the app and worker tests and by reloads in Chrome 159 on 2026-12-23.
+**Source:** `app/extension-version.sh`, `app/Sources/App/ExtensionVersionEvidence.swift`, and `extension/background.js`.
+**Revisit when:** the extension ships through the Chrome Web Store, or Chrome offers another way to read the version of a loaded unpacked extension.
+
+Installing the app replaces the extension's files, but Chrome keeps running the copy it loaded until someone clicks ↻. `version` stays the same across builds, so the build adds a `version_name` that contains a hash of the extension's files. The worker sends it with every run, and in a `hello` when Chrome installs or updates it. The settings window warns when the last version it saw differs from the one it ships. A copy loaded from the repository has no `version_name` and reports `unknown`, which never warns, because its files change without a build.
+
+`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that.
+
+**Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
+
+## Open GitHub tabs change over in place
+
+**Type:** decision
+**Status:** active
+**Evidence:** measured in Chrome 159 on 2026-12-23 with signed-out GitHub, on PR and issue-list tabs: three earlier versions to this one, this one to itself twice in a row, soft navigation afterwards, and 30 tabs including a frozen and two discarded ones. Each updated tab had one set of buttons and sent one request per press.
+**Source:** `injectOpenTabs` in `extension/background.js`, the handover at the end of `extension/content.js`, and `tests/failure-notice.test.js`.
+**Revisit when:** Chrome runs a reloaded extension's content scripts in open tabs itself, or the page gains state that text cannot carry.
+
+Chrome does not run a reloaded extension's content scripts in tabs that are already open. Their buttons stayed on the page and could only ask for a reload. The worker now injects the files the manifest declares. The new copy fires a DOM event. The old copy answers only when its extension context is gone: it stops its listeners and timers, removes what it drew, and leaves its unsent notes and unknown outcomes as JSON on the document element. Nothing is sent again. A run still waiting for its answer becomes an unknown outcome because the old copy can no longer receive it.
+
+The page can read and forge that JSON. Notes only go back into the note box, where the page could already change them, and an unknown outcome is shown in Pull Tab's own words.
+
+Versions from before the handover do not answer the event, so the new copy removes their buttons. A tab whose old note box holds text is left alone until it reloads, because nothing else keeps that text.
+
+**Cost, accepted:** a tab that is navigating during the reload can receive the files twice. The second copy stops at its first declaration, so the page keeps one set of buttons and the extension card lists "Identifier … has already been declared".
+
+**Rejected alternatives:** reloading the tabs, which loses text typed into GitHub and the scroll position. Pinning the injection to a document id, inserting the styles first, and delaying the check left the card errors in place (measured).

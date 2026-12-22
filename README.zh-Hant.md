@@ -90,7 +90,11 @@ git pull --ff-only
 ./install.sh
 ```
 
-接著在 `chrome://extensions` 重新整理擴充功能（按擴充功能卡片上的 ↻），並重新載入 GitHub 分頁。只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
+`install.sh` 會先讓應用程式完成已接受的工作，最多等 5 分鐘，再更換應用程式。這段期間按下的按鈕不會執行任何指令，只會顯示 Pull Tab 正在結束。如果 5 分鐘內沒有完成，就不會更換應用程式，並會說明接下來該怎麼做。
+
+接著在 `chrome://extensions` 的 Pull Tab 卡片上按 ↻。當時還在等待結果的按鈕會顯示無法確認指令是否已執行，請先在終端機中確認，再按一次。
+
+只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
 
 **從 Terminal Checkout 更新？** 執行上方相同的兩個指令即可。`install.sh` 會安裝 `Pull Tab.app` 並移除 `Terminal Checkout.app`。按鈕、指令與應用程式設定都會保留。擴充功能卡片在重新整理前仍會顯示舊名。如果你原本設定在登入時開啟應用程式，請到 Slack 項目確認一次 **登入時開啟 Pull Tab**。我們尚未確認 macOS 是否會將這項設定沿用到更名後的應用程式。GitHub 會將舊的儲存庫網址重新導向新網址。若要更新本機複本的遠端網址，請執行 `git remote set-url origin https://github.com/dazebug/pull-tab.git`。
 

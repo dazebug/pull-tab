@@ -1,3 +1,4 @@
+
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <b>🇺🇸 English</b> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -89,7 +90,11 @@ git pull --ff-only
 ./install.sh
 ```
 
-Then refresh the extension at `chrome://extensions` (↻ on the extension card) and reload your GitHub tabs. A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
+`install.sh` lets the app finish the work it has already accepted, for up to five minutes, and then replaces it. Buttons you press in the meantime run nothing and say that Pull Tab is shutting down. If the work takes longer, nothing is replaced and the script tells you what to do next.
+
+Then click ↻ on the Pull Tab card at `chrome://extensions`. A button that was still waiting for its result says it could not be confirmed, so check the terminal before you press it again.
+
+A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
 
 **Coming from Terminal Checkout?** Run the same two commands above. `install.sh` installs `Pull Tab.app` and removes `Terminal Checkout.app`. Your buttons, commands, and app settings carry over. The extension card shows the old name until you refresh it. If you had the app set to open at login, check **Open Pull Tab at login** in the Slack pane once: we haven't verified that macOS carries that setting over to the renamed app. GitHub redirects the old repository address. To update your clone's remote, run `git remote set-url origin https://github.com/dazebug/pull-tab.git`.
 
