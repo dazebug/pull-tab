@@ -63,7 +63,7 @@ Mode requested by the assignment.
 | # | Item | Class | Confirmed defects | Files | Dependency | Status | Evidence | Promotion |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
 | 1 | Open the matching editor from the can and toolbar | Editor navigation | Default view and toolbar execution | `extension/` worker, options, content, replica, manifest, catalogues, related tests, locale checker and documentation | None | verified | node --test 525 passed, check-locales passed, driver diff review 2026-12-23 | |
-| 2 | Redraw saved buttons on open pages | Live settings | Stale drawings after save | `extension/content.js`, `extension/defaults.js`, catalogues, related tests and documentation | Commit 1 | todo | | |
+| 2 | Redraw saved buttons on open pages | Live settings | Stale drawings after save | `extension/content.js`, `extension/defaults.js`, catalogues, related tests and documentation | Commit 1 | claimed | node --test 536 passed, check-locales passed, 9 red tests before the implementation | |
 
 - Add editor navigation and remove toolbar execution.
 - Add live redraw and preserve selection, drafts, runs, focus, and notices.

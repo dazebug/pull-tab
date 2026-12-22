@@ -921,6 +921,9 @@
   "ext_failure_page_changed_title": {
     "message": "處理期間頁面已變更"
   },
+  "ext_failure_button_changed_action": {
+    "message": "按鈕已重新顯示。請確認內容後再按一次。"
+  },
   "ext_failure_button_changed_title": {
     "message": "按鈕設定已變更"
   },

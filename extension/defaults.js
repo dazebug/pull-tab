@@ -970,7 +970,7 @@ function clickMatchesWhatWasShown(button, shown) {
 // composes it has no render locale, so it sends `failure_code: 'button_changed'` along and the
 // content script draws the sentence for that code in the page's language (`FAILURE_COPY`).
 const BUTTON_CHANGED_ERROR =
-  'This button no longer matches your saved settings — reload the page and try again.';
+  'This button no longer matches your saved settings.';
 
 // --- A note typed at click time ---
 // A button that starts claude can carry a one-line note from the person clicking it, delivered as
@@ -1102,12 +1102,12 @@ function buildButtonMessage(action, buttonIndex, shown, target, note) {
   return message;
 }
 
-// Which split button — header or list — a run belongs to: a page, the button's kind and index, and the
+// Which split button — header or list — a run belongs to: a page, the button's kind and the
 // fingerprint of what it runs. Not a DOM node — GitHub rebuilds its pages while a request is in flight,
 // and the button it draws again is the same button, which has to come back as busy as it was.
-function splitButtonIdentity(target, kind, index, shown) {
+function splitButtonIdentity(target, kind, shown) {
   return JSON.stringify([
-    target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, kind, index, shown,
+    target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, kind, shown,
   ]);
 }
 
@@ -1115,7 +1115,7 @@ function splitButtonIdentity(target, kind, index, shown) {
 // change nothing saw (GitHub's own navigation is not always visible to the content script), so the
 // page named is the one that matters now: the one a request is for, or the one on screen.
 function drawingIdentityOn(drawing, target) {
-  return splitButtonIdentity(target, drawing.kind, drawing.index, drawing.shown);
+  return splitButtonIdentity(target, drawing.kind, drawing.shown);
 }
 
 // A split button's run: the message it sends and the identity it holds, made from one target, so what
@@ -1438,7 +1438,7 @@ const FAILURE_COPY = new Map([
   }],
   ['button_changed', {
     title: () => tr('ext.failure.button_changed.title'),
-    action: reloadAndPressAgainAction,
+    action: () => tr('ext.failure.button_changed.action'),
   }],
   ['selection_changed', {
     title: () => tr('ext.failure.selection_changed.title'),

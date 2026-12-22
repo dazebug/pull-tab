@@ -365,17 +365,16 @@ test('a click with a note carries it last, and only an absent note is no note', 
   }
 });
 
-test('a split button is named by its page, kind, index and what it runs, never by a DOM node', () => {
+test('a split button is named by its page, kind and what it runs, never by a DOM node', () => {
   const { splitButtonIdentity } = pick('splitButtonIdentity');
-  const identity = splitButtonIdentity(PR_7, 'pr', 0, 'fingerprint');
+  const identity = splitButtonIdentity(PR_7, 'pr', 'fingerprint');
   assert.equal(typeof identity, 'string');
-  assert.equal(splitButtonIdentity({ ...PR_7 }, 'pr', 0, 'fingerprint'), identity, 'a redrawn button is the same button');
+  assert.equal(splitButtonIdentity({ ...PR_7 }, 'pr', 'fingerprint'), identity, 'a redrawn button is the same button');
   const others = [
-    splitButtonIdentity({ ...PR_7, number: '8' }, 'pr', 0, 'fingerprint'),
-    splitButtonIdentity({ ...PR_7, owner: 'o2' }, 'pr', 0, 'fingerprint'),
-    splitButtonIdentity(PR_7, 'repo', 0, 'fingerprint'),
-    splitButtonIdentity(PR_7, 'pr', 1, 'fingerprint'),
-    splitButtonIdentity(PR_7, 'pr', 0, 'other fingerprint'),
+    splitButtonIdentity({ ...PR_7, number: '8' }, 'pr', 'fingerprint'),
+    splitButtonIdentity({ ...PR_7, owner: 'o2' }, 'pr', 'fingerprint'),
+    splitButtonIdentity(PR_7, 'repo', 'fingerprint'),
+    splitButtonIdentity(PR_7, 'pr', 'other fingerprint'),
   ];
   for (const other of others) assert.notEqual(other, identity);
   assert.equal(new Set(others).size, others.length);
@@ -434,7 +433,7 @@ test('a run holds the page its message goes to, not the page its button was draw
   assert.deepEqual(run.message, buildButtonMessage('execute_command', 0, 'fingerprint', PR_8, 'look here'));
   // One target makes both halves: what is held is what is sent
   assert.equal(run.identity, drawingIdentityOn(drawing, run.message.target));
-  assert.equal(run.identity, splitButtonIdentity(PR_8, 'pr', 0, 'fingerprint'));
+  assert.equal(run.identity, splitButtonIdentity(PR_8, 'pr', 'fingerprint'));
   assert.notEqual(run.identity, drawingIdentityOn(drawing, PR_7));
   assert.equal(Object.hasOwn(splitButtonRun(drawing, PR_8).message, 'note'), false);
 });
@@ -544,7 +543,7 @@ test('every split button run goes through one function, held before its first aw
   assert.ok(made !== -1 && held > made && refused > held && firstAwait > refused, 'the run is held after an await, or not at all');
   assert.ok(run.includes('await sendListBatchMessage(run.message)'), 'a list run sends something other than what it holds');
   assert.ok(run.includes('await sendButtonMessage(run.message);'), 'a header run sends something other than what it holds');
-  assert.equal(count(run, 'await '), 3, 'the run waits on something else too');
+  assert.equal(count(run, 'await '), 5, 'the run waits on something else too');
   assert.equal(count(run, 'splitButtonRun('), 1);
   assert.equal(count(run, 'drawingIdentityOn('), 0, 'the run computes a second identity');
   // Declared once, and entered from a body's click — header and list alike — and from a note's send

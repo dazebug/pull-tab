@@ -921,6 +921,9 @@
   "ext_failure_page_changed_title": {
     "message": "処理中にページが変わりました"
   },
+  "ext_failure_button_changed_action": {
+    "message": "ボタンを再表示しました。内容を確認してから、もう一度押してください。"
+  },
   "ext_failure_button_changed_title": {
     "message": "ボタンの設定が変わりました"
   },

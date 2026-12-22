@@ -921,6 +921,9 @@
   "ext_failure_page_changed_title": {
     "message": "실행하는 동안 페이지가 바뀌었습니다"
   },
+  "ext_failure_button_changed_action": {
+    "message": "버튼을 다시 그렸습니다. 내용을 확인하고 다시 누르세요."
+  },
   "ext_failure_button_changed_title": {
     "message": "버튼 설정이 바뀌었습니다"
   },

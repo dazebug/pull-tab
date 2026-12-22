@@ -921,6 +921,9 @@
   "ext_failure_page_changed_title": {
     "message": "请求期间页面已更改"
   },
+  "ext_failure_button_changed_action": {
+    "message": "按钮已重新显示。请确认内容后再次点击。"
+  },
   "ext_failure_button_changed_title": {
     "message": "按钮设置已更改"
   },

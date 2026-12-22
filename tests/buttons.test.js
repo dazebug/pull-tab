@@ -719,7 +719,7 @@ test('the refusal a mismatch produces is a diagnostic, and says what a user woul
   // **diagnostic**, and the wording check is kept because the sentence is still what a developer
   // reads in the console when a click is refused.
   const { BUTTON_CHANGED_ERROR } = vm.runInThisContext('({ BUTTON_CHANGED_ERROR })');
-  assert.match(BUTTON_CHANGED_ERROR, /reload/i);
+  assert.match(BUTTON_CHANGED_ERROR, /no longer matches your saved settings/i);
   assert.ok(!/^ext\./.test(BUTTON_CHANGED_ERROR), 'it became a key without a render site to match');
 });
 

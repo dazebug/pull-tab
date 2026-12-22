@@ -921,6 +921,9 @@
   "ext_failure_page_changed_title": {
     "message": "The page changed during the request"
   },
+  "ext_failure_button_changed_action": {
+    "message": "The buttons have been redrawn. Check them, then click again."
+  },
   "ext_failure_button_changed_title": {
     "message": "The button settings changed"
   },
