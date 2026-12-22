@@ -132,40 +132,52 @@ test('an editor location focuses its first edit control and repeating it leaves 
     },
   });
   const initialMarkup = root.innerHTML;
+  const settingsInput = { value: 'release' };
+  ownerDocument.activeElement = settingsInput;
   view.showPage('pr');
   assert.equal(ownerDocument.activeElement, prButton);
   assert.equal(root.innerHTML, initialMarkup);
+  assert.equal(settingsInput.value, 'release');
 
-  ownerDocument.activeElement = body;
   editing = true;
-  view.showPage('pr');
-  assert.equal(ownerDocument.activeElement, body);
+  view.setEditTarget({ kind: 'repo', uid: 'repo-first' });
+  const presetChoice = { chosen: 'pending preset' };
+  ownerDocument.activeElement = presetChoice;
+  view.showPage('repo');
   assert.equal(editing, true);
+  assert.equal(ownerDocument.activeElement, presetChoice);
+  assert.equal(cards.find(card => card.dataset.pageKind === 'pr')['aria-current'], 'page');
+  assert.deepEqual(closed, []);
+  view.setEditTarget(null);
   editing = false;
-  const settingsInput = {};
-  ownerDocument.activeElement = settingsInput;
+
+  const placeholders = {};
+  ownerDocument.activeElement = placeholders;
   view.showPage('pr');
-  assert.equal(ownerDocument.activeElement, settingsInput);
-  assert.deepEqual(frames, ['pr-first']);
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.deepEqual(frames, ['pr-first', 'pr-first']);
 
   view.openDrawer();
   assert.equal(view.isDrawerOpen(), true);
   const previous = address.textContent;
   editing = true;
+  ownerDocument.activeElement = settingsInput;
   view.showPage('repo');
+  assert.equal(settingsInput.value, 'release');
   assert.deepEqual(closed, [previous]);
   assert.equal(drawer.hidden, true);
   assert.equal(cards.find(card => card.dataset.pageKind === 'repo')['aria-current'], 'page');
-  assert.deepEqual(frames, ['pr-first', 'repo-first']);
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first']);
   editing = true;
+  view.setEditTarget({ kind: 'repo', uid: 'repo-first' });
   view.showPage('repo');
   assert.equal(editing, true);
-  assert.deepEqual(frames, ['pr-first', 'repo-first']);
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first']);
   view.showPage('pr-list');
   assert.equal(editing, false);
   root.onclick({ target: new runtime.Element(), preventDefault() {} });
   assert.equal(cards.find(card => card.dataset.pageKind === 'issue')['aria-current'], 'page');
-  assert.deepEqual(frames, ['pr-first', 'repo-first', 'pr-list-add', 'issue']);
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first', 'pr-list-add', 'issue']);
 });
 
 test('a slot\'s + opens the add picker beside it, not the preset drawer', () => {

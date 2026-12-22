@@ -831,11 +831,8 @@ function showReplicaPage(kind) {
 }
 
 function openReplicaLocation(kind) {
-  if (!mounted) return;
-  if (mounted.pageKind === kind) {
-    const { activeElement, body } = mounted.root.ownerDocument;
-    if (activeElement !== body || mounted.editor?.isOpen()) return;
-  } else {
+  if (!mounted || mounted.editTarget?.kind === kind) return;
+  if (mounted.pageKind !== kind) {
     if (!selectReplicaPage(kind)) return;
     renderReplica();
   }
