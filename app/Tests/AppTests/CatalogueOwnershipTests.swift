@@ -191,6 +191,9 @@ final class CatalogueOwnershipTests: XCTestCase {
         CrossStorePair(
             appKey: "app.setup.general.terminal.title", extensionKey: "ext_failure_terminal"
         ): .allowed(reason: "A settings heading can match the word inserted when the terminal name is unknown."),
+        CrossStorePair(
+            appKey: "app.setup.general.status.iterm.cannotCheck", extensionKey: "ext_list_result_unconfirmed"
+        ): .allowed(reason: "The settings status means permission could not be checked; the row label means command execution could not be confirmed."),
     ]
 
     func testNoValueHasTwoHomes() throws {

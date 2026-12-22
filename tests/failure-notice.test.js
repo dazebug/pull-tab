@@ -401,3 +401,40 @@ test('transition to native clicks only carried selections that are not already c
   run("listSelectionState = { kind: 'pr-list', mode: 'owned', rows }; syncListSelectionControls('pr-list', rows, 'native');");
   assert.deepEqual(context.rows.map(entry => entry.control.clicks), [1, 0, 0]);
 });
+
+test('the latest list button owns badges and summary while an older run settles its own face', async () => {
+  const { run, context, Element, summaryAnchor } = listPage();
+  const pending = [];
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
+  context.secondBody = new Element('button');
+  run(`
+    Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION,
+      phases: { busy: 'working', done: 'done', error: 'error' } });
+    const second = { ...view, index: 1, body: secondBody };
+    drawnSplitButtons.add(second);
+  `);
+  const first = press(run);
+  const second = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
+  const itemKeys = context.snapshot.map(row => row.key);
+  pending[1]({
+    success: true, itemKeys,
+    batch: { success: false, items: itemKeys.map(() => ({
+      success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
+    })) },
+  });
+  await second;
+  const summary = summaryAnchor.summary;
+  const badges = context.rows.map(row => row.anchor.badge);
+  const announcement = run('failureAnnouncement.textContent');
+  assert.equal(context.secondBody.textContent, 'error');
+  assert.equal(context.view.body.textContent, 'working');
+  assert.equal(announcement.startsWith('2 failed'), true);
+
+  pending[0]({ success: true, itemKeys, batch: { success: true, items: itemKeys.map(() => ({ success: true })) } });
+  await first;
+  assert.equal(context.view.body.textContent, 'done');
+  assert.equal(context.secondBody.textContent, 'error');
+  assert.equal(summaryAnchor.summary, summary);
+  context.rows.forEach((row, index) => assert.equal(row.anchor.badge, badges[index]));
+  assert.equal(run('failureAnnouncement.textContent'), announcement);
+});

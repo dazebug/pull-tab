@@ -573,7 +573,7 @@ test('a list button is a split button: its rows are read once as the run starts,
   const refusal = run.indexOf('if (notice) {');
   const send = run.indexOf('await sendListBatchMessage(run.message)');
   assert.ok(refusal !== -1 && refusal < send, 'a refused selection reaches the send');
-  assert.ok(run.includes('const result = listBatchResultView(view.resultIdentity, selected, outcome);'));
+  assert.ok(run.includes('const result = listBatchResultView(selected, outcome);'));
   assert.equal(count(source, 'runListBatchCommand'), 0, 'the old list send path is still there');
 });
 
@@ -588,7 +588,7 @@ test("a run ends in the phase its answer gave, and that one phase is what the bo
   // Every write of the phase, in order: the default, a refused selection, the list's answer, a failure
   const writes = [...run.matchAll(/^\s*(?:let )?phase = [^;\n]+;/gm)].map(match => match[0].trim());
   assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", "phase = items.every(item => item.success === true) ? result.phase : 'error';", "phase = 'error';"], 'the phase is written differently');
-  const view = run.indexOf('const result = listBatchResultView(view.resultIdentity, selected, outcome);');
+  const view = run.indexOf('const result = listBatchResultView(selected, outcome);');
   const answer = run.indexOf('        phase = items.every(');
   const single = run.indexOf('await sendButtonMessage(run.message);');
   assert.ok(view !== -1 && answer > view && single > answer, "a list run's phase is not its result view's, or is taken outside the list branch");

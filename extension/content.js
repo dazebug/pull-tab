@@ -923,14 +923,13 @@ let notePopover = null;
 // to, and a drawing is painted, and its caret and send button obey, the run of the page on screen now.
 // GitHub can move to another page without anything removing the buttons drawn for the last one, and a
 // button that held the page it was drawn on while sending the page on screen let a rebuilt button send
-// the same request again (measured). A list button also names the badges its results draw
-// (`resultIdentity`). The body's face, its tooltip and whether it can be pressed are the paint's alone
+// the same request again (measured). The body's face, tooltip and availability come from the paint
 // (`paintSplitButton`); a drawing keeps only what the paint works from, including the user's label.
 function splitButton(body, config, index, { action, kind, face, phases, delays, look }) {
   const list = action === LIST_BATCH_ACTION;
   const view = {
     action, kind, index, body, face, label: config.label, phases, delays,
-    caret: null, list, resultIdentity: list ? listBatchButtonIdentity(kind, index) : null,
+    caret: null, list,
     // From the one stored button at the one moment: the inputs its popover lists before a note are the
     // inputs its fingerprint names
     shown: buttonFingerprint(config), before: claudeInputsBeforeNote(config),
@@ -1039,7 +1038,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
     try {
       if (view.list) {
         const outcome = await sendListBatchMessage(run.message);
-        const result = listBatchResultView(view.resultIdentity, selected, outcome);
+        const result = listBatchResultView(selected, outcome);
         const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
         batchCopy = await finishListRun(batchRun, view.kind, selected, items);
         phase = items.every(item => item.success === true) ? result.phase : 'error';

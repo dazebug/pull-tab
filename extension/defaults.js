@@ -673,18 +673,15 @@ function interpretListBatchResponse(response) {
   }
 
   const batch = response.batch;
-  // Keep the app's own error when it rejected the whole batch. The app answers a malformed batch
-  // request without `items` (it never reached per-item results), and an app that predates batch
-  // requests answers in the same shape — so the hint below cannot assert which one it was. Only a
-  // *missing* `items` key qualifies: a present but non-array `items` did not come from the app
-  // and stays on the generic branch below.
+  // Preserve a request-wide refusal when the app omitted items. A malformed items field
+  // falls through to the invalid-envelope verdict.
   if (batch && typeof batch === 'object' && !Array.isArray(batch) &&
       batch.success === false && typeof batch.error === 'string' && batch.error !== '' &&
       batch.items === undefined) {
     return {
       transportSuccess: true,
       appSuccess: null,
-      error: `${batch.error} — the app rejected the whole batch without per-item results; an app older than this extension answers this way`,
+      error: batch.error,
       items: [],
     };
   }
@@ -708,9 +705,7 @@ function interpretListBatchResponse(response) {
   };
 }
 
-// Local selection failures are shown through the button's existing error marker and a temporary
-// tooltip. Keeping the result as a message id here lets the content script resolve it in the
-// catalogue that is actually painting this page.
+// Local selection refusals provide the button tooltip and the selection count for the summary.
 function listBatchSelectionNotice(status) {
   if (status?.error === 'empty') {
     return { messageKey: 'ext.list.batch.selection.empty', args: [] };
@@ -721,16 +716,9 @@ function listBatchSelectionNotice(status) {
   return null;
 }
 
-// A result belongs to the button that produced it, not merely to the row it happens to decorate.
-// The identity stays in the pure view so a second list button cannot replace the first one's badges.
-function listBatchButtonIdentity(kind, index) {
-  return `${kind}:${index}`;
-}
-
-// App item results are ordered like the selected snapshot. If that shape is absent or malformed,
-// the safe display is the overall phase only; inventing a row verdict from a shorter response would
-// make an incomplete native response look authoritative.
-function listBatchResultView(buttonIdentity, selected, outcome) {
+// Match ordered app responses to the selected keys. Missing or malformed associations
+// leave the row verdicts unknown.
+function listBatchResultView(selected, outcome) {
   const rows = Array.isArray(selected) ? selected : [];
   const items = Array.isArray(outcome?.items) ? outcome.items : [];
   const itemKeys = Array.isArray(outcome?.itemKeys) ? outcome.itemKeys : rows.map(row => row.key);
@@ -742,7 +730,6 @@ function listBatchResultView(buttonIdentity, selected, outcome) {
       typeof item.success === 'boolean' &&
       (item.error === undefined || typeof item.error === 'string'));
   return {
-    buttonIdentity,
     phase: outcome?.appSuccess === true ? 'done' : 'error',
     badges: complete ? items.map((item, index) => ({
       ...item,
