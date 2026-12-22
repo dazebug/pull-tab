@@ -34,7 +34,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP="${1:-build/Terminal Checkout.app}"
+APP="${1:-build/Pull Tab.app}"
 SOURCES="Sources/App/Resources"
 BUNDLED="$APP/Contents/Resources"
 

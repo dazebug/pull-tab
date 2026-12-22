@@ -21,6 +21,8 @@ test('shipped product names agree and bundle identifiers stay stable', () => {
   for (const locale of ['en', 'ja', 'ko', 'zh_CN', 'zh_TW']) {
     names[locale] = JSON.parse(read(`extension/_locales/${locale}/messages.json`)).extName?.message;
   }
+  assert.equal(read('install.sh').match(/^APP_NAME="([^"]+)"$/m)?.[1], 'Pull Tab.app');
+  assert.equal(read('app/build.sh').match(/^APP="build\/([^"]+)"$/m)?.[1], 'Pull Tab.app');
   assert.deepEqual(names, Object.fromEntries(Object.keys(names).map((key) => [key, 'Pull Tab'])));
 });
 
@@ -33,12 +35,37 @@ function* filesUnder(directory) {
 }
 
 test('shipped text contains the former product name only at documented exceptions', () => {
-  const exceptions = [{
-    file: 'app/Sources/Core/WarpControl.swift',
-    line: 'public let warpTabConfigLegacyHeader = "# Terminal Checkout이 자동 생성합니다"',
-    reason: 'Recognizes Warp Tab Config files on disk from older releases.',
-  }];
-  const files = ['app/Info.plist', ...filesUnder('app/Sources'), ...filesUnder('extension')];
+  const exceptions = [
+    {
+      file: 'app/Sources/Core/WarpControl.swift',
+      line: 'public let warpTabConfigLegacyHeader = "# Terminal Checkout이 자동 생성합니다"',
+      reason: 'Recognizes Warp Tab Config files on disk from older releases.',
+    },
+    {
+      file: 'app/build.sh',
+      line: 'rm -rf "$APP" "build/Terminal Checkout.app"',
+      reason: 'Removes an old build that shares the bundle ID.',
+    },
+    {
+      file: 'install.sh',
+      line: 'FORMER_APP_NAME="Terminal Checkout.app"',
+      reason: 'Finds the installed app to compare its cdhash and remove it after replacement.',
+    },
+    {
+      file: 'uninstall.sh',
+      line: 'FORMER_APP_NAME="Terminal Checkout.app"',
+      reason: 'Finds old installs for removal.',
+    },
+    {
+      file: 'uninstall.sh',
+      line: '    if [ -f "$toml" ] && [ ! -L "$toml" ] && head -1 "$toml" | grep -qE \'^#!terminal-checkout/tab-config/v1$|^# Terminal Checkout이 자동 생성합니다\'; then',
+      reason: 'Recognizes the legacy Warp Tab Config header.',
+    },
+  ];
+  const files = [
+    'app/Info.plist', ...filesUnder('app/Sources'), ...filesUnder('extension'),
+    'install.sh', 'uninstall.sh', 'app/build.sh', 'app/verify-bundle.sh', 'app/e2e.sh',
+  ];
   const matches = [];
   let scanned = 0;
   for (const file of files.sort()) {

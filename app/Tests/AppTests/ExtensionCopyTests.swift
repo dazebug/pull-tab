@@ -215,7 +215,7 @@ final class ExtensionCopyTests: XCTestCase {
             .appendingPathComponent("tc-install-\(UUID().uuidString)")
         let install = root.appendingPathComponent("Applications")
         try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
-        let installed = install.appendingPathComponent("Terminal Checkout.app")
+        let installed = install.appendingPathComponent("Pull Tab.app")
         try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
         try "old".write(to: installed.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -225,7 +225,7 @@ final class ExtensionCopyTests: XCTestCase {
         let harness = """
         set -euo pipefail
         INSTALL_DIR='\(install.path)'
-        APP_NAME='Terminal Checkout.app'
+        APP_NAME='Pull Tab.app'
         SCRIPT_DIR='/nonexistent'
         MOVES=0
         mv() {
@@ -248,7 +248,7 @@ final class ExtensionCopyTests: XCTestCase {
         let marker = try String(contentsOf: installed.appendingPathComponent("marker"), encoding: .utf8)
         XCTAssertEqual(marker, "old", "what came back is not the previous bundle")
         XCTAssertFalse(
-            FileManager.default.fileExists(atPath: install.appendingPathComponent(".Terminal Checkout.app.previous").path),
+            FileManager.default.fileExists(atPath: install.appendingPathComponent(".Pull Tab.app.previous").path),
             "the aside copy was left stranded"
         )
     }
@@ -268,11 +268,169 @@ final class ExtensionCopyTests: XCTestCase {
         return ""
     }
 
-    private static func repositoryFile(_ relative: String) -> String {
+    fileprivate static func repositoryFile(_ relative: String) -> String {
         URL(fileURLWithPath: #filePath) // <root>/app/Tests/AppTests/ExtensionCopyTests.swift
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent(relative)
             .path
     }
+}
+
+final class AppBundleMigrationTests: XCTestCase {
+    func testInstallMigratesFormerBundleAfterResettingAccessibility() throws {
+        let result = try exercise()
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.former, nil)
+        XCTAssertEqual(result.current, "new")
+        XCTAssertEqual(result.events, [
+            "codesign Terminal Checkout.app", "lsregister -f Pull Tab.app",
+            "codesign Pull Tab.app", "tccutil reset Accessibility com.dazebug.terminal-checkout",
+            "lsregister -u Terminal Checkout.app present", "open Pull Tab.app",
+        ])
+        XCTAssertTrue(result.output.contains("Your settings were kept"))
+        XCTAssertTrue(result.output.contains("check the Slack pane"))
+        XCTAssertTrue(result.output.contains("macOS may not carry"))
+    }
+
+    func testFailedMigrationKeepsFormerBundleAndReportsItsPath() throws {
+        let result = try exercise(mode: "fail-swap")
+        XCTAssertNotEqual(result.status, 0)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertNil(result.current)
+        XCTAssertFalse(result.events.contains { $0.hasPrefix("tccutil") })
+        XCTAssertFalse(result.output.contains(".previous"))
+        XCTAssertTrue(result.output.contains("The former app is still at " + result.formerPath))
+    }
+
+    func testInterruptedAccessibilityResetKeepsFormerBundle() throws {
+        let result = try exercise(mode: "interrupt-reset")
+        XCTAssertEqual(result.status, 73)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertEqual(result.current, "new")
+        XCTAssertTrue(result.events.contains("tccutil reset Accessibility com.dazebug.terminal-checkout"))
+        XCTAssertFalse(result.events.contains { $0.hasPrefix("lsregister -u") || $0.hasPrefix("open ") })
+    }
+
+    func testUninstallRemovesCurrentAndFormerBundles() throws {
+        let result = try exercise(mode: "uninstall")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertNil(result.current)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.events, [
+            "login Pull Tab.app --unregister-login-item", "lsregister -u Pull Tab.app present",
+            "login Terminal Checkout.app --unregister-login-item", "lsregister -u Terminal Checkout.app present",
+        ])
+        XCTAssertFalse(result.output.contains("not installed"))
+    }
+
+    private struct Outcome {
+        let status: Int32
+        let output: String
+        let events: [String]
+        let former: String?
+        let current: String?
+        let formerPath: String
+    }
+
+    private func exercise(mode: String = "install") throws -> Outcome {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("tc-migration-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let bin = root.appendingPathComponent("bin")
+        let applications = root.appendingPathComponent("Applications")
+        let former = applications.appendingPathComponent("Terminal Checkout.app")
+        let current = applications.appendingPathComponent("Pull Tab.app")
+        let events = root.appendingPathComponent("events")
+        let stub = bin.appendingPathComponent("stub")
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        try "".write(to: events, atomically: true, encoding: .utf8)
+        try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
+        for command in ["awk", "rm", "mkdir"] {
+            let systemPath = command == "awk" ? "/usr/bin/awk" : "/bin/\(command)"
+            try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
+        }
+        for command in ["mv", "tccutil", "pgrep", "pkill", "codesign", "open", "ditto", "sleep", "lsregister"] {
+            try fm.createSymbolicLink(at: bin.appendingPathComponent(command), withDestinationURL: stub)
+        }
+        let bundles = mode == "uninstall" ? [former, current] : [former]
+        for bundle in bundles {
+            let executable = bundle.appendingPathComponent("Contents/MacOS/TerminalCheckout")
+            try fm.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: executable, withDestinationURL: stub)
+            try "old".write(to: bundle.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
+        }
+        let uninstall = mode == "uninstall"
+        let source = try auditSource(
+            ExtensionCopyTests.repositoryFile(uninstall ? "uninstall.sh" : "install.sh"),
+            claim: .sourceLifecycle
+        ).text
+        let assignments = source.split(separator: "\n").filter {
+            $0.hasPrefix("APP_NAME=") || $0.hasPrefix("FORMER_APP_NAME=")
+                || $0.hasPrefix("APP_PATH=") || $0.hasPrefix("BUNDLE_ID=")
+        }.joined(separator: "\n")
+        let blockMarker = uninstall ? "\n# Remove installed app bundles\n" : "\n# [3/3] Install & launch\n"
+        let start = try XCTUnwrap(source.range(of: blockMarker))
+        let end = uninstall ? try XCTUnwrap(source.range(of: "\n# 2. Delete the Native Host manifest",
+                                                          range: start.upperBound..<source.endIndex)).lowerBound
+            : source.endIndex
+        let block = source[start.lowerBound..<end]
+        XCTAssertFalse(block.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let hashFunction: Substring
+        if uninstall {
+            hashFunction = ""
+        } else {
+            let hashStart = try XCTUnwrap(source.range(of: "\ncdhash_of() {\n")).lowerBound
+            let hashEnd = try XCTUnwrap(source.range(of: "\n}\n", range: hashStart..<source.endIndex)).upperBound
+            hashFunction = source[hashStart..<hashEnd]
+        }
+        let runner = root.appendingPathComponent("run.sh")
+        try """
+        set -euo pipefail
+        trap 'exit 73' USR1
+        \(assignments)
+        \(hashFunction)
+        \(block)
+        """.write(to: runner, atomically: true, encoding: .utf8)
+        let result = try runProcess("/bin/bash", [runner.path], env: [
+            "HOME": root.path, "PATH": bin.path, "INSTALL_DIR": applications.path,
+            "SCRIPT_DIR": root.path, "LSREGISTER": bin.appendingPathComponent("lsregister").path,
+            "EVENTS": events.path, "MODE": mode,
+        ], timeout: 30)
+        func marker(_ bundle: URL) -> String? {
+            try? String(contentsOf: bundle.appendingPathComponent("marker"), encoding: .utf8)
+        }
+        return Outcome(status: result.status, output: result.stdout + result.stderr,
+                       events: try String(contentsOf: events, encoding: .utf8).split(separator: "\n").map(String.init),
+                       former: marker(former), current: marker(current), formerPath: former.path)
+    }
+
+    private static let stub = #"""
+    #!/bin/bash
+    set -eu
+    case "${0##*/}" in
+        codesign)
+            printf 'codesign %s\n' "${3##*/}" >> "$EVENTS"
+            if [[ -f "$3/marker" ]]; then read -r marker < "$3/marker" || true; echo "CDHash=$marker"; fi ;;
+        ditto) mkdir -p "$2"; printf new > "$2/marker" ;;
+        mv)
+            if [[ "$MODE" == fail-swap && "$1" == *.staging ]]; then exit 1; fi
+            exec /bin/mv "$@" ;;
+        tccutil)
+            echo "tccutil $*" >> "$EVENTS"
+            if [[ "$MODE" == interrupt-reset ]]; then kill -USR1 "$PPID"; fi ;;
+        lsregister)
+            if [[ "$1" == -u ]]; then
+                [[ -d "$2" ]] || exit 1
+                printf 'lsregister -u %s present\n' "${2##*/}" >> "$EVENTS"
+            else printf 'lsregister %s %s\n' "$1" "${2##*/}" >> "$EVENTS"; fi ;;
+        open) printf 'open %s\n' "${1##*/}" >> "$EVENTS" ;;
+        TerminalCheckout)
+            bundle="${0%/Contents/MacOS/TerminalCheckout}"
+            printf 'login %s %s\n' "${bundle##*/}" "$*" >> "$EVENTS" ;;
+        pgrep) exit 1 ;;
+        pkill|sleep) ;;
+    esac
+    """#
 }

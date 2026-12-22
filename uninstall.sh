@@ -1,7 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_PATH="$HOME/Applications/Terminal Checkout.app"
+APP_NAME="Pull Tab.app"
+FORMER_APP_NAME="Terminal Checkout.app"
 APP_SUPPORT="$HOME/Library/Application Support/TerminalCheckout"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
 CHROME_MANIFEST_DIR="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
@@ -10,7 +11,7 @@ MANIFEST_PATH="$CHROME_MANIFEST_DIR/com.dazebug.terminal_checkout.json"
 LEGACY_MANIFEST_PATH="$CHROME_MANIFEST_DIR/com.iterm.checkout.json"
 LEGACY_SCRIPT_PATH="/usr/local/bin/iterm_checkout.py"
 
-echo "=== Uninstalling Terminal Checkout ==="
+echo "=== Uninstalling Pull Tab ==="
 echo ""
 
 # 1. Quit the running app + delete the app
@@ -83,13 +84,19 @@ for toml in "$HOME"/.warp/tab_configs/terminal-checkout.toml "$HOME"/.warp/tab_c
         rm -f "$toml"
     fi
 done
-if [ -d "$APP_PATH" ]; then
-    # Only the app can withdraw the login item it registered for the Slack shortcut
-    "$APP_PATH/Contents/MacOS/TerminalCheckout" --unregister-login-item 2>/dev/null || true
-    "$LSREGISTER" -u "$APP_PATH" 2>/dev/null || true
-    rm -rf "$APP_PATH"
-    echo "[1/4] App deleted: $APP_PATH"
-else
+# Remove installed app bundles
+APP_FOUND=false
+for APP_PATH in "$HOME/Applications/$APP_NAME" "$HOME/Applications/$FORMER_APP_NAME"; do
+    if [ -d "$APP_PATH" ]; then
+        APP_FOUND=true
+        # Only the app can withdraw the login item it registered for the Slack shortcut
+        "$APP_PATH/Contents/MacOS/TerminalCheckout" --unregister-login-item 2>/dev/null || true
+        "$LSREGISTER" -u "$APP_PATH" 2>/dev/null || true
+        rm -rf "$APP_PATH"
+        echo "[1/4] App deleted: $APP_PATH"
+    fi
+done
+if [ "$APP_FOUND" = false ]; then
     echo "[1/4] App — not installed ✓"
 fi
 
