@@ -1766,6 +1766,21 @@ test('an all-opened summary records missing rows at first paint and survives the
   }
 });
 
+test('command language requires catalogue text in both the face and description', () => {
+  const { run, context } = page();
+  const preset = run('BUTTON_KINDS.pr.presets[0]');
+  for (const [face, label, bodyLang, faceLang] of [
+    [preset.face, preset.description, 'en', undefined],
+    [preset.face, 'Custom description', undefined, 'en'],
+    ['Custom face', 'Custom description', undefined, undefined],
+    ['📂', preset.description, 'en', undefined],
+  ]) {
+    context.config = { face, label, command: 'echo ok' };
+    const body = run("createCommandButton(config, 0, 'pr')");
+    assert.deepEqual([body.lang, body.children[0].lang], [bodyLang, faceLang], face);
+  }
+});
+
 test('repository text tooltips show the full face and other text tooltips fall back to it', () => {
   const { run, context } = page();
   for (const [kind, face, label, tooltip] of [
@@ -1775,6 +1790,7 @@ test('repository text tooltips show the full face and other text tooltips fall b
     ['issue', 'Open', '', 'Open'],
     ['pr', 'Open', 'Description', 'Description'],
     ['repo', '📂', 'Description', 'Description'],
+    ['repo', '📂', '', '📂'],
   ]) {
     context.config = { face, label, command: 'echo ok' };
     assert.equal(run(`createCommandButton(config, 0, '${kind}').title`), tooltip);

@@ -788,15 +788,23 @@ function createCommandButton(config, index, kind) {
   button.className = `${className} terminal-command-button`;
   button.dataset.btnIndex = index;
   if (action === LIST_BATCH_ACTION) button.dataset.listKind = kind;
-  const buttonName = isTextFace(face) ? face : config.label || face;
+  const textFace = isTextFace(face);
+  const buttonName = textFace ? face : config.label || face;
   button.setAttribute('aria-label', buttonName);
-  if (BUTTON_KINDS[kind].presets.some(preset => preset.name === buttonName || preset.face === buttonName)) {
-    applyElementLanguage(button);
-  }
 
   const faceNode = document.createElement('span');
   faceNode.className = 'terminal-command-face';
   faceNode.textContent = face;
+  const catalogueTexts = BUTTON_KINDS[kind].presets.flatMap(
+    preset => [preset.name, preset.face, preset.description],
+  );
+  const catalogueFace = textFace && catalogueTexts.includes(face);
+  const catalogueLabel = config.label && catalogueTexts.includes(config.label);
+  if ((!textFace || catalogueFace) && (!config.label || catalogueLabel) && (catalogueFace || catalogueLabel)) {
+    applyElementLanguage(button);
+  } else if (catalogueFace) {
+    applyElementLanguage(faceNode);
+  }
   const phaseNode = document.createElement('span');
   phaseNode.className = 'terminal-command-phase';
   phaseNode.setAttribute('aria-hidden', 'true');
@@ -921,9 +929,8 @@ function paintSplitButton(view) {
 function splitButtonTooltip(view, reason) {
   if (reason) return listSelectionNoticeText(reason);
   const { kind, face, label } = view;
-  if (!isTextFace(face)) return label;
-  if (kind !== 'repo') return label || face;
-  return label && label !== face ? `${face}\n${label}` : face;
+  if (kind === 'repo' && isTextFace(face) && label && label !== face) return `${face}\n${label}`;
+  return label || face;
 }
 
 // Every drawing on screen, and the open popover's send button, take up whatever the runs hold now

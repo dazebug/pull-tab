@@ -247,6 +247,11 @@
   max-width: 160px;
 }
 
+.terminal-button-group[data-kind="repo"] > .terminal-command-button:focus-visible,
+.terminal-button-group[data-kind="repo"] > .terminal-split-btn:has(> .terminal-command-button:focus-visible) {
+  max-width: 480px;
+}
+
 .terminal-list-btn-row {
   margin-block-end: 8px;
 }
