@@ -19,21 +19,16 @@
 // snapshot of the preset's fields (`toStoredButton`), and putting a persistent id into the stored
 // schema would be a SETTINGS_VERSION bump, which is a different piece of work entirely.
 //
-// A preset. Its `id`, `command` and `face` are fixed; its `name` is resolved **when it is read**
-// rather than when this file loads.
-//
-// `name` is an accessor over the dictionaries. A value read at load time would freeze the language
-// the context started in, so presets are built here and never spread: object spread evaluates
-// accessors and would store their current values.
-//
-// **A face is a literal, never a translated string.** `isTextFace` gives a face with letters or
-// digits a different shape from an emoji-only one, so a translated face can change the shape of a
-// button from one language to the next while the code that draws it is unchanged. A face that has
-// to say a word says it in `name`, which is where the options page reads it.
-function definePreset({ id, nameKey, face, command, claudeInputs }) {
-  const preset = { id, command, face };
+// Display copy resolves when read. Saved buttons snapshot the displayed fields as literals.
+// Avoid spreading a preset, which snapshots its accessors in the current language.
+function definePreset({ id, nameKey, descriptionKey, command, claudeInputs }) {
+  const preset = {
+    id, command,
+    get name() { return tr(nameKey); },
+    get face() { return this.name; },
+    get description() { return tr(descriptionKey); },
+  };
   if (claudeInputs) preset.claudeInputs = claudeInputs;
-  Object.defineProperty(preset, 'name', { get: () => tr(nameKey), enumerable: true });
   return preset;
 }
 
@@ -42,24 +37,24 @@ function definePreset({ id, nameKey, face, command, claudeInputs }) {
 const PR_PRESETS = [
   // If checkout fails (branch already checked out in a worktree, etc.), move to the worktree at the conventional path
   definePreset({
-    id: 'pr.checkout', nameKey: 'ext.preset.pr.checkout', face: '⏏️',
+    id: 'pr.checkout', nameKey: 'ext.preset.checkout', descriptionKey: 'ext.preset.description.pr.checkout',
     command: '{cd} && git fetch origin && { git checkout {branch} || cd ../{repo}-{branch_underbar}; }',
   }),
   definePreset({
-    id: 'pr.checkoutClaude', nameKey: 'ext.preset.pr.checkoutClaude', face: '🤖',
+    id: 'pr.checkoutClaude', nameKey: 'ext.preset.checkoutClaude', descriptionKey: 'ext.preset.description.pr.checkoutClaude',
     command: '{cd} && git fetch origin && { git checkout {branch} || cd ../{repo}-{branch_underbar}; } && claude',
   }),
   definePreset({
-    id: 'pr.worktreeClaude', nameKey: 'ext.preset.pr.worktreeClaude', face: '🌳',
+    id: 'pr.worktreeClaude', nameKey: 'ext.preset.worktreeClaude', descriptionKey: 'ext.preset.description.pr.worktreeClaude',
     command: '{cd} && git fetch origin && ([ -d ../{repo}-{branch_underbar} ] || git worktree add -f ../{repo}-{branch_underbar} {branch}) && cd ../{repo}-{branch_underbar} && git merge --ff-only origin/{branch} && claude',
   }),
   definePreset({
-    id: 'pr.worktree', nameKey: 'ext.preset.pr.worktree', face: '🪵',
+    id: 'pr.worktree', nameKey: 'ext.preset.worktree', descriptionKey: 'ext.preset.description.pr.worktree',
     command: '{cd} && git fetch origin && ([ -d ../{repo}-{branch_underbar} ] || git worktree add -f ../{repo}-{branch_underbar} {branch}) && cd ../{repo}-{branch_underbar} && git merge --ff-only origin/{branch}',
   }),
   // A leading `!` is typed into claude's shell mode, so the command really runs in that session
   definePreset({
-    id: 'pr.review', nameKey: 'ext.preset.pr.review', face: '🔍',
+    id: 'pr.review', nameKey: 'ext.preset.review', descriptionKey: 'ext.preset.description.pr.review',
     command: '{cd} && claude',
     claudeInputs: ['!gh pr view {number} --comments', '!gh pr diff {number}'],
   }),
@@ -74,7 +69,7 @@ const PR_PRESETS = [
 // `gh pr checkout` resolves is a per-worktree ref, so parallel rows cannot cross.
 const PR_LIST_PRESETS = [
   definePreset({
-    id: 'pr-list.checkoutClaude', nameKey: 'ext.preset.prList.checkoutClaude', face: '🤖',
+    id: 'pr-list.checkoutClaude', nameKey: 'ext.preset.checkoutClaude', descriptionKey: 'ext.preset.description.prList.checkoutClaude',
     command: '{cd} && ([ -d ../{repo}-pr-{number} ] || git worktree add -f --detach ../{repo}-pr-{number}) && cd ../{repo}-pr-{number} && gh pr checkout {number} --detach && claude',
   }),
 ];
@@ -82,7 +77,7 @@ const PR_LIST_PRESETS = [
 // Issue pages: buttons on the status badge row. There is no head branch, so the {branch} family and {base} are unavailable
 const ISSUE_PRESETS = [
   definePreset({
-    id: 'issue.read', nameKey: 'ext.preset.issue.read', face: '📋',
+    id: 'issue.read', nameKey: 'ext.preset.openClaude', descriptionKey: 'ext.preset.description.issue.read',
     command: '{cd} && claude',
     claudeInputs: [
       '!gh issue view {number}',
@@ -92,12 +87,12 @@ const ISSUE_PRESETS = [
     ],
   }),
   definePreset({
-    id: 'issue.startWork', nameKey: 'ext.preset.issue.startWork', face: '🌳',
+    id: 'issue.startWork', nameKey: 'ext.preset.startWork', descriptionKey: 'ext.preset.description.issue.startWork',
     command: '{cd} && git fetch origin && ([ -d ../{repo}-issue-{number} ] || git worktree add -f ../{repo}-issue-{number} -b issue-{number} origin/{main}) && cd ../{repo}-issue-{number} && claude',
     claudeInputs: ['!gh issue view {number} --comments'],
   }),
   definePreset({
-    id: 'issue.open', nameKey: 'ext.preset.issue.open', face: '📂',
+    id: 'issue.open', nameKey: 'ext.preset.terminal', descriptionKey: 'ext.preset.description.terminal',
     command: '{cd}',
     claudeInputs: [],
   }),
@@ -106,29 +101,24 @@ const ISSUE_PRESETS = [
 // Issue list pages: the issue number is enough for gh to put the issue discussion in front of claude.
 const ISSUE_LIST_PRESETS = [
   definePreset({
-    id: 'issue-list.triageClaude', nameKey: 'ext.preset.issueList.triageClaude', face: '📋',
+    id: 'issue-list.triageClaude', nameKey: 'ext.preset.openClaude', descriptionKey: 'ext.preset.description.issueList.triageClaude',
     command: '{cd} && claude',
     claudeInputs: ['!gh issue view {number} --comments'],
   }),
 ];
 
-// Repository pages: buttons next to the repository name in the header. All three faces are emoji
-// literals, and that is a row-level decision rather than three independent ones: they sit on one
-// line, `isTextFace` gives a face with letters or digits a different shape from an emoji-only one,
-// and one text pill among two icons makes the row ragged. A literal also keeps `isTextFace`
-// answering the same way in every language, which a translated face cannot promise — the previous
-// faces were message keys, so `main ⤓` stayed an icon while `Open in Terminal` became a pill.
+// Repository pages: buttons next to the repository name in the header.
 const REPO_PRESETS = [
   definePreset({
-    id: 'repo.open', nameKey: 'ext.preset.repo.open', face: '📂',
+    id: 'repo.open', nameKey: 'ext.preset.terminal', descriptionKey: 'ext.preset.description.terminal',
     command: '{cd}',
   }),
   definePreset({
-    id: 'repo.openClaude', nameKey: 'ext.preset.repo.openClaude', face: '📂🤖',
+    id: 'repo.openClaude', nameKey: 'ext.preset.openClaude', descriptionKey: 'ext.preset.description.repo.openClaude',
     command: '{cd} && claude',
   }),
   definePreset({
-    id: 'repo.updateMain', nameKey: 'ext.preset.repo.updateMain', face: '⤓',
+    id: 'repo.updateMain', nameKey: 'ext.preset.updateMain', descriptionKey: 'ext.preset.description.repo.updateMain',
     command: '{cd} && git checkout {main} && git pull --ff-only',
   }),
 ];
@@ -206,7 +196,7 @@ function defaultFromPreset(presets, id) {
     // Read through to the preset, so the button drawn when nothing is stored is in the language
     // being drawn right now rather than the one this file was loaded in
     get face() { return preset.face; },
-    get label() { return preset.name; },
+    get label() { return preset.description; },
     command: preset.command,
     claudeInputs: [...(preset.claudeInputs || [])],
   };
@@ -1297,21 +1287,11 @@ function toStoredButton(button) {
 // Only the options page uses these, but they are pure functions that know nothing about the DOM or
 // the chrome APIs, so they live here (tests/buttons.test.js).
 
-// A new array with one more button on the end, taking the first preset face this section is not
-// already using so two buttons never look the same. At the cap it hands the same array back — the
-// caller has nothing to change and must not report an edit.
-//
-// It is a function rather than the body of the click handler because the handler is a guard and
-// then a change; the guard must run before the edit state changes.
-function appendButton(buttons, { presets, defaults }) {
+// Add a blank action with a localized snapshot of its face and description.
+function appendButton(buttons) {
   if (buttons.length >= MAX_BUTTONS) return buttons;
-  const used = new Set(buttons.map(button => button.face));
-  const face = presets.map(preset => preset.face).find(f => !used.has(f)) || defaults[0].face;
-  // The label is resolved now and **stored as text**, so it is a snapshot of the language the
-  // button was created in — the same class as a saved command being a snapshot of the preset it came
-  // from. Making it follow the language later would mean a persistent id in the stored schema, and
-  // that is a SETTINGS_VERSION bump this release does not make.
-  return [...buttons, adoptButton({ face, label: tr('ext.button.newButton'), command: '' })];
+  const text = tr('ext.button.newButton');
+  return [...buttons, adoptButton({ face: text, label: text, command: '' })];
 }
 
 // A new array with item `from` moved "before" position `insertBefore`, indexed against the original.
@@ -1326,18 +1306,26 @@ function moveItem(items, from, insertBefore) {
   return next;
 }
 
-// Tooltip for a copy: "Review" → "Review (1)". Any number already attached is stripped and the
-// smallest unused number is picked — duplicating the original twice, or duplicating a copy, never
-// produces the same name twice.
-// The face is left alone: mixing a digit into an emoji face makes isTextFace call it a text pill,
-// which changes the shape of the button on GitHub entirely.
-function copyLabel(label, existingLabels) {
-  const base = label.replace(/\s*\(\d+\)$/, '').trim(); // trim before appending (a whitespace-only tooltip gets just the number)
-  const used = new Set(existingLabels);
-  const numbered = n => (base ? `${base} (${n})` : `(${n})`);
+// Use the smallest unused suffix, with room for it in the face's length limit.
+function numberedCopy(text, existing, maxLength = Infinity) {
+  const base = text.replace(/\s*\(\d+\)$/, '').trim();
+  const used = new Set(existing);
+  const graphemes = maxLength === Infinity ? null : new Intl.Segmenter().segment(base);
   let n = 1;
-  while (used.has(numbered(n))) n++;
-  return numbered(n);
+  while (true) {
+    const suffix = `(${n++})`;
+    let prefix = base;
+    if (graphemes && base.length + suffix.length + 1 > maxLength) {
+      prefix = '';
+      for (const { segment } of graphemes) {
+        if (prefix.length + segment.length + suffix.length + 1 > maxLength) break;
+        prefix += segment;
+      }
+      prefix = prefix.trimEnd();
+    }
+    const candidate = prefix ? `${prefix} ${suffix}` : suffix;
+    if (!used.has(candidate)) return candidate;
+  }
 }
 
 // A new array with a copy of button `index` spliced in right after it. Copying the object alone
@@ -1345,10 +1333,13 @@ function copyLabel(label, existingLabels) {
 // change the other.
 function duplicateButton(buttons, index) {
   const source = buttons[index];
+  const textFace = isTextFace(source.face);
   const next = buttons.slice();
   next.splice(index + 1, 0, {
     ...source,
-    label: copyLabel(source.label, buttons.map(b => b.label)),
+    ...(textFace
+      ? { face: numberedCopy(source.face, buttons.map(button => button.face), FACE_MAX_LENGTH) }
+      : { label: numberedCopy(source.label, buttons.map(button => button.label)) }),
     claudeInputs: [...(source.claudeInputs || [])],
   });
   return next;

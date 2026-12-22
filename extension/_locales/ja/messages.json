@@ -109,10 +109,10 @@
     "message": "複製"
   },
   "ext_card_palette_label": {
-    "message": "表示に追加:"
+    "message": "ボタンの文字に追加:"
   },
   "ext_card_palette_tooltip": {
-    "message": "$ARG1$ を表示に追加",
+    "message": "ボタンの文字に $ARG1$ を追加",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -263,10 +263,10 @@
     "message": "既定値"
   },
   "ext_field_face": {
-    "message": "表示"
+    "message": "ボタンの文字"
   },
   "ext_field_tooltip": {
-    "message": "ツールチップ"
+    "message": "説明"
   },
   "ext_header_options": {
     "message": "設定"
@@ -539,7 +539,7 @@
     }
   },
   "ext_migration_noTooltip": {
-    "message": "(ツールチップなし)"
+    "message": "（説明なし）"
   },
   "ext_migration_v1_customNote": {
     "message": "このコマンドは編集されているため、そのままにしてあります — z {repo} が最初の節ではなく、安全に書き換えるにはシェルを解析する必要があります。同じフォールバックが必要なら、先頭の移動を {cd} にご自身で置き換えてください。"
@@ -558,45 +558,6 @@
   },
   "ext_override_empty": {
     "message": "個別設定はまだありません。"
-  },
-  "ext_preset_issue_open": {
-    "message": "issue を開く"
-  },
-  "ext_preset_issue_read": {
-    "message": "issue を読む (claude)"
-  },
-  "ext_preset_issue_startWork": {
-    "message": "issue の作業を開始"
-  },
-  "ext_preset_issueList_triageClaude": {
-    "message": "issue をトリアージ"
-  },
-  "ext_preset_pr_checkout": {
-    "message": "ブランチをチェックアウト"
-  },
-  "ext_preset_pr_checkoutClaude": {
-    "message": "チェックアウト + Claude"
-  },
-  "ext_preset_pr_review": {
-    "message": "PR をレビュー (claude)"
-  },
-  "ext_preset_pr_worktree": {
-    "message": "ワークツリー"
-  },
-  "ext_preset_pr_worktreeClaude": {
-    "message": "ワークツリー + Claude"
-  },
-  "ext_preset_prList_checkoutClaude": {
-    "message": "PR をチェックアウト + Claude"
-  },
-  "ext_preset_repo_open": {
-    "message": "ターミナルで開く"
-  },
-  "ext_preset_repo_openClaude": {
-    "message": "開く + Claude"
-  },
-  "ext_preset_repo_updateMain": {
-    "message": "main を更新"
   },
   "ext_reorder_tooltip": {
     "message": "ドラッグするか ↑↓ キーで並べ替えます"
@@ -720,7 +681,7 @@
     }
   },
   "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]: 表示を入力してください。",
+    "message": "$ARG1$[$ARG2$]: ボタンの文字を入力してください。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -750,7 +711,7 @@
     }
   },
   "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]: ツールチップを入力してください。",
+    "message": "$ARG1$[$ARG2$]: 説明を入力してください。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -872,42 +833,6 @@
   },
   "ext_d_replica_action_failed": {
     "message": "ボタンを移動できませんでした。設定は変更されていません。"
-  },
-  "ext_d_replica_presetDescription_prCheckout": {
-    "message": "origin を取得して PR ブランチをチェックアウトし、失敗した場合は規則に沿った worktree フォルダーへ移動します。"
-  },
-  "ext_d_replica_presetDescription_prCheckoutClaude": {
-    "message": "origin を取得して PR ブランチをチェックアウトし（失敗時は規則に沿った worktree フォルダーを使用）、Claude を起動します。"
-  },
-  "ext_d_replica_presetDescription_prWorktreeClaude": {
-    "message": "PR の worktree を作成または再利用し、origin のブランチまで fast-forward してから Claude を起動します。"
-  },
-  "ext_d_replica_presetDescription_prWorktree": {
-    "message": "PR の worktree を作成または再利用し、origin のブランチまで fast-forward します。"
-  },
-  "ext_d_replica_presetDescription_prReview": {
-    "message": "Claude を起動し、PR のコメントと diff をシェルコマンドとして読み込みます。"
-  },
-  "ext_d_replica_presetDescription_prListCheckoutClaude": {
-    "message": "選択した各 PR の detached worktree を作成または再利用し、gh でチェックアウトして Claude を起動します。"
-  },
-  "ext_d_replica_presetDescription_issueRead": {
-    "message": "Claude を起動し、issue の本文・コメントと相互参照された issue・PR の番号を読み込みます。"
-  },
-  "ext_d_replica_presetDescription_issueStartWork": {
-    "message": "設定済み main ブランチから issue の worktree を作成または再利用し、Claude を起動してコメントを読み込みます。"
-  },
-  "ext_d_replica_presetDescription_open": {
-    "message": "リポジトリのフォルダーでターミナルを開きます。"
-  },
-  "ext_d_replica_presetDescription_issueListTriageClaude": {
-    "message": "選択した各 issue について Claude を起動し、コメントを読み込みます。"
-  },
-  "ext_d_replica_presetDescription_repoOpenClaude": {
-    "message": "リポジトリのフォルダーでターミナルを開き、Claude を起動します。"
-  },
-  "ext_d_replica_presetDescription_repoUpdateMain": {
-    "message": "設定済み main ブランチをチェックアウトし、fast-forward のみで pull します。"
   },
   "ext_failure_generic_title": {
     "message": "コマンドを開始できませんでした"
@@ -1163,5 +1088,68 @@
   },
   "ext_failure_unknown_actionUnnamed": {
     "message": "まずターミナルで確認してください。"
+  },
+  "ext_preset_checkout": {
+    "message": "チェックアウト"
+  },
+  "ext_preset_checkoutClaude": {
+    "message": "チェックアウト + Claude"
+  },
+  "ext_preset_worktree": {
+    "message": "ワークツリー"
+  },
+  "ext_preset_worktreeClaude": {
+    "message": "ワークツリー + Claude"
+  },
+  "ext_preset_review": {
+    "message": "Claude でレビュー"
+  },
+  "ext_preset_openClaude": {
+    "message": "Claude で開く"
+  },
+  "ext_preset_startWork": {
+    "message": "作業を開始"
+  },
+  "ext_preset_terminal": {
+    "message": "ターミナル"
+  },
+  "ext_preset_updateMain": {
+    "message": "main を更新"
+  },
+  "ext_preset_description_pr_checkout": {
+    "message": "リポジトリのフォルダーで PR のブランチに切り替えます。"
+  },
+  "ext_preset_description_pr_checkoutClaude": {
+    "message": "PR のブランチに切り替えてから Claude を起動します。"
+  },
+  "ext_preset_description_pr_worktree": {
+    "message": "PR 専用のフォルダーを開きます。なければ作成します。"
+  },
+  "ext_preset_description_pr_worktreeClaude": {
+    "message": "PR 専用のフォルダーで Claude を起動します。"
+  },
+  "ext_preset_description_pr_review": {
+    "message": "Claude を起動し、PR のコメントと差分を読み込みます。"
+  },
+  "ext_preset_description_prList_checkoutClaude": {
+    "message": "選択した PR ごとに専用のフォルダーで Claude を起動します。"
+  },
+  "ext_preset_description_issue_read": {
+    "message": "Issue の本文とコメントを読み込みます。"
+  },
+  "ext_preset_description_issue_startWork": {
+    "message": "Issue 専用のフォルダーとブランチを作成して Claude を起動します。"
+  },
+  "ext_preset_description_terminal": {
+    "message": "リポジトリのフォルダーでターミナルを開きます。"
+  },
+  "ext_preset_description_issueList_triageClaude": {
+    "message": "選択した Issue ごとに Claude を起動し、コメントを読み込みます。"
+  },
+  "ext_preset_description_repo_openClaude": {
+    "message": "リポジトリのフォルダーで Claude を起動します。"
+  },
+  "ext_preset_description_repo_updateMain": {
+    "message": "main ブランチに切り替えて最新の状態に更新します。"
   }
 }

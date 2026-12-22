@@ -511,9 +511,7 @@ const messageCallsIn = source => messageCallsFrom(javaScriptEvents(source));
 const declaredMessageKeysFrom = (events) => {
   const keys = [];
   for (let i = 0; i < events.length - 2; i += 1) {
-    // `nameKey` and nothing else: a preset's face is a literal, so a `faceKey: 'ext.…'` is not a
-    // reference this audit should absolve — it should surface as a catalogue key nobody reads.
-    if (events[i].type !== 'identifier' || events[i].name !== 'nameKey') continue;
+    if (events[i].type !== 'identifier' || !['nameKey', 'descriptionKey'].includes(events[i].name)) continue;
     if (events[i + 1].type !== 'punctuator' || events[i + 1].value !== ':') continue;
     const literal = events[i + 2];
     if (literal.type === 'literal' && literal.static && messageKey.test(literal.value)) keys.push(literal.value);
@@ -716,13 +714,13 @@ test('every call supplies arguments through its message, and the gate says so wh
   // catalogue or a call site quietly leaving the scan shows up as a smaller number.
   let readSites = 0;
   for (const file of SPEAKING_FILES) readSites += refuseArgumentMismatches(file, read(file), liveMessagesFor('en'));
-  // **311 argument-supplying sites are expected.** The count is
+  // **299 argument-supplying sites are expected.** The count is
   // derived from the source reader rather than a work-log claim: a call written inside a comment in
   // `i18n.js` must not enter the result, while a real zero-argument call must.
   // What matters more than the digit is
   // what it hid: a real zero-argument call could have been removed while the comment-shaped one
   // kept both the count and the arity result intact.
-  assert.equal(readSites, 311, `the scan read ${readSites} argument-supplying sites`);
+  assert.equal(readSites, 299, `the scan read ${readSites} argument-supplying sites`);
 
   const refused = (source, messages) => {
     try {
@@ -1870,56 +1868,56 @@ test('formatMessage: positional, uninterpreted, and loud about a hole', () => {
 // kind, and pretending they were either of the other two is what a trace prevented.
 // ---------------------------------------------------------------------------------------------
 
-test('a preset says its name when it is read, not the one it loaded with', () => {
-  // The options page's dropdown is closed at the source: the preset resolves
-  // when read, so no consumer has to remember to re-read it.
-  //
-  // **The runtime source of the language.** Chrome picks the catalogue and the lookup asks it every
-  // time. The backend moves instead, which is the same question one layer down: is
-  // the name being resolved now, or was it frozen when this file loaded?
-  const { installMessageBackend } = vm.runInThisContext('({ installMessageBackend })');
-  const { PR_PRESETS, ISSUE_PRESETS, REPO_PRESETS } =
-    vm.runInThisContext('({ PR_PRESETS, ISSUE_PRESETS, REPO_PRESETS })');
+test('preset faces and default descriptions follow the live catalogue', () => {
+  const { installMessageBackend, BUTTON_KINDS, readStoredButtons, toStoredButton } =
+    vm.runInThisContext('({ installMessageBackend, BUTTON_KINDS, readStoredButtons, toStoredButton })');
+  const saved = { face: '📂', label: 'Custom', command: '{cd}', claudeInputs: [] };
   const previous = installMessageBackend(catalogueBackend('en'));
   try {
-    const english = PR_PRESETS[0].name;
-    const command = PR_PRESETS[0].command;
-    const faces = [...PR_PRESETS, ...ISSUE_PRESETS, ...REPO_PRESETS].map(preset => preset.face);
+    const repo = BUTTON_KINDS.repo.defaults[0];
+    const english = [repo.face, repo.label];
+    for (const locale of ['en', 'ko', 'ja', 'zh_CN', 'zh_TW']) {
+      installMessageBackend(catalogueBackend(locale));
+      for (const { presets, defaults } of Object.values(BUTTON_KINDS)) {
+        for (const preset of presets) {
+          assert.equal(preset.name, preset.face);
+          assert.ok(preset.face.length <= 24);
+          assert.ok(preset.description);
+        }
+        for (const button of defaults) {
+          const preset = presets.find(candidate => candidate.id === button.presetId);
+          assert.equal(button.face, preset.face);
+          assert.equal(button.label, preset.description);
+        }
+        assert.deepEqual(toStoredButton(readStoredButtons([saved], defaults)[0]), saved);
+      }
+    }
     installMessageBackend(catalogueBackend('ko'));
-    assert.notEqual(PR_PRESETS[0].name, english, 'the preset name froze at load');
-    // The other two halves must *not* move. The command is obvious; the face is the one that used
-    // to be a message key, and a translated face changes the button's shape through `isTextFace`
-    // rather than just its wording.
-    assert.equal(PR_PRESETS[0].command, command);
-    assert.deepEqual(
-      [...PR_PRESETS, ...ISSUE_PRESETS, ...REPO_PRESETS].map(preset => preset.face), faces,
-      'a preset face followed the language',
-    );
-    installMessageBackend(catalogueBackend('en'));
-    assert.equal(PR_PRESETS[0].name, english, 'it did not come back');
+    assert.notEqual(repo.face, english[0]);
+    assert.notEqual(repo.label, english[1]);
   } finally {
     installMessageBackend(previous);
   }
 });
 
-test('the button drawn when nothing is stored is resolved when it is read too', () => {
-  const { installMessageBackend } = vm.runInThisContext('({ installMessageBackend })');
-  const { BUTTON_KINDS } = vm.runInThisContext('({ BUTTON_KINDS })');
-  const previous = installMessageBackend(catalogueBackend('en'));
-  try {
-    // The label, not the face: the default button reads both through to its preset, and only the
-    // label is a translation now.
-    const english = BUTTON_KINDS.repo.defaults[0].label;
-    const command = BUTTON_KINDS.repo.defaults[0].command;
-    const face = BUTTON_KINDS.repo.defaults[0].face;
-    installMessageBackend(catalogueBackend('ko'));
-    assert.notEqual(BUTTON_KINDS.repo.defaults[0].label, english);
-    // ...and what it runs does not, which is the half that must not move
-    assert.equal(BUTTON_KINDS.repo.defaults[0].command, command);
-    assert.equal(BUTTON_KINDS.repo.defaults[0].face, face, 'the default button face followed the language');
-  } finally {
-    installMessageBackend(previous);
-  }
+test('reading localized defaults leaves the options unsaved-work flag clear', () => {
+  const backend = { current: catalogueBackend('en') };
+  const context = vm.createContext({
+    document: { documentElement: {} },
+    window: { addEventListener() {} },
+    chrome: {
+      i18n: { getMessage: (...args) => backend.current(...args) },
+      storage: { onChanged: { addListener() {} } },
+    },
+  });
+  for (const file of ['i18n.js', 'defaults.js', 'migrations.js']) vm.runInContext(read(file), context);
+  vm.runInContext(optionsJs.split('window.optionsShell.mount(')[0], context);
+  vm.runInContext('state.loaded = true; state.buttons.repo = BUTTON_KINDS.repo.defaults.map(adoptButton);', context);
+  assert.equal(context.window.optionsEngine.getSnapshot().save.hasUnsavedWork, false);
+  const english = vm.runInContext('BUTTON_KINDS.repo.defaults[0].face', context);
+  backend.current = catalogueBackend('ko');
+  assert.notEqual(vm.runInContext('BUTTON_KINDS.repo.defaults[0].face', context), english);
+  assert.equal(context.window.optionsEngine.getSnapshot().save.hasUnsavedWork, false);
 });
 
 test('a saved button keeps the words it was saved with', () => {

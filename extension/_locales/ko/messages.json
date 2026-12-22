@@ -109,10 +109,10 @@
     "message": "복제"
   },
   "ext_card_palette_label": {
-    "message": "표시에 추가:"
+    "message": "버튼 글자에 추가:"
   },
   "ext_card_palette_tooltip": {
-    "message": "표시에 $ARG1$ 추가",
+    "message": "버튼 글자에 $ARG1$ 추가",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -263,10 +263,10 @@
     "message": "기본값"
   },
   "ext_field_face": {
-    "message": "표시"
+    "message": "버튼 글자"
   },
   "ext_field_tooltip": {
-    "message": "툴팁"
+    "message": "설명"
   },
   "ext_header_options": {
     "message": "설정"
@@ -539,7 +539,7 @@
     }
   },
   "ext_migration_noTooltip": {
-    "message": "(툴팁 없음)"
+    "message": "(설명 없음)"
   },
   "ext_migration_v1_customNote": {
     "message": "이 명령은 직접 고친 것이라 그대로 둡니다 — z {repo}가 첫 절이 아니고, 안전하게 다시 쓰려면 셸을 파싱해야 합니다. 같은 대비책을 원하면 맨 앞의 이동을 {cd}로 직접 바꾸세요."
@@ -558,45 +558,6 @@
   },
   "ext_override_empty": {
     "message": "아직 재정의가 없습니다."
-  },
-  "ext_preset_issue_open": {
-    "message": "이슈 열기"
-  },
-  "ext_preset_issue_read": {
-    "message": "이슈 읽기 (claude)"
-  },
-  "ext_preset_issue_startWork": {
-    "message": "이슈 작업 시작"
-  },
-  "ext_preset_issueList_triageClaude": {
-    "message": "이슈 분류"
-  },
-  "ext_preset_pr_checkout": {
-    "message": "브랜치 체크아웃"
-  },
-  "ext_preset_pr_checkoutClaude": {
-    "message": "체크아웃 + Claude"
-  },
-  "ext_preset_pr_review": {
-    "message": "PR 리뷰 (claude)"
-  },
-  "ext_preset_pr_worktree": {
-    "message": "워크트리"
-  },
-  "ext_preset_pr_worktreeClaude": {
-    "message": "워크트리 + Claude"
-  },
-  "ext_preset_prList_checkoutClaude": {
-    "message": "PR 체크아웃 + Claude"
-  },
-  "ext_preset_repo_open": {
-    "message": "터미널에서 열기"
-  },
-  "ext_preset_repo_openClaude": {
-    "message": "열기 + Claude"
-  },
-  "ext_preset_repo_updateMain": {
-    "message": "main 갱신"
   },
   "ext_reorder_tooltip": {
     "message": "끌거나 ↑↓ 키로 순서를 바꿉니다"
@@ -720,7 +681,7 @@
     }
   },
   "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]: 표시를 입력하세요.",
+    "message": "$ARG1$[$ARG2$]: 버튼 글자를 입력하세요.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -750,7 +711,7 @@
     }
   },
   "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]: 툴팁을 입력하세요.",
+    "message": "$ARG1$[$ARG2$]: 설명을 입력하세요.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -872,42 +833,6 @@
   },
   "ext_d_replica_action_failed": {
     "message": "버튼을 옮기지 못했습니다. 설정은 바뀌지 않았습니다."
-  },
-  "ext_d_replica_presetDescription_prCheckout": {
-    "message": "origin을 가져온 뒤 PR 브랜치를 체크아웃하고, 실패하면 해당 브랜치의 규칙에 맞는 worktree 폴더로 이동합니다."
-  },
-  "ext_d_replica_presetDescription_prCheckoutClaude": {
-    "message": "origin을 가져와 PR 브랜치를 체크아웃하고(실패하면 규칙에 맞는 worktree 폴더 사용), Claude를 시작합니다."
-  },
-  "ext_d_replica_presetDescription_prWorktreeClaude": {
-    "message": "PR worktree를 만들거나 재사용하고 origin 브랜치까지 fast-forward한 뒤 Claude를 시작합니다."
-  },
-  "ext_d_replica_presetDescription_prWorktree": {
-    "message": "PR worktree를 만들거나 재사용하고 origin 브랜치까지 fast-forward합니다."
-  },
-  "ext_d_replica_presetDescription_prReview": {
-    "message": "Claude를 시작하고 PR 댓글과 diff를 셸 명령으로 불러옵니다."
-  },
-  "ext_d_replica_presetDescription_prListCheckoutClaude": {
-    "message": "선택한 각 PR의 분리 worktree를 만들거나 재사용하고 gh로 체크아웃한 뒤 Claude를 시작합니다."
-  },
-  "ext_d_replica_presetDescription_issueRead": {
-    "message": "Claude를 시작하고 이슈 본문·댓글과 교차 참조된 이슈·PR 번호를 불러옵니다."
-  },
-  "ext_d_replica_presetDescription_issueStartWork": {
-    "message": "설정된 main 브랜치에서 이슈 worktree를 만들거나 재사용하고 Claude를 시작해 이슈 댓글을 불러옵니다."
-  },
-  "ext_d_replica_presetDescription_open": {
-    "message": "저장소 폴더에서 터미널을 엽니다."
-  },
-  "ext_d_replica_presetDescription_issueListTriageClaude": {
-    "message": "선택한 각 이슈에 대해 Claude를 시작하고 댓글을 불러옵니다."
-  },
-  "ext_d_replica_presetDescription_repoOpenClaude": {
-    "message": "저장소 폴더에서 터미널을 열고 Claude를 시작합니다."
-  },
-  "ext_d_replica_presetDescription_repoUpdateMain": {
-    "message": "설정된 main 브랜치를 체크아웃한 뒤 fast-forward 방식으로만 pull합니다."
   },
   "ext_failure_generic_title": {
     "message": "명령을 시작하지 못했습니다"
@@ -1163,5 +1088,68 @@
   },
   "ext_failure_unknown_actionUnnamed": {
     "message": "터미널에서 먼저 확인하세요."
+  },
+  "ext_preset_checkout": {
+    "message": "체크아웃"
+  },
+  "ext_preset_checkoutClaude": {
+    "message": "체크아웃 + Claude"
+  },
+  "ext_preset_worktree": {
+    "message": "워크트리"
+  },
+  "ext_preset_worktreeClaude": {
+    "message": "워크트리 + Claude"
+  },
+  "ext_preset_review": {
+    "message": "Claude로 리뷰"
+  },
+  "ext_preset_openClaude": {
+    "message": "Claude로 열기"
+  },
+  "ext_preset_startWork": {
+    "message": "작업 시작"
+  },
+  "ext_preset_terminal": {
+    "message": "터미널"
+  },
+  "ext_preset_updateMain": {
+    "message": "main 갱신"
+  },
+  "ext_preset_description_pr_checkout": {
+    "message": "저장소 폴더에서 PR 브랜치로 바꿉니다."
+  },
+  "ext_preset_description_pr_checkoutClaude": {
+    "message": "PR 브랜치로 바꾼 뒤 Claude를 시작합니다."
+  },
+  "ext_preset_description_pr_worktree": {
+    "message": "PR 전용 폴더를 만들거나 다시 써서 엽니다."
+  },
+  "ext_preset_description_pr_worktreeClaude": {
+    "message": "PR 전용 폴더에서 Claude를 시작합니다."
+  },
+  "ext_preset_description_pr_review": {
+    "message": "Claude를 시작하고 PR 댓글과 diff를 불러옵니다."
+  },
+  "ext_preset_description_prList_checkoutClaude": {
+    "message": "선택한 PR마다 전용 폴더에서 Claude를 시작합니다."
+  },
+  "ext_preset_description_issue_read": {
+    "message": "이슈 본문과 댓글을 불러옵니다."
+  },
+  "ext_preset_description_issue_startWork": {
+    "message": "이슈 전용 폴더와 브랜치를 만들고 Claude를 시작합니다."
+  },
+  "ext_preset_description_terminal": {
+    "message": "저장소 폴더에서 터미널을 엽니다."
+  },
+  "ext_preset_description_issueList_triageClaude": {
+    "message": "선택한 이슈마다 Claude를 시작하고 댓글을 불러옵니다."
+  },
+  "ext_preset_description_repo_openClaude": {
+    "message": "저장소 폴더에서 Claude를 시작합니다."
+  },
+  "ext_preset_description_repo_updateMain": {
+    "message": "main 브랜치로 바꾸고 최신 상태로 맞춥니다."
   }
 }

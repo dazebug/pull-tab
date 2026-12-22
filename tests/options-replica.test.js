@@ -30,8 +30,6 @@ test('replica publishes one immutable example context and the complete GitHub co
   assert.equal(typeof replica.isDrawerOpen, 'function');
   assert.equal(replica.describePlace('pr'), 'ext.d.replica.place.pr');
   assert.equal(replica.describePlace('issue-list'), 'ext.d.replica.place.issueList');
-  assert.equal(replica.describePreset('pr.checkout'), 'ext.d.replica.presetDescription.prCheckout');
-  assert.equal(replica.describePreset('missing.preset'), '');
   assert.equal(replica.getExampleContext(), replica.EXAMPLE_CONTEXT);
   assert.deepEqual(asArray(replica.EXAMPLE_CONTEXT), {
     owner: 'octo-demo',
@@ -423,28 +421,12 @@ test('preset drawer groups all live defaults as localized cards with their real 
     buttons: Object.fromEntries(model.replicaKinds().map(({ kind }) => [kind, []])),
   };
   const groups = asArray(model.presetGroups(snapshot));
-  const expectedDescriptions = {
-    'pr.checkout': 'prCheckout',
-    'pr.checkoutClaude': 'prCheckoutClaude',
-    'pr.worktreeClaude': 'prWorktreeClaude',
-    'pr.worktree': 'prWorktree',
-    'pr.review': 'prReview',
-    'pr-list.checkoutClaude': 'prListCheckoutClaude',
-    'issue.read': 'issueRead',
-    'issue.startWork': 'issueStartWork',
-    'issue.open': 'open',
-    'issue-list.triageClaude': 'issueListTriageClaude',
-    'repo.open': 'open',
-    'repo.openClaude': 'repoOpenClaude',
-    'repo.updateMain': 'repoUpdateMain',
-  };
   assert.deepEqual(groups.map(group => group.kind), ['pr', 'pr-list', 'issue', 'issue-list', 'repo']);
   assert.deepEqual(groups.map(group => group.cards.length), [5, 1, 3, 1, 3]);
   const cards = groups.flatMap(group => group.cards);
   const defaults = Object.values(buttonKinds).flatMap(kind => kind.presets);
   assert.equal(cards.length, 13);
   assert.deepEqual(cards.map(card => card.presetId), defaults.map(preset => preset.id));
-  assert.deepEqual(cards.map(card => card.name), defaults.map(preset => preset.name));
   assert.deepEqual(cards.map(card => card.face), defaults.map(preset => preset.face));
   assert.deepEqual(cards.map(card => card.hasCaret), groups.flatMap(group =>
     buttonKinds[group.kind].presets.map(preset => model.replicaButtonHasCaret(preset)),
@@ -452,13 +434,7 @@ test('preset drawer groups all live defaults as localized cards with their real 
   assert.deepEqual(cards.map(card => card.look), groups.flatMap(group =>
     buttonKinds[group.kind].presets.map(preset => model.replicaButtonLook(group.kind, preset)),
   ));
-  assert.deepEqual(
-    Object.fromEntries(cards.map(card => [card.presetId, card.description])),
-    Object.fromEntries(Object.entries(expectedDescriptions).map(([id, suffix]) => [
-      id,
-      `ext.d.replica.presetDescription.${suffix}`,
-    ])),
-  );
+  assert.deepEqual(cards.map(card => card.description), defaults.map(preset => preset.description));
   assert.ok(cards.every(card => !card.inUse));
 });
 

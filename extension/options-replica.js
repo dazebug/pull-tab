@@ -129,41 +129,12 @@ const REPLICA_MESSAGE_READERS = Object.freeze({
   'move.instructions': () => tr('ext.d.replica.move.instructions'),
   'drawer.empty': () => tr('ext.d.replica.drawer.empty'),
   'action.failed': () => tr('ext.d.replica.action.failed'),
-  'presetDescription.prCheckout': () => tr('ext.d.replica.presetDescription.prCheckout'),
-  'presetDescription.prCheckoutClaude': () => tr('ext.d.replica.presetDescription.prCheckoutClaude'),
-  'presetDescription.prWorktreeClaude': () => tr('ext.d.replica.presetDescription.prWorktreeClaude'),
-  'presetDescription.prWorktree': () => tr('ext.d.replica.presetDescription.prWorktree'),
-  'presetDescription.prReview': () => tr('ext.d.replica.presetDescription.prReview'),
-  'presetDescription.prListCheckoutClaude': () => tr('ext.d.replica.presetDescription.prListCheckoutClaude'),
-  'presetDescription.issueRead': () => tr('ext.d.replica.presetDescription.issueRead'),
-  'presetDescription.issueStartWork': () => tr('ext.d.replica.presetDescription.issueStartWork'),
-  'presetDescription.open': () => tr('ext.d.replica.presetDescription.open'),
-  'presetDescription.issueListTriageClaude': () => tr('ext.d.replica.presetDescription.issueListTriageClaude'),
-  'presetDescription.repoOpenClaude': () => tr('ext.d.replica.presetDescription.repoOpenClaude'),
-  'presetDescription.repoUpdateMain': () => tr('ext.d.replica.presetDescription.repoUpdateMain'),
 });
 const REPLICA_MESSAGE_KEYS = Object.freeze(
   Object.keys(REPLICA_MESSAGE_READERS).map(suffix => `ext.d.replica.${suffix}`),
 );
 
 const REPLICA_KIND_ORDER = Object.freeze(Object.keys(BUTTON_KINDS));
-// issue.open and repo.open run the same command, so they share one sentence rather than two copies.
-const PRESET_DESCRIPTION_SUFFIX_BY_ID = Object.freeze({
-  'pr.checkout': 'presetDescription.prCheckout',
-  'pr.checkoutClaude': 'presetDescription.prCheckoutClaude',
-  'pr.worktreeClaude': 'presetDescription.prWorktreeClaude',
-  'pr.worktree': 'presetDescription.prWorktree',
-  'pr.review': 'presetDescription.prReview',
-  'pr-list.checkoutClaude': 'presetDescription.prListCheckoutClaude',
-  'issue.read': 'presetDescription.issueRead',
-  'issue.startWork': 'presetDescription.issueStartWork',
-  'issue.open': 'presetDescription.open',
-  'issue-list.triageClaude': 'presetDescription.issueListTriageClaude',
-  'repo.open': 'presetDescription.open',
-  'repo.openClaude': 'presetDescription.repoOpenClaude',
-  'repo.updateMain': 'presetDescription.repoUpdateMain',
-});
-
 /** @param {string} kind */
 function replicaRoute(kind) {
   switch (kind) {
@@ -309,21 +280,15 @@ function presetGroups(snapshot) {
         kind,
         presetId: preset.id,
         face: preset.face,
-        name: preset.name,
         look: replicaButtonLook(kind, preset),
         hasCaret: replicaButtonHasCaret(preset),
-        description: presetDescription(preset.id),
+        description: preset.description,
         inUse: presetInUse(kind, preset.id, snapshot),
       })),
     };
   });
 }
 
-/** Resolve the one-line catalog description keyed by the stable preset id. */
-function presetDescription(presetId) {
-  const suffix = PRESET_DESCRIPTION_SUFFIX_BY_ID[presetId];
-  return suffix ? replicaText(suffix) : '';
-}
 
 /** Match background.js icon routing; list pages use the repository action. */
 function iconRunKind(kind) {
@@ -395,7 +360,6 @@ const model = Object.freeze({
   presetInsertionBeforeUid,
   presetAddAction,
   presetGroups,
-  presetDescription,
   iconRunKind,
   iconButtonForPage,
   buttonMoveAction,
@@ -479,12 +443,12 @@ function renderIconPreview(kind, snapshot) {
 }
 
 /** @param {string} kind @param {OptionsButtonSnapshot|null} button */
-function renderDecorativeButton(kind, button) {
+function renderDecorativeButton(kind, button, { decorative = true } = {}) {
   if (!button) return `<span class="replica-icon-empty">${replicaEscape(replicaText('iconEmpty'))}</span>`;
   const face = buttonFace(button);
   const look = replicaButtonLook(kind, button);
   const caret = replicaButtonHasCaret(button) ? '<span class="gh-button-caret" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 5.75 8 10.25l4.5-4.5"/></svg></span>' : '';
-  return `<span class="gh-button gh-button-${look}${caret ? ' has-split-caret' : ''}" aria-hidden="true"><span>${replicaEscape(face)}</span>${caret}</span>`;
+  return `<span class="gh-button gh-button-${look}${caret ? ' has-split-caret' : ''}"${decorative ? ' aria-hidden="true"' : ''}><span>${replicaEscape(face)}</span>${caret}</span>`;
 }
 
 /** @param {string} kind @param {OptionsButtonSnapshot} button @param {boolean} loaded @param {string} describedBy */
@@ -545,9 +509,8 @@ function renderPresetCard(group, card, snapshot) {
     : '';
   return `<article class="replica-preset-card" role="group" aria-labelledby="${focusPrefix}-name" tabindex="0" draggable="${snapshot.load?.loaded === true}" data-preset-kind="${replicaEscape(kind)}" data-preset-id="${replicaEscape(presetId)}" data-focus-key="${focusPrefix}-card">
     <div class="replica-preset-card-main">
-      <span class="replica-preset-face">${renderDecorativeButton(kind, card)}</span>
+      <h4 class="replica-preset-face" id="${focusPrefix}-name">${renderDecorativeButton(kind, card, { decorative: false })}</h4>
       <div class="replica-preset-copy">
-        <h4 id="${focusPrefix}-name">${replicaEscape(card.name)}</h4>
         <p>${replicaEscape(card.description)}</p>
         ${useStatus}
       </div>
@@ -1237,8 +1200,6 @@ window.optionsReplica = Object.freeze({
   isDrawerOpen: isReplicaDrawerOpen,
   /** @param {OptionsButtonKind} kind */
   describePlace: placeName,
-  /** @param {string} presetId */
-  describePreset: presetDescription,
   /** @returns {Readonly<ExampleContext>} */
   getExampleContext() { return EXAMPLE_CONTEXT; },
   EXAMPLE_CONTEXT,

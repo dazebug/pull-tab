@@ -109,10 +109,10 @@
     "message": "复制"
   },
   "ext_card_palette_label": {
-    "message": "添加到显示："
+    "message": "添加到按钮文字："
   },
   "ext_card_palette_tooltip": {
-    "message": "把 $ARG1$ 添加到显示",
+    "message": "将 $ARG1$ 添加到按钮文字",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -263,10 +263,10 @@
     "message": "默认值"
   },
   "ext_field_face": {
-    "message": "显示"
+    "message": "按钮文字"
   },
   "ext_field_tooltip": {
-    "message": "工具提示"
+    "message": "说明"
   },
   "ext_header_options": {
     "message": "设置"
@@ -539,7 +539,7 @@
     }
   },
   "ext_migration_noTooltip": {
-    "message": "（无工具提示）"
+    "message": "（无说明）"
   },
   "ext_migration_v1_customNote": {
     "message": "这条命令被编辑过，所以原样保留 — z {repo} 不是它的第一个子句，要安全地重写就得解析 shell。如果你想要同样的回退，请自行把开头的跳转换成 {cd}。"
@@ -558,45 +558,6 @@
   },
   "ext_override_empty": {
     "message": "还没有覆盖项。"
-  },
-  "ext_preset_issue_open": {
-    "message": "打开 issue"
-  },
-  "ext_preset_issue_read": {
-    "message": "阅读 issue (claude)"
-  },
-  "ext_preset_issue_startWork": {
-    "message": "开始处理 issue"
-  },
-  "ext_preset_issueList_triageClaude": {
-    "message": "分诊 Issue"
-  },
-  "ext_preset_pr_checkout": {
-    "message": "检出分支"
-  },
-  "ext_preset_pr_checkoutClaude": {
-    "message": "检出 + Claude"
-  },
-  "ext_preset_pr_review": {
-    "message": "审查 PR (claude)"
-  },
-  "ext_preset_pr_worktree": {
-    "message": "工作树"
-  },
-  "ext_preset_pr_worktreeClaude": {
-    "message": "工作树 + Claude"
-  },
-  "ext_preset_prList_checkoutClaude": {
-    "message": "检出 PR + Claude"
-  },
-  "ext_preset_repo_open": {
-    "message": "在终端中打开"
-  },
-  "ext_preset_repo_openClaude": {
-    "message": "打开 + Claude"
-  },
-  "ext_preset_repo_updateMain": {
-    "message": "更新 main"
   },
   "ext_reorder_tooltip": {
     "message": "拖动或使用 ↑↓ 键重新排序"
@@ -720,7 +681,7 @@
     }
   },
   "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]：请输入显示内容。",
+    "message": "$ARG1$[$ARG2$]：请输入按钮文字。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -750,7 +711,7 @@
     }
   },
   "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]：请输入工具提示。",
+    "message": "$ARG1$[$ARG2$]：请输入说明。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -872,42 +833,6 @@
   },
   "ext_d_replica_action_failed": {
     "message": "无法移动按钮。设置未更改。"
-  },
-  "ext_d_replica_presetDescription_prCheckout": {
-    "message": "获取 origin 后检出 PR 分支；如果失败，则进入该分支对应的 worktree 目录。"
-  },
-  "ext_d_replica_presetDescription_prCheckoutClaude": {
-    "message": "获取 origin 并检出 PR 分支（失败时进入对应的 worktree 目录），然后启动 Claude。"
-  },
-  "ext_d_replica_presetDescription_prWorktreeClaude": {
-    "message": "创建或复用 PR worktree，将其快进合并到 origin 分支，然后启动 Claude。"
-  },
-  "ext_d_replica_presetDescription_prWorktree": {
-    "message": "创建或复用 PR worktree，并将其快进合并到 origin 分支。"
-  },
-  "ext_d_replica_presetDescription_prReview": {
-    "message": "启动 Claude，并以 shell 命令的方式载入 PR 评论和 diff。"
-  },
-  "ext_d_replica_presetDescription_prListCheckoutClaude": {
-    "message": "为每个选中的 PR 创建或复用分离式 worktree，通过 gh 检出后启动 Claude。"
-  },
-  "ext_d_replica_presetDescription_issueRead": {
-    "message": "启动 Claude，并载入 issue 正文、评论，以及交叉引用的 issue 和 PR 编号。"
-  },
-  "ext_d_replica_presetDescription_issueStartWork": {
-    "message": "从已配置的 main 分支创建或复用 issue worktree，启动 Claude 并载入 issue 评论。"
-  },
-  "ext_d_replica_presetDescription_open": {
-    "message": "在仓库目录中打开终端。"
-  },
-  "ext_d_replica_presetDescription_issueListTriageClaude": {
-    "message": "为每个选中的 issue 启动 Claude，并载入其评论。"
-  },
-  "ext_d_replica_presetDescription_repoOpenClaude": {
-    "message": "在仓库目录中打开终端并启动 Claude。"
-  },
-  "ext_d_replica_presetDescription_repoUpdateMain": {
-    "message": "检出已配置的 main 分支，然后仅执行快进 pull。"
   },
   "ext_failure_generic_title": {
     "message": "未能启动命令"
@@ -1163,5 +1088,68 @@
   },
   "ext_failure_unknown_actionUnnamed": {
     "message": "请先在终端中确认。"
+  },
+  "ext_preset_checkout": {
+    "message": "检出"
+  },
+  "ext_preset_checkoutClaude": {
+    "message": "检出 + Claude"
+  },
+  "ext_preset_worktree": {
+    "message": "工作树"
+  },
+  "ext_preset_worktreeClaude": {
+    "message": "工作树 + Claude"
+  },
+  "ext_preset_review": {
+    "message": "用 Claude 审查"
+  },
+  "ext_preset_openClaude": {
+    "message": "用 Claude 打开"
+  },
+  "ext_preset_startWork": {
+    "message": "开始处理"
+  },
+  "ext_preset_terminal": {
+    "message": "终端"
+  },
+  "ext_preset_updateMain": {
+    "message": "更新 main"
+  },
+  "ext_preset_description_pr_checkout": {
+    "message": "在仓库文件夹中切换到 PR 分支。"
+  },
+  "ext_preset_description_pr_checkoutClaude": {
+    "message": "切换到 PR 分支后启动 Claude。"
+  },
+  "ext_preset_description_pr_worktree": {
+    "message": "打开 PR 专用文件夹，没有则新建。"
+  },
+  "ext_preset_description_pr_worktreeClaude": {
+    "message": "在 PR 专用文件夹中启动 Claude。"
+  },
+  "ext_preset_description_pr_review": {
+    "message": "启动 Claude，并载入 PR 评论和 diff。"
+  },
+  "ext_preset_description_prList_checkoutClaude": {
+    "message": "为每个选中的 PR 在专用文件夹中启动 Claude。"
+  },
+  "ext_preset_description_issue_read": {
+    "message": "载入议题正文和评论。"
+  },
+  "ext_preset_description_issue_startWork": {
+    "message": "为议题创建专用文件夹和分支，然后启动 Claude。"
+  },
+  "ext_preset_description_terminal": {
+    "message": "在仓库文件夹中打开终端。"
+  },
+  "ext_preset_description_issueList_triageClaude": {
+    "message": "为每个选中的议题启动 Claude，并载入其评论。"
+  },
+  "ext_preset_description_repo_openClaude": {
+    "message": "在仓库文件夹中启动 Claude。"
+  },
+  "ext_preset_description_repo_updateMain": {
+    "message": "切换到 main 分支并更新到最新状态。"
   }
 }

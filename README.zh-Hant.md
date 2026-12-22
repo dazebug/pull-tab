@@ -81,7 +81,7 @@ cd pull-tab
 </details>
 ### 3. 按下第一個按鈕
 
-找一個符合下列條件的儲存庫：zoxide 已經以儲存庫名稱記錄了它的複本，或它位於 `<base>/<repo>`（或能用 `gh` 複製到那裡）。打開它的 GitHub 頁面，按下名稱旁的 **📂**，終端機就會在該儲存庫內開啟新分頁。接下來請看[使用方式](#使用方式)，了解每種頁面各提供什麼。
+找一個符合下列條件的儲存庫：zoxide 已經以儲存庫名稱記錄了它的複本，或它位於 `<base>/<repo>`（或能用 `gh` 複製到那裡）。打開它的 GitHub 頁面，按下名稱旁的 **終端機**，終端機就會在該儲存庫內開啟新分頁。接下來請看[使用方式](#使用方式)，了解每種頁面各提供什麼。
 
 ## 更新
 
@@ -103,42 +103,42 @@ git pull --ff-only
 
 ## 使用方式
 
-<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>每一種 GitHub 頁面各有一組專屬按鈕，最多五個，按鈕上顯示表情符號或簡短文字。點選擴充功能圖示，會執行目前頁面的第一個按鈕。
+<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>每一種 GitHub 頁面各有一組專屬按鈕，最多五個，按鈕上顯示簡短文字或表情符號。點選擴充功能圖示，會執行目前頁面的第一個按鈕。
 
 | 頁面 | 按鈕位置 | 預設按鈕 |
 |:---|:---|:---|
-| PR | PR 標頭的分支名稱旁 | ⏏️ **簽出分支**：簽出 PR 分支；若失敗，就進入它的 `../{repo}-{branch_underbar}` 工作樹 |
-| issue | Open/Closed 標章旁 | 📋 **閱讀 issue (claude)**：啟動 claude，並透過 shell 模式取得 issue、留言與交叉參照編號 |
-| 儲存庫 | 儲存庫名稱旁 | 📂 **在終端機中開啟**：進入該儲存庫 |
-| PR 清單 | 清單上方 | 🤖 **簽出 PR + Claude**：透過 `gh pr checkout`，為每個選取的 PR 各開一個 HEAD 處於分離狀態的工作樹（`../{repo}-pr-{number}`）與 claude 工作階段 |
-| issue 清單 | 清單上方 | 📋 **分流 issue**：為每個選取的 issue 各開一個 claude 工作階段，並附上留言 |
+| PR | PR 標頭的分支名稱旁 | **簽出**：簽出 PR 分支；若失敗，就進入它的 `../{repo}-{branch_underbar}` 工作樹 |
+| issue | Open/Closed 標章旁 | **用 Claude 開啟**：啟動 claude，並透過 shell 模式取得 issue、留言與交叉參照編號 |
+| 儲存庫 | 儲存庫名稱旁 | **終端機**：進入該儲存庫 |
+| PR 清單 | 清單上方 | **簽出 + Claude**：透過 `gh pr checkout`，為每個選取的 PR 各開一個 HEAD 處於分離狀態的工作樹（`../{repo}-pr-{number}`）與 claude 工作階段 |
+| issue 清單 | 清單上方 | **用 Claude 開啟**：為每個選取的 issue 各開一個 claude 工作階段，並附上留言 |
 
 - **清單頁面**：用 GitHub 的核取方塊選取列（GitHub 沒顯示核取方塊的地方，Pull Tab 會自行加上）；每個選取的列各開一個工作階段，每批最多 25 個。在清單頁面上，擴充功能圖示看不到你選了什麼，所以會執行第一個*儲存庫*按鈕。如果只有部分列開啟，請查看各列的結果與清單上方的摘要。如果選取項目未變更且所有結果都已確認，只有確定未送出指令的列會維持選取；只要有一列無法確認結果，就會保留原本的選取。
 - **預設的 PR 簽出**假設分支位於 `origin`，因此無法處理來自 fork 的 PR；PR 清單的預設使用 `gh pr checkout`，可以處理這種 PR。
-- **呼叫 `gh` 的預設**（審查 PR (claude)、簽出 PR + Claude、閱讀 issue (claude)、開始處理 issue 與分流 issue）需要先安裝並登入 gh（`brew install gh`，接著 `gh auth login`）；缺少 gh 時會顯示在共用問題區域。
+- **呼叫 `gh` 的預設**（PR 的「用 Claude 審查」、PR 清單的「簽出 + Claude」、議題的「用 Claude 開啟」與「開始處理」，以及議題清單的「用 Claude 開啟」）需要先安裝並登入 gh（`brew install gh`，接著 `gh auth login`）；缺少 gh 時會顯示在共用問題區域。
 
 <details>
 <summary>全部 13 個預設</summary>
 
 按按鈕位置旁的 + 即可在該位置新增按鈕：選擇該位置的預設或[空白按鈕]，就會立即加入並開啟新按鈕的編輯視窗。按[開啟預設抽屜]會依頁面類型列出所有預設，並標亮各預設的放置位置；按[新增]會放到該位置末尾，拖曳到位置上會放在放開處，拖曳到現有按鈕上則取代該按鈕。若要把現有按鈕改成預設，請按該按鈕並選擇[替換為預設…]。取代自訂命令前會要求確認。你也可以用[變數](#變數)自己寫指令。
 
-| 頁面 | 顯示 | 預設 | 執行的內容 |
-|:---|:---:|:---|:---|
-| PR | ⏏️ | 簽出分支 | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
-| PR | 🤖 | 簽出 + Claude | 同上，接著執行 `claude` |
-| PR | 🌳 | 工作樹 + Claude | fetch 後，建立或重複使用 `../{repo}-{branch_underbar}` 作為 `{branch}` 的工作樹並快轉，接著執行 `claude` |
-| PR | 🪵 | 工作樹 | 同上，但不啟動 claude |
-| PR | 🔍 | 審查 PR (claude) | `{cd} && claude`，接著在 claude 的 shell 模式中執行 `!gh pr view {number} --comments` 與 `!gh pr diff {number}` |
-| PR 清單 | 🤖 | 簽出 PR + Claude | 對每個選取的 PR：建立 HEAD 處於分離狀態的工作樹 `../{repo}-pr-{number}`、執行 `gh pr checkout {number} --detach`，接著執行 `claude` |
-| issue | 📋 | 閱讀 issue (claude) | `{cd} && claude`，接著透過 shell 模式取得 issue、留言，以及交叉參照它的 issue 與 PR 編號 |
-| issue | 🌳 | 開始處理 issue | 建立或重複使用工作樹 `../{repo}-issue-{number}`（新建時會從 `origin/{main}` 開出新分支 `issue-{number}`），接著執行 `claude` 並附上 issue 的留言 |
-| issue | 📂 | 開啟 issue | `{cd}` |
-| issue 清單 | 📋 | 分流 issue | 對每個選取的 issue：`{cd} && claude`，接著附上 issue 的留言 |
-| 儲存庫 | 📂 | 在終端機中開啟 | `{cd}` |
-| 儲存庫 | 📂🤖 | 開啟 + Claude | `{cd} && claude` |
-| 儲存庫 | ⤓ | 更新 main | `{cd} && git checkout {main} && git pull --ff-only` |
+| 頁面 | 按鈕文字 | 執行的內容 |
+|:---|:---|:---|
+| PR | 簽出 | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
+| PR | 簽出 + Claude | 同上，接著執行 `claude` |
+| PR | 工作樹 + Claude | fetch 後，建立或重複使用 `../{repo}-{branch_underbar}` 作為 `{branch}` 的工作樹並快轉，接著執行 `claude` |
+| PR | 工作樹 | 同上，但不啟動 claude |
+| PR | 用 Claude 審查 | `{cd} && claude`，接著在 claude 的 shell 模式中執行 `!gh pr view {number} --comments` 與 `!gh pr diff {number}` |
+| PR 清單 | 簽出 + Claude | 對每個選取的 PR：建立 HEAD 處於分離狀態的工作樹 `../{repo}-pr-{number}`、執行 `gh pr checkout {number} --detach`，接著執行 `claude` |
+| issue | 用 Claude 開啟 | `{cd} && claude`，接著透過 shell 模式取得 issue、留言，以及交叉參照它的 issue 與 PR 編號 |
+| issue | 開始處理 | 建立或重複使用工作樹 `../{repo}-issue-{number}`（新建時會從 `origin/{main}` 開出新分支 `issue-{number}`），接著執行 `claude` 並附上 issue 的留言 |
+| issue | 終端機 | `{cd}` |
+| issue 清單 | 用 Claude 開啟 | 對每個選取的 issue：`{cd} && claude`，接著附上 issue 的留言 |
+| 儲存庫 | 終端機 | `{cd}` |
+| 儲存庫 | 用 Claude 開啟 | `{cd} && claude` |
+| 儲存庫 | 更新 main | `{cd} && git checkout {main} && git pull --ff-only` |
 
-閱讀 issue (claude) 會安排傳送下列 shell 模式輸入；開始處理 issue 與分流 issue 只安排第二行：
+議題的「用 Claude 開啟」會安排傳送下列 shell 模式輸入。議題的「開始處理」與議題清單的「用 Claude 開啟」只安排第二行：
 
 ```bash
 !gh issue view {number}                       # body and metadata
@@ -244,14 +244,14 @@ git pull --ff-only
 應用程式設定分為「一般」、「GitHub」與「Slack」項目。按鈕、指令與 main 分支則在擴充功能選項頁設定；應用程式收到擴充功能要求後，可從「一般」選擇[編輯 GitHub 按鈕…]，或前往 `chrome://extensions` → Pull Tab → 擴充功能選項。頁面會顯示供編輯用的 GitHub 範例畫面，不是真正的 GitHub 頁面。
 
 - 儲存列會顯示編輯尚未儲存、正在儲存或已儲存。[捨棄變更] 會捨棄未儲存的編輯，只有[儲存]會寫入擴充功能設定。
-- 選取按鈕會開啟彈出編輯器，可編輯顯示、工具提示與命令，也可複製、刪除或移動按鈕。拖曳按鈕或使用 `←`/`→` 可調整順序；此順序會套用到 GitHub，而擴充功能圖示會執行第一個按鈕。
+- 選取按鈕會開啟彈出編輯器，可編輯按鈕文字、說明與命令，也可複製、刪除或移動按鈕。拖曳按鈕或使用 `←`/`→` 可調整順序；此順序會套用到 GitHub，而擴充功能圖示會執行第一個按鈕。
 - 設定儲存在 Chrome 的 `storage.sync` 中，因此只要各個 Chrome 登入同一個 Google 帳號，並開啟「擴充功能」同步，就會共用這些設定。
 - **backup** 區段有[還原預設設定]、[匯出 (JSON)]與[匯入…]。還原預設設定需要確認，且只會變更編輯中的設定；匯出只包含已儲存的設定，匯入則會填入待檢查的編輯內容，按[儲存]後才會套用。
 
 <details>
 <summary>同步與備份的補充說明</summary>
 
-之所以能跨電腦同步，是因為擴充功能 ID 由 manifest 的 `key` 固定下來，在每台電腦上都相同。複製按鈕後，工具提示會加上 `(1)` 這類後綴。
+之所以能跨電腦同步，是因為擴充功能 ID 由 manifest 的 `key` 固定下來，在每台電腦上都相同。複製按鈕時，按鈕文字會加上 `(1)` 這類編號。表情符號按鈕則在說明加上編號。
 
 備份檔會記錄它是依據哪一代預設寫出的：匯入較舊的備份時，會出現和已儲存按鈕相同的更新提示，而且提示會涵蓋匯入後的整個表單，而不只是檔案裡帶有的那些鍵；較新版擴充功能產生的備份則會被拒絕，不會只讀進一半。
 

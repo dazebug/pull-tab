@@ -441,7 +441,7 @@ function prepareButtonAdd(kind) {
   const buttonSection = section(kind);
   if (!buttonSection) return rejectedEdit('invalid');
   if (state.buttons[kind].length >= MAX_BUTTONS) return rejectedEdit('limit');
-  const next = appendButton(state.buttons[kind], buttonSection);
+  const next = appendButton(state.buttons[kind]);
   const createdUid = next[next.length - 1].uid;
   return preparedEdit(() => { state.buttons[kind] = next; }, createdUid);
 }
@@ -487,7 +487,7 @@ function preparePresetReplace(kind, uid, presetId, confirmed = false) {
   }
   const nextButton = reshapeButton({
     face: preset.face,
-    label: preset.name,
+    label: preset.description,
     command: preset.command,
     claudeInputs: [...(preset.claudeInputs || [])],
   }, current.uid);
@@ -500,11 +500,11 @@ function preparePresetAdd(kind, presetId, beforeUid) {
   const preset = presetById(buttonSection.presets, presetId);
   if (!preset) return rejectedEdit('not-found');
   if (state.buttons[kind].length >= MAX_BUTTONS) return rejectedEdit('limit');
-  const next = appendButton(state.buttons[kind], buttonSection);
+  const next = appendButton(state.buttons[kind]);
   const added = next[next.length - 1];
   next[next.length - 1] = reshapeButton({
     face: preset.face,
-    label: preset.name,
+    label: preset.description,
     command: preset.command,
     claudeInputs: [...(preset.claudeInputs || [])],
   }, added.uid);

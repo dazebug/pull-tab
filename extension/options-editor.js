@@ -946,9 +946,9 @@ function buildPresetChoices(kind) {
     const choice = makeButton('', 'options-editor-preset-choice', 'choose-preset');
     choice.dataset.presetId = preset.id;
     const face = makeElement('span', 'options-editor-preset-face', preset.face);
-    const name = makeElement('span', 'options-editor-preset-name', preset.name);
+    const description = makeElement('span', 'options-editor-preset-name', preset.description);
     const command = makeElement('code', 'options-editor-preset-command', preset.command);
-    choice.append(face, name, command);
+    choice.append(face, description, command);
     choices.appendChild(choice);
   }
   return choices;
@@ -1045,7 +1045,7 @@ function buildAddChoice(presetId, face, name, description) {
   if (presetId) choice.dataset.presetId = presetId;
   choice.append(
     makeElement('span', 'options-editor-preset-face', face),
-    makeElement('span', 'options-editor-preset-name', name),
+    ...(name ? [makeElement('span', 'options-editor-preset-name', name)] : []),
     makeElement('span', 'options-editor-add-description', description),
   );
   return choice;
@@ -1071,7 +1071,7 @@ function buildAddPopover(kind) {
   choices.appendChild(buildAddChoice(null, '＋', editorMessage('addBlank'), editorMessage('addBlankDescription')));
   for (const preset of BUTTON_KINDS[kind].presets) {
     choices.appendChild(buildAddChoice(
-      preset.id, preset.face, preset.name, window.optionsReplica?.describePreset?.(preset.id) || '',
+      preset.id, preset.face, '', preset.description,
     ));
   }
   const status = makeElement('p', 'options-editor-status');
