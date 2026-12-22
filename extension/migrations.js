@@ -541,15 +541,14 @@ function knownSaveRefusal({ payload, loadedVersion, staleSinceLoad }) {
 
 // After the live read, refuse if the captured settings differ, a load applied during the save,
 // or an incoming change event proved the store moved even if the read still agrees.
-// `appliedGeneration` — did a load *apply* under this save? The counter that used to be compared
-// here counted load *requests*, which cannot answer that: a load requested before the save started
-// and applied halfway through never moved it, and the write went out describing a form that had
-// already been replaced.
 //
-// `capturedSnapshot` versus the live read — the original optimistic check. `capturedSnapshot` is
-// what the store held when *this save* started, taken once and never re-read from the page, because
-// adoption is not a user action and bumps no revision: a change adopted mid-save used to be pulled
-// into `loadedSnapshot` and the comparison became S1 against S1.
+// `appliedGeneration` counts the loads that *applied*. Do not compare a count of requested loads: one
+// requested before the save and applied halfway through replaces the form this payload describes
+// without moving that count.
+//
+// `capturedSnapshot` is what the store held when *this save* started. Do not re-read it from the page:
+// adopting a remote change is not a user action and bumps no revision, so after one the comparison
+// would be the remote settings against themselves.
 //
 // `stale` says whether the banner should be up afterwards. A conflict means the page is behind the
 // store; a reload means it has just caught up, and warning there would be a lie.

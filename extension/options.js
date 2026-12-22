@@ -816,11 +816,9 @@ async function saveSettings() {
   }
   const { payload, cleaned, defaultMain, overrides } = prepared;
 
-  // The world this save starts in, captured once. Everything below settles against these values and
-  // never against `state`, which moves underneath: adoption of a remote change is not a user action
-  // and bumps no revision, so it used to replace `state.loadedSnapshot` mid-save and the comparison
-  // became "the remote settings against the remote settings" — no conflict, and this payload went
-  // over the top of them.
+  // Settle against these values, captured once, and never against `state`: adopting a remote change
+  // mid-save replaces `state.loadedSnapshot` without bumping a revision, so the comparison would find
+  // no conflict and this payload would overwrite the remote settings.
   const savedRevision = state.revision;
   const appliedGenerationAtStart = state.appliedGeneration;
   const capturedSnapshot = state.loadedSnapshot;
@@ -841,8 +839,7 @@ async function saveSettings() {
     try {
       liveSnapshot = await chrome.storage.sync.get([...SETTINGS_KEYS, VERSION_KEY]);
     } catch (error) {
-      // The read that decides whether writing is safe failed, so writing is not safe. It used to
-      // reject unhandled: no status, no refusal, and the save simply evaporated.
+      // The read that decides whether writing is safe failed, so writing is not safe.
       showStatus('error', tr('ext.status.saveFailed', error.message));
       return rejectedEdit('failed');
     }
