@@ -820,3 +820,44 @@ test('clicking a second button caret dismisses the first notice before note Esca
   assert.equal(run('notePopover'), null);
   assert.equal(focused(), context.other.caret);
 });
+
+for (const change of ['a newer run', 'a changed search']) {
+  test(`a list note with no painted rows shows its cause without retry advice after ${change}`, async () => {
+    const { run, context, Element, summaryAnchor } = listPage();
+    const pending = [];
+    context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
+    context.view.caret = new Element('button');
+    context.view.before = [];
+    context.secondBody = new Element('button');
+    const first = run(`
+      Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION });
+      const second = { ...view, body: secondBody, index: 1 };
+      openNotePopover(view);
+      notePopover.input.value = 'draft';
+      submitNote(notePopover);
+    `);
+    const opened = { success: true };
+    const unsent = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
+    const reply = (index, items) => pending[index]({
+      success: true, itemKeys: context.snapshot.map(row => row.key), batch: { success: false, items },
+    });
+    if (change === 'a newer run') {
+      const newer = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
+      reply(1, [unsent, opened]);
+      await newer;
+    } else {
+      context.location.href += '?q=changed';
+    }
+    reply(0, [opened, unsent]);
+    await first;
+    if (change === 'a newer run') {
+      assert.deepEqual(context.rows.map(row => row.anchor.badge.textContent), ['Failed', 'Opened']);
+    } else {
+      assert.ok(context.rows.every(row => !row.anchor.badge));
+      assert.equal(summaryAnchor.summary, undefined);
+    }
+    assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), [
+      '1 opened, 1 failed', 'Time ran out before the command was sent',
+    ]);
+  });
+}

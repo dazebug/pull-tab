@@ -535,8 +535,8 @@ function listSummaryAnchor(rows) {
     rows[0]?.element.parentElement || document.querySelector(`.${LIST_BUTTON_ROW_CLASS}`) || input || heading;
 }
 
-function listSummaryText(run) {
-  const summary = listResultSummary(run.items, run.refusal, run.repaired);
+function listSummaryText(run, { rowsVisible = true } = {}) {
+  const summary = listResultSummary(run.items, run.refusal, rowsVisible && run.repaired);
   const headline = summary.counts && Object.keys(LIST_RESULT_COUNTS)
     .filter(glyph => summary.counts[glyph])
     .map(glyph => LIST_RESULT_COUNTS[glyph](summary.counts[glyph]))
@@ -553,11 +553,12 @@ function listSummaryText(run) {
     case 'shared': return {
       title: headline, glyph: 'error', settings: summary.copy.settings,
       causeTitle: copy.title,
-      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
+      action: !rowsVisible ? copy.title
+        : run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
         : summary.counts.success ? tr('ext.list.result.selectFailed') : copy.action,
       cause: summary.cause,
     };
-    case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
+    case 'multiple': return { title: headline, action: rowsVisible ? tr('ext.list.result.checkRows') : undefined, glyph: 'error', showRowReason: true };
   }
 }
 
@@ -628,7 +629,7 @@ function paintListResults(rows) {
 }
 
 async function finishListRun(run, kind, selected, items, refusal) {
-  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
+  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
   const current = readListSelection(document, expectedKind);
   const repair = listSelectionRepair(selected, current.selected, items);
@@ -636,7 +637,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
   if (repair) {
     for (const key of repair.opened) {
       if (current.mode === 'native') {
-        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
+        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
         const latest = readListSelection(document, expectedKind);
         const row = latest.rows.find(candidate => candidate.key === key);
         if (!row || latest.mode !== 'native') continue;
@@ -648,7 +649,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
       }
     }
     if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
-    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
+    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
     repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
