@@ -306,6 +306,8 @@ const RESERVED_OWNERS = new Set([
 // Sub-tabs treated as repository pages — issue and PR detail pages are already filtered out above
 const REPO_TABS = 'tree|blob|issues|actions|settings|releases|tags|wiki|security|pulse|graphs|network|projects|commits|branches|pulls|discussions|compare';
 
+const GITHUB_DETAIL_PATH = /^\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)(?:\/|$)/;
+
 function pageTypeOf(pathname) {
   const [, owner, repo] = pathname.split('/');
   if (!owner || !repo || RESERVED_OWNERS.has(owner)) return null;
@@ -313,8 +315,8 @@ function pageTypeOf(pathname) {
   // such as `/pulls/extra` borrow the list kind.
   if (/^\/[^/]+\/[^/]+\/pulls\/?$/.test(pathname)) return 'pr-list';
   if (/^\/[^/]+\/[^/]+\/issues\/?$/.test(pathname)) return 'issue-list';
-  if (/\/issues\/\d+/.test(pathname)) return 'issue';
-  if (/\/pull\/\d+/.test(pathname)) return 'pr';
+  const detail = GITHUB_DETAIL_PATH.exec(pathname);
+  if (detail) return detail[1] === 'issues' ? 'issue' : 'pr';
   if (/^\/[^/]+\/[^/]+\/?$/.test(pathname)) return 'repo';
   return new RegExp(`^/[^/]+/[^/]+/(${REPO_TABS})`).test(pathname) ? 'repo' : null;
 }
@@ -412,7 +414,7 @@ function pageTargetOf(pathname) {
   const kind = pageTypeOf(pathname);
   if (!kind) return null;
   const [, owner, repo] = pathname.split('/');
-  return { kind, owner, repo, number: pathname.match(/\/(?:pull|issues)\/(\d+)/)?.[1] || null };
+  return { kind, owner, repo, number: GITHUB_DETAIL_PATH.exec(pathname)?.[2] ?? null };
 }
 
 // Whether two reads landed on the same page. `null` never matches, including against itself: an

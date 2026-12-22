@@ -40,7 +40,7 @@ content.js drew the PR buttons after the last visible `/tree/` link between 0 an
 
 The band stood in for "the links in the PR header" as opposed to `/tree/` links in the description or the timeline below it. Document order says the same thing from structure: the header comes first, and it names the branches "into BASE from HEAD".
 
-**Decision — the first two rendered matches of one selector, base then head.** The selector lives in `defaults.js` (the redesigned header's `BranchName` links and the legacy `.base-ref`/`.head-ref` links) and reaches the worker's injected reader as an argument, like the repository crumb above.
+**Decision — the first two rendered matches of one selector, base then head.** The selector lives in `defaults.js` (the redesigned header's `BranchName` links and the legacy `.base-ref`/`.head-ref` links) and reaches the worker's injected reader as an argument.
 
 **Rejected alternative — widen the band.** Any fixed line fails for a longer title or a scrolled page.
 

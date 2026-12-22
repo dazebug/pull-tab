@@ -345,6 +345,13 @@ test('pageTypeOf: PR, issue, repository, and list pages', () => {
   assert.equal(pageTypeOf('/dazebug/terminal-checkout/tree/feat/x'), 'repo');
 });
 
+test('detail routes require a repository prefix and a complete number segment', () => {
+  assert.equal(pageTypeOf('/o/r/blob/main/issues/12'), 'repo');
+  assert.equal(pageTypeOf('/o/r/pull/12/files'), 'pr');
+  assert.equal(pageTypeOf('/o/r/issues/12abc'), 'repo');
+  assert.equal(pageTypeOf('/o/r/pull/12abc'), null);
+});
+
 test('pageTypeOf: reserved paths in the owner position are not repositories', () => {
   assert.equal(pageTypeOf('/settings/profile'), null);
   assert.equal(pageTypeOf('/notifications'), null);
