@@ -24,7 +24,7 @@ function setOptionsStatus(element, tone, message) {
 
 function updateOptionsSaveAccent(save, confirmationOpen, snapshot) {
   save.classList.toggle('is-primary', !save.disabled && !confirmationOpen
-    && snapshot.save.hasUnsavedWork && !snapshot.sync.staleSinceLoad);
+    && snapshot.save.hasChangesToWrite);
 }
 
 /**

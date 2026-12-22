@@ -678,18 +678,17 @@ test('the editor locale block follows its anchor in the same order in all five c
   }
 });
 
-test('saving with a pending preset replacement writes the current command', async () => {
+async function loadOptionsEngine(initialSettings) {
   const { context } = loadEditor();
-  const command = 'echo keep the custom command';
-  const stored = { buttons: [{ face: 'PR', label: 'Custom PR', command: 'echo previously saved' }] };
-  let written;
+  let stored = initialSettings;
+  let storageChanged;
   Object.assign(context, {
     TextEncoder,
     applyDocumentLanguage() {},
     document: { getElementById: () => null },
     chrome: { storage: {
-      sync: { get: async () => stored, set: async payload => { written = payload; } },
-      onChanged: { addListener() {} },
+      sync: { get: async () => stored, set: async payload => { stored = payload; } },
+      onChanged: { addListener(listener) { storageChanged = listener; } },
     } },
     queueMicrotask,
     setTimeout() {},
@@ -703,7 +702,23 @@ test('saving with a pending preset replacement writes the current command', asyn
   vm.runInContext(read('options.js'), context);
   await new Promise(setImmediate);
 
-  const engine = context.window.optionsEngine;
+  return {
+    context,
+    engine: context.window.optionsEngine,
+    stored: () => stored,
+    remoteSave(version) {
+      const oldValue = stored.version;
+      stored = { ...stored, version };
+      storageChanged({ version: { oldValue, newValue: version } }, 'sync');
+    },
+  };
+}
+
+test('saving with a pending preset replacement writes the current command', async () => {
+  const command = 'echo keep the custom command';
+  const { context, engine, stored } = await loadOptionsEngine({
+    buttons: [{ face: 'PR', label: 'Custom PR', command: 'echo previously saved' }],
+  });
   const button = engine.getSnapshot().buttons.pr[0];
   const edit = await engine.dispatch({ type: 'button-patch', kind: 'pr', uid: button.uid, patch: { command } });
   assert.equal(edit.ok, true);
@@ -718,5 +733,72 @@ test('saving with a pending preset replacement writes the current command', asyn
 
   const saved = await engine.dispatch({ type: 'save' });
   assert.equal(saved.ok, true, saved.snapshot.status.message);
-  assert.equal(written.buttons[0].command, command);
+  assert.equal(stored().buttons[0].command, command);
+});
+
+async function loadSaveAccentScenario(version) {
+  const scenario = await loadOptionsEngine({
+    version,
+    prListButtons: [{ face: 'PR', label: 'Checkout', command: 'gh pr checkout {pr}' }],
+  });
+  const { context, engine } = scenario;
+  vm.runInContext(read('options-shell.js'), context);
+  const update = vm.runInContext('updateOptionsSaveAccent', context);
+  return {
+    ...scenario,
+    async act(type, args = {}) {
+      const result = await engine.dispatch({ type, ...args });
+      assert.equal(result.ok, true, `${type}: ${result.reason}`);
+    },
+    accented() {
+      const snapshot = engine.getSnapshot();
+      let accent;
+      update({ disabled: !snapshot.save.canSave, classList: { toggle: (_, value) => { accent = value; } } }, false, snapshot);
+      return accent;
+    },
+  };
+}
+
+test('Save accent follows migration decisions, not opening and closing the notice', async () => {
+  const apply = await loadSaveAccentScenario(2);
+  await apply.act('migration-panel-toggle');
+  await apply.act('migration-panel-toggle');
+  assert.equal(apply.engine.getSnapshot().save.reviewTouched, true);
+  assert.equal(apply.accented(), false, 'reading the notice leaves nothing to write');
+  const [candidate] = apply.engine.getSnapshot().migration.actionable;
+  await apply.act('migration-selection', { uid: candidate.uid, selected: true });
+  await apply.act('migration-apply');
+  assert.equal(apply.accented(), true);
+  await apply.act('save');
+  assert.equal(apply.stored().prListButtons[0].command, 'gh pr checkout {number}');
+  assert.equal(apply.accented(), false);
+
+  const keep = await loadSaveAccentScenario(2);
+  await keep.act('migration-keep');
+  assert.equal(keep.accented(), true);
+  await keep.act('save');
+  assert.equal(keep.stored().version, 3);
+  assert.equal(keep.stored().prListButtons[0].command, 'gh pr checkout {pr}');
+  assert.equal(keep.accented(), false);
+});
+
+test('Save accent follows remote conflicts and the adopted settings version', async () => {
+  const scenario = await loadSaveAccentScenario(3);
+  const edit = async command => scenario.act('button-patch', {
+    kind: 'pr-list', uid: scenario.engine.getSnapshot().buttons['pr-list'][0].uid, patch: { command },
+  });
+  await edit('echo local edit');
+  assert.equal(scenario.accented(), true);
+  scenario.remoteSave(4);
+  assert.equal(scenario.engine.getSnapshot().sync.staleSinceLoad, true);
+  assert.equal(scenario.accented(), false);
+  await scenario.act('adopt-latest', { confirmed: true });
+  assert.equal(scenario.engine.getSnapshot().save.loadedVersion, 4);
+  await edit('echo edit after adopting version four');
+  assert.equal(scenario.accented(), false, 'a future settings version cannot be saved');
+  scenario.remoteSave(3);
+  await scenario.act('adopt-latest', { confirmed: true });
+  assert.equal(scenario.engine.getSnapshot().save.loadedVersion, 3);
+  await edit('echo edit after adopting version three');
+  assert.equal(scenario.accented(), true);
 });

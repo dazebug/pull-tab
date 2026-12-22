@@ -188,7 +188,7 @@ body {
   cursor: pointer;
 }
 
-.replica-control:hover:not(:disabled),
+.replica-control:hover:not(:disabled) { background: var(--chip); }
 .replica-drawer-close:hover { border-color: var(--dim); }
 .replica-control:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -648,7 +648,9 @@ body {
 }
 
 .replica-control[aria-pressed="true"],
-.replica-drawer-toggle[aria-expanded="true"] { border-color: var(--outline); background: var(--selected); }
+.replica-control[aria-pressed="true"]:hover,
+.replica-drawer-toggle[aria-expanded="true"],
+.replica-drawer-toggle[aria-expanded="true"]:hover { border-color: var(--outline); background: var(--selected); }
 
 .replica-slot.is-marked { border-color: var(--outline); background: var(--selected); }
 .replica-slot.is-empty.is-marked { min-height: 36px; }
@@ -699,7 +701,7 @@ body {
   cursor: pointer;
 }
 
-.replica-page-card:hover { border-color: var(--outline); background: var(--panel); }
+.replica-page-card:hover { background: var(--panel); }
 .replica-page-card[aria-current="page"] { border-color: var(--outline); background: var(--selected); }
 .replica-page-card-name { overflow: hidden; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .replica-page-card-preview { display: flex; min-width: 0; min-height: 31px; align-items: center; gap: 4px; overflow: hidden; padding: 3px 6px; border: 1px solid var(--gh-border); border-radius: 5px; background: var(--gh-canvas); }

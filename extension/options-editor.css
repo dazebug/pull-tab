@@ -311,7 +311,7 @@
   cursor: pointer;
 }
 
-.options-editor-preset-choice:hover { border-color: var(--outline); }
+.options-editor-preset-choice:hover { background: var(--chip); }
 .options-editor-preset-choice[aria-pressed="true"] { border-color: var(--outline); background: var(--selected); }
 
 .options-editor-preset-face {

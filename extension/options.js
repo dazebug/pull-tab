@@ -84,7 +84,7 @@
  * @property {{buttons: ReadonlyArray<{kind: OptionsButtonKind, uid: string, errors: ReadonlyArray<OptionsButtonRequiredField>, warnings: ReadonlyArray<OptionsButtonWarningCode>}>, overrides: ReadonlyArray<{index: number, errors: ReadonlyArray<OptionsOverrideErrorCode>}>}} validation The same button and override rules Save uses.
  * @property {{defaultMain: string, repoMainBranch: ReadonlyArray<OptionsOverrideSnapshot>}} globalSettings Raw editable default main and ordered overrides.
  * @property {{status: 'unloaded'|'loading'|'loaded'|'reloading'|'error', loaded: boolean, generation: number, appliedGeneration: number, inFlight: number, errorMessage: string|null, retryAvailable: boolean}} load
- * @property {{status: 'blocked'|'clean'|'dirty'|'saving', saving: boolean, importing: boolean, dirty: boolean, reviewTouched: boolean, hasUnsavedWork: boolean, canSave: boolean, loadedVersion: number|null, versionToWrite: number|null}} save
+ * @property {{status: 'blocked'|'clean'|'dirty'|'saving', saving: boolean, importing: boolean, dirty: boolean, reviewTouched: boolean, hasUnsavedWork: boolean, hasChangesToWrite: boolean, canSave: boolean, loadedVersion: number|null, versionToWrite: number|null}} save
  * @property {{staleSinceLoad: boolean, deferredChangePending: boolean, changedDuringSave: boolean}} sync
  * @property {{fromVersion: number|null, targetVersion: number, pending: boolean, reviewed: boolean, reviewTouched: boolean, panelOpen: boolean, selectedUids: ReadonlyArray<string>, summary: OptionsMigrationSummarySnapshot, actionable: ReadonlyArray<OptionsMigrationActionableSnapshot>, informational: ReadonlyArray<OptionsMigrationInformationalSnapshot>}} migration
  * @property {{type: 'idle'|'info'|'success'|'error', message: string}} status
@@ -1364,6 +1364,8 @@ function getOptionsEngineSnapshot() {
       dirty: state.dirty,
       reviewTouched: state.reviewTouched,
       hasUnsavedWork: editsInProgress(),
+      hasChangesToWrite: (state.dirty || state.reviewed)
+        && !state.staleSinceLoad && state.loadedVersion <= SETTINGS_VERSION,
       canSave: !saveBlocked && !state.saving,
       loadedVersion: state.loadedVersion,
       versionToWrite: state.loaded ? versionToSave({ loadedVersion: state.loadedVersion, reviewed: state.reviewed }) : null,

@@ -123,7 +123,7 @@
   cursor: pointer;
 }
 
-.options-shell-migration-badge:hover,
+.options-shell-migration-badge:hover { background: var(--panel); }
 .options-shell-migration-badge[aria-expanded="true"] { border-color: var(--outline); background: var(--selected); }
 .options-shell-panel-title { margin-bottom: 8px; font: 600 14px var(--mono); }
 .options-shell-migration-item { padding: 10px 0; border-top: 1px solid var(--border); }

@@ -35,20 +35,15 @@ test('only an enabled and unobscured Save receives the accent class', () => {
   const update = vm.runInContext('updateOptionsSaveAccent', context);
   let accented;
   const save = { disabled: false, classList: { toggle: (_, on) => { accented = on; } } };
-  const render = (hasUnsavedWork, staleSinceLoad, confirmationOpen = false) => {
-    update(save, confirmationOpen, { save: { hasUnsavedWork }, sync: { staleSinceLoad } });
+  const render = (hasChangesToWrite, confirmationOpen = false) => {
+    update(save, confirmationOpen, { save: { hasChangesToWrite } });
     return accented;
   };
-  assert.equal(render(true, false), true);
-  assert.equal(render(true, true), false, 'a sync conflict removes the accent');
-  assert.equal(render(true, true), false, 'another edit while stale keeps it neutral');
-  assert.equal(render(true, true, true), false);
-  assert.equal(render(true, true), false, 'closing a confirmation while stale keeps it neutral');
-  assert.equal(render(false, false), false, 'accepting latest leaves a clean draft');
-  assert.equal(render(true, false), true, 'editing the accepted draft restores the accent');
-  assert.equal(render(true, false, true), false);
+  assert.equal(render(false), false);
+  assert.equal(render(true), true);
+  assert.equal(render(true, true), false);
   save.disabled = true;
-  assert.equal(render(true, false), false);
+  assert.equal(render(true), false);
   assert.doesNotMatch(shell + read('options-editor.js'), /btn-primary/);
 });
 
@@ -66,4 +61,11 @@ test('locale messages leave leading status glyphs to the options renderer', () =
 test('the command prompt and textarea share the browser focus outline', () => {
   assert.match(css[1], /\.options-editor-command-box:focus-within\s*\{\s*outline: auto -webkit-focus-ring-color;\s*\}/);
   assert.match(css[1], /\.options-editor-command-box \.options-editor-control:focus\s*\{\s*outline: none;\s*\}/);
+});
+
+test('hovering an unselected page card does not give it the selected outline', () => {
+  const hover = '.replica-page-card:hover { background: var(--panel); }';
+  const selected = '.replica-page-card[aria-current="page"] { border-color: var(--outline); background: var(--selected); }';
+  assert.ok(css[2].includes(hover));
+  assert.ok(css[2].indexOf(selected) > css[2].indexOf(hover));
 });
