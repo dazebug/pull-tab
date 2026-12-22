@@ -450,7 +450,7 @@
     "message": "没有 Claude 输入。"
   },
   "ext_d_editor_exampleCdNote": {
-    "message": "此处用 $ARG1$ 作为 {cd} 的示例位置。实际位置由应用使用 zoxide 和设置的基础目录决定。",
+    "message": "此处用 $ARG1$ 作为 {cd} 的示例位置。实际位置由应用使用 zoxide 和仓库文件夹设置决定。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -542,10 +542,10 @@
     "message": "这条命令被编辑过，所以原样保留 — z {repo} 不是它的第一个子句，要安全地重写就得解析 shell。如果你想要同样的回退，请自行把开头的跳转换成 {cd}。"
   },
   "ext_migration_v1_describe": {
-    "message": "命令以 {cd} 而不是 z {repo} 开头。{cd} 用 zoxide 只跳转到与仓库名称完全相同的文件夹 — z 还可能跳进名称中仅仅包含仓库名的工作树。如果你在 Pull Tab 应用中设置了仓库基准文件夹，跳转失败时会回退到该文件夹，并在仓库不存在时克隆它。"
+    "message": "命令以 {cd} 而不是 z {repo} 开头。{cd} 用 zoxide 只跳转到与仓库名称完全相同的文件夹 — z 还可能跳进名称中仅仅包含仓库名的工作树。如果你在 Pull Tab 应用中设置了仓库文件夹，跳转失败时会回退到该文件夹，并在仓库不存在时克隆它。"
   },
   "ext_migration_v1_prefixDescribe": {
-    "message": "你的命令在跳转之后还有内容。跳转现在只会落到与仓库名称完全相同的文件夹；设置了基准文件夹时，失败的跳转会落到它下面的仓库文件夹，或者一个新克隆的位置 — 接受之前请确认这条命令的其余部分在那里运行是安全的。"
+    "message": "你的命令在跳转之后还有内容。跳转现在只会落到与仓库名称完全相同的文件夹；设置了仓库文件夹时，失败的跳转会落到它下面的仓库，或者一个新克隆的位置 — 接受之前请确认这条命令的其余部分在那里运行是安全的。"
   },
   "ext_migration_v2_describe": {
     "message": "此版本会为 PR 和 Issue 列表页添加独立按钮，不会重写现有命令。"
@@ -589,7 +589,7 @@
     "message": "main 分支"
   },
   "ext_section_pr_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 应用会从它的仓库基准文件夹设置填充，因此在每个页面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 编号，仅数字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合并的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合并进去的那个分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 换成 _）</span>"
+    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 应用会用 zoxide 和仓库文件夹设置填充，因此在每个页面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 编号，仅数字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合并的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合并进去的那个分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 换成 _）</span>"
   },
   "ext_section_prList_variables": {
     "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 由应用填充）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 编号，仅数字）</span> — 列表页没有 <code>{branch}</code> 或 <code>{base}</code>；使用 <code>gh pr checkout {number}</code> 在本地解析分支。"
@@ -1114,10 +1114,10 @@
     "message": "更新 main"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "在仓库文件夹中切换到 PR 分支。"
+    "message": "在仓库文件夹中切换到 PR 分支；该分支已在工作树中时，则进入那个工作树。"
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "切换到 PR 分支后启动 Claude。"
+    "message": "切换到 PR 分支或进入它的工作树，然后启动 Claude。"
   },
   "ext_preset_description_pr_worktree": {
     "message": "打开 PR 专用文件夹，没有则新建。"
@@ -1135,7 +1135,7 @@
     "message": "载入议题正文和评论。"
   },
   "ext_preset_description_issue_startWork": {
-    "message": "为议题创建专用文件夹和分支，然后启动 Claude。"
+    "message": "在议题专用文件夹和分支中启动 Claude，没有则新建。"
   },
   "ext_preset_description_terminal": {
     "message": "在仓库文件夹中打开终端。"

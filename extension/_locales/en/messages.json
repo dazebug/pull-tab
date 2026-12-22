@@ -450,7 +450,7 @@
     "message": "No Claude inputs."
   },
   "ext_d_editor_exampleCdNote": {
-    "message": "Here {cd} enters $ARG1$ as an example. The app chooses the real location with zoxide and the configured base directory.",
+    "message": "Here {cd} enters $ARG1$ as an example. The app chooses the real location with zoxide and its Repository folder setting.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -542,10 +542,10 @@
     "message": "This command was edited, so it is left exactly as it is — z {repo} is not its first clause, and rewriting it safely would mean parsing the shell. Replace the leading jump with {cd} yourself if you want the same fallbacks."
   },
   "ext_migration_v1_describe": {
-    "message": "The command opens with {cd} instead of z {repo}. {cd} jumps with zoxide only to a folder named exactly like the repository, where z could also land in a worktree whose name merely contains it. If you have set a repository base folder in the Pull Tab app, a failed jump now falls back to that folder and clones the repository when it is not there."
+    "message": "The command opens with {cd} instead of z {repo}. {cd} jumps with zoxide only to a folder named exactly like the repository, where z could also land in a worktree whose name merely contains it. If you have set a repository folder in the Pull Tab app, a failed jump now falls back to that folder and clones the repository when it is not there."
   },
   "ext_migration_v1_prefixDescribe": {
-    "message": "Your command continues after the jump. The jump now lands only in a folder named exactly like the repository, and with a base folder set, a failed jump lands in the repository folder underneath it, or in a fresh clone — make sure the rest of this command is safe to run there before accepting it."
+    "message": "Your command continues after the jump. The jump now lands only in a folder named exactly like the repository, and with a repository folder set, a failed jump lands in the repository underneath it, or in a fresh clone — make sure the rest of this command is safe to run there before accepting it."
   },
   "ext_migration_v2_describe": {
     "message": "This generation adds separate buttons for PR and issue list pages; existing commands are not rewritten."
@@ -589,7 +589,7 @@
     "message": "main branch"
   },
   "ext_section_pr_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — the app fills this in from its repository base folder setting, so it works on every page)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR number, digits only)</span> <code>{branch}</code> <span class=\"faint\">(head — the branch being merged)</span> <code>{base}</code> <span class=\"faint\">(base — the branch it merges into)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(branch with / replaced by _)</span>"
+    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — the app fills this in with zoxide and its Repository folder setting, so it works on every page)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR number, digits only)</span> <code>{branch}</code> <span class=\"faint\">(head — the branch being merged)</span> <code>{base}</code> <span class=\"faint\">(base — the branch it merges into)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(branch with / replaced by _)</span>"
   },
   "ext_section_prList_variables": {
     "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — filled in by the app)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR number, digits only)</span> — a list page has no <code>{branch}</code> or <code>{base}</code>; use <code>gh pr checkout {number}</code> to resolve the branch locally."
@@ -1114,10 +1114,10 @@
     "message": "Update main"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "Switch to the PR branch in the repository folder."
+    "message": "Switch to the PR branch in the repository folder, or enter the worktree that already has it."
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "Switch to the PR branch, then start Claude."
+    "message": "Switch to the PR branch or enter its worktree, then start Claude."
   },
   "ext_preset_description_pr_worktree": {
     "message": "Open a dedicated folder for the PR, creating it if needed."
@@ -1135,7 +1135,7 @@
     "message": "Load the issue body and comments."
   },
   "ext_preset_description_issue_startWork": {
-    "message": "Create a dedicated folder and branch for the issue, then start Claude."
+    "message": "Open a dedicated folder and branch for the issue, creating them if needed, then start Claude."
   },
   "ext_preset_description_terminal": {
     "message": "Open a terminal in the repository folder."

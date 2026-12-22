@@ -450,7 +450,7 @@
     "message": "Claude への入力はありません。"
   },
   "ext_d_editor_exampleCdNote": {
-    "message": "ここでは例として {cd} が $ARG1$ に移動します。実際の場所はアプリが zoxide と設定済みのベースディレクトリを使って決めます。",
+    "message": "ここでは例として {cd} が $ARG1$ に移動します。実際の場所はアプリが zoxide とリポジトリフォルダの設定を使って決めます。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -542,10 +542,10 @@
     "message": "このコマンドは編集されているため、そのままにしてあります — z {repo} が最初の節ではなく、安全に書き換えるにはシェルを解析する必要があります。同じフォールバックが必要なら、先頭の移動を {cd} にご自身で置き換えてください。"
   },
   "ext_migration_v1_describe": {
-    "message": "コマンドが z {repo} ではなく {cd} で始まります。{cd} は zoxide で、リポジトリとまったく同じ名前のフォルダにだけ移動します — z は名前にリポジトリ名を含むだけのワークツリーにも移動することがあります。Pull Tab アプリでリポジトリのベースフォルダを設定している場合は、移動が失敗したときにそのフォルダへフォールバックし、リポジトリがなければ clone します。"
+    "message": "コマンドが z {repo} ではなく {cd} で始まります。{cd} は zoxide で、リポジトリとまったく同じ名前のフォルダにだけ移動します — z は名前にリポジトリ名を含むだけのワークツリーにも移動することがあります。Pull Tab アプリでリポジトリフォルダを設定している場合は、移動が失敗したときにそのフォルダへフォールバックし、リポジトリがなければ clone します。"
   },
   "ext_migration_v1_prefixDescribe": {
-    "message": "このコマンドは移動のあとも続きます。移動先はリポジトリとまったく同じ名前のフォルダだけになり、ベースフォルダを設定していると、移動が失敗したときの着地点はその下のリポジトリのフォルダか、新しく clone した場所になります — 受け入れる前に、残りのコマンドがそこで実行されても安全か確認してください。"
+    "message": "このコマンドは移動のあとも続きます。移動先はリポジトリとまったく同じ名前のフォルダだけになり、リポジトリフォルダを設定していると、移動が失敗したときの着地点はその下のリポジトリか、新しく clone した場所になります — 受け入れる前に、残りのコマンドがそこで実行されても安全か確認してください。"
   },
   "ext_migration_v2_describe": {
     "message": "この世代では PR と Issue のリストページ用に別のボタンを追加し、既存のコマンドは書き換えません。"
@@ -589,7 +589,7 @@
     "message": "main ブランチ"
   },
   "ext_section_pr_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリがリポジトリのベースフォルダ設定から埋めるので、どのページでも動きます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR 番号、数字のみ)</span> <code>{branch}</code> <span class=\"faint\">(head — マージされるブランチ)</span> <code>{base}</code> <span class=\"faint\">(base — マージ先のブランチ)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(ブランチの / を _ に置き換えたもの)</span>"
+    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが zoxide とリポジトリフォルダの設定で埋めるので、どのページでも動きます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR 番号、数字のみ)</span> <code>{branch}</code> <span class=\"faint\">(head — マージされるブランチ)</span> <code>{base}</code> <span class=\"faint\">(base — マージ先のブランチ)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(ブランチの / を _ に置き換えたもの)</span>"
   },
   "ext_section_prList_variables": {
     "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが埋めます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR 番号、数字のみ)</span> — リストページには <code>{branch}</code> と <code>{base}</code> がありません。ブランチをローカルで解決するには <code>gh pr checkout {number}</code> を使います。"
@@ -1114,10 +1114,10 @@
     "message": "main を更新"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "リポジトリのフォルダーで PR のブランチに切り替えます。"
+    "message": "リポジトリのフォルダーで PR のブランチに切り替えます。ワークツリーで使用中なら、そのフォルダーに移動します。"
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "PR のブランチに切り替えてから Claude を起動します。"
+    "message": "PR のブランチに切り替えるか、そのワークツリーに移動してから Claude を起動します。"
   },
   "ext_preset_description_pr_worktree": {
     "message": "PR 専用のフォルダーを開きます。なければ作成します。"
@@ -1135,7 +1135,7 @@
     "message": "Issue の本文とコメントを読み込みます。"
   },
   "ext_preset_description_issue_startWork": {
-    "message": "Issue 専用のフォルダーとブランチを作成して Claude を起動します。"
+    "message": "Issue 専用のフォルダーとブランチで Claude を起動します。なければ作成します。"
   },
   "ext_preset_description_terminal": {
     "message": "リポジトリのフォルダーでターミナルを開きます。"

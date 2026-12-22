@@ -68,7 +68,7 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 <details>
 <summary>More on the settings window</summary>
 
-- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press any Pull Tab button once; the recorded request means an extension context reached the app, not that its command succeeded.
+- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press a button that runs a command once. The orange can only opens the button editor. The recorded request means an extension context reached the app, not that its command succeeded.
 - **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
@@ -265,7 +265,7 @@ Every preset opens with `{cd}`, the clause that moves into the repository. The a
 | not set | the zoxide jump — into the folder zoxide has recorded under exactly the name `{repo}`, ignoring case |
 | `<base>` | the zoxide jump, falling back to `<base>/{repo}` **if that is a git repository**, falling back to `gh repo clone {owner}/{repo} <base>/{repo}` |
 
-The jump is tried first, so a folder it finds is never overridden. With a base directory, a repository found neither way is cloned with `gh repo clone`, using your `gh` protocol and authentication settings. The base directory is stored only on this Mac, never in the synced extension settings.
+The jump is tried first, so a folder it finds is never overridden. With a repository folder, a repository found neither way is cloned with `gh repo clone`, using your `gh` protocol and authentication settings. The repository folder is stored only on this Mac, never in the synced extension settings.
 
 <details>
 <summary>Using zoxide</summary>
@@ -277,11 +277,11 @@ brew install zoxide
 echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 ```
 
-The commands run the `zoxide` executable, so z.sh and its ports don't count. zoxide learns the directories you visit, so a repository you have never `cd`'d into isn't in its database yet — until it is, the jump fails, which is exactly what the base directory covers. With a base directory set, the GitHub pane notes that a missing `zoxide` still leaves the fallback available.
+The commands run the `zoxide` executable, so z.sh and its ports don't count. zoxide learns the directories you visit, so a repository you have never `cd`'d into isn't in its database yet — until it is, the jump fails, which is exactly what the repository folder covers. With a repository folder set, the GitHub pane notes that a missing `zoxide` still leaves the fallback available.
 
 The jump asks `zoxide query --list` for the folders zoxide has recorded under the repository's name and enters the highest-ranked one whose name is exactly `{repo}`, ignoring case. That is deliberately not `z {repo}`: zoxide matches `{repo}` anywhere in a folder's name and prefers the more recently used match, so `z` can land in a `{repo}-<branch>` worktree the presets create next to the checkout — and from inside the checkout itself it always goes somewhere else, because `z` skips the current directory. A clone kept under a different folder name isn't found by the jump either.
 
-A freshly installed zoxide has an empty database, so the jump prints `zoxide has not recorded a directory named {repo}`, exits non-zero, and nothing after the first `&&` runs. The command *was* delivered and the failure happened inside your shell, so the button still reports success and that message in the terminal is the only sign. A missing zoxide (`command not found`) fails the same way, and the base directory covers both.
+A freshly installed zoxide has an empty database, so the jump prints `zoxide has not recorded a directory named {repo}`, exits non-zero, and nothing after the first `&&` runs. The command *was* delivered and the failure happened inside your shell, so the button still reports success and that message in the terminal is the only sign. A missing zoxide (`command not found`) fails the same way, and the repository folder covers both.
 
 The middle step checks that `<base>/{repo}` really is a git repository rather than just entering it. A directory that exists but isn't a checkout — an empty folder left over from an interrupted clone, a scratch directory — would otherwise pass for "found it", and the rest of the command (`git fetch`, `git checkout`) would run there. When the check fails, git says so on screen (`fatal: not a git repository`) and the clone step takes over; if that folder isn't empty, the clone stops with `destination path ... already exists and is not an empty directory` rather than touching what's in it.
 
@@ -434,7 +434,7 @@ zoxide has no folder of exactly that name: you haven't `cd`'d into the repositor
 <details>
 <summary><b><code>command not found: zoxide</code></b></summary>
 
-Make sure zoxide is installed, your terminal uses a login shell that has it on its `PATH`, and `eval "$(zoxide init zsh)"` (or your shell's equivalent) is in your shell config — without the init line zoxide never learns new folders. A base folder covers this case too, since a missing zoxide fails the same way an empty database does.
+Make sure zoxide is installed, your terminal uses a login shell that has it on its `PATH`, and `eval "$(zoxide init zsh)"` (or your shell's equivalent) is in your shell config — without the init line zoxide never learns new folders. A repository folder covers this case too, since a missing zoxide fails the same way an empty database does.
 
 </details>
 

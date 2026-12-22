@@ -69,7 +69,7 @@ cd pull-tab
 <details>
 <summary>設定視窗補充說明</summary>
 
-- **首次安裝指南**：應用程式會在啟動時檢查並修復 Native Host 註冊。載入擴充功能後，請開啟 GitHub PR 頁面並按一次 Pull Tab 按鈕。記錄到要求只代表擴充功能的執行環境抵達應用程式，不代表命令已成功執行。
+- **首次安裝指南**：應用程式會在啟動時檢查並修復 Native Host 註冊。載入擴充功能後，請開啟 GitHub PR 頁面並按一次會執行指令的 Pull Tab 按鈕。橘色易開罐只會開啟按鈕編輯器。記錄到要求只代表擴充功能的執行環境抵達應用程式，不代表命令已成功執行。
 - 「一般」底部的**說明**會顯示版本、最近一次擴充功能要求、Native Host、應用程式通訊端、所選終端機，以及登入 shell 找到的工具。使用 cmux 時，可按[複製 cmux 設定並開啟檔案]或[再次檢查 cmux 狀態]。 Rex 會顯示下列其中一種狀態：**Rex 未安裝**、**無法連線至 Rex**、**前景分頁需要 Remote Control**、**可連線**。
 - **權限與問題**：需要處理 iTerm2 自動化、cmux 通訊端存取或 Warp 輔助使用權限時，問題區會顯示問題區塊。cmux 存取遭拒不會被視為「未執行」。cmux 通訊端控制建議使用 automation 模式；password 與 allowAll 也可使用。
 - **Warp claude 輸入**：只有需要鍵入 claude 輸入的按鈕才需要輔助使用權限。隨附且設定 claude 輸入的四個預設都走這條路徑。傳送期間必須讓 Warp 分頁保持在畫面上；沒有權限時，應用程式會在開啟分頁前拒絕該按鈕。
@@ -266,7 +266,7 @@ git pull --ff-only
 | 未設定 | zoxide 跳轉：進入 zoxide 記錄中名稱恰好為 `{repo}` 的資料夾，不分大小寫 |
 | `<base>` | 先嘗試 zoxide 跳轉；若未成功，再嘗試進入 `<base>/{repo}`（**前提是它是 git 儲存庫**）；仍未成功時，才執行 `gh repo clone {owner}/{repo} <base>/{repo}` |
 
-跳轉會最先嘗試，所以它找到的資料夾絕不會被取代。有設定基準資料夾時，兩種方式都找不到的儲存庫會用 `gh repo clone` 複製，並沿用你在 `gh` 中的協定與驗證設定。基準資料夾只儲存在這台 Mac 上，絕不會寫進同步的擴充功能設定。
+跳轉會最先嘗試，所以它找到的資料夾絕不會被取代。有設定儲存庫資料夾時，兩種方式都找不到的儲存庫會用 `gh repo clone` 複製，並沿用你在 `gh` 中的協定與驗證設定。儲存庫資料夾只儲存在這台 Mac 上，絕不會寫進同步的擴充功能設定。
 
 <details>
 <summary>使用 zoxide</summary>
@@ -278,11 +278,11 @@ brew install zoxide
 echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 ```
 
-這些指令執行的是 `zoxide` 可執行檔，所以 z.sh 及其移植版都不算數。zoxide 會記住你造訪過的目錄，因此從沒 `cd` 進去過的儲存庫還不在它的資料庫裡；在那之前跳轉都會失敗，而這正是基準資料夾要涵蓋的情況。設定了基準資料夾後，GitHub 項目會說明缺少 `zoxide` 時仍有替代路徑。
+這些指令執行的是 `zoxide` 可執行檔，所以 z.sh 及其移植版都不算數。zoxide 會記住你造訪過的目錄，因此從沒 `cd` 進去過的儲存庫還不在它的資料庫裡；在那之前跳轉都會失敗，而這正是儲存庫資料夾要涵蓋的情況。設定了儲存庫資料夾後，GitHub 項目會說明缺少 `zoxide` 時仍有替代路徑。
 
 跳轉會用 `zoxide query --list` 查出 zoxide 以該儲存庫名稱記錄的資料夾，並進入其中名稱恰好為 `{repo}`（不分大小寫）、排名最高的那一個。這裡刻意不用 `z {repo}`：zoxide 會在資料夾名稱的任何位置比對 `{repo}`，並偏好最近用過的相符結果，所以 `z` 可能跳進由預設建立在本機儲存庫旁的 `{repo}-<branch>` 工作樹；而在本機儲存庫目錄內執行時，由於 `z` 會略過目前的目錄，一定會跳到別的地方。以不同資料夾名稱存放的複本，跳轉也找不到。
 
-剛安裝的 zoxide 資料庫是空的，所以跳轉會印出 `zoxide has not recorded a directory named {repo}` 並以非零狀態結束，第一個 `&&` 之後的內容都不會執行。指令*確實*已送達，失敗發生在你的 shell 裡，所以按鈕仍會回報成功，終端機裡的那則訊息是唯一的線索。缺少 zoxide（`command not found`）也會以同樣的方式失敗，而基準資料夾兩種情況都能涵蓋。
+剛安裝的 zoxide 資料庫是空的，所以跳轉會印出 `zoxide has not recorded a directory named {repo}` 並以非零狀態結束，第一個 `&&` 之後的內容都不會執行。指令*確實*已送達，失敗發生在你的 shell 裡，所以按鈕仍會回報成功，終端機裡的那則訊息是唯一的線索。缺少 zoxide（`command not found`）也會以同樣的方式失敗，而儲存庫資料夾兩種情況都能涵蓋。
 
 中間那一步會先確認 `<base>/{repo}` 真的是 git 儲存庫，而不是直接進入。否則，存在但不是 git 儲存庫的目錄（例如中斷的複製留下的空資料夾，或臨時用的目錄）也會被當成「找到了」，指令的其餘部分（`git fetch`、`git checkout`）就會在那裡執行。檢查失敗時，git 會在畫面上說明（`fatal: not a git repository`），接著由複製步驟接手；如果那個資料夾不是空的，複製會以 `destination path ... already exists and is not an empty directory` 停止，不會動到裡面的內容。
 
@@ -435,7 +435,7 @@ zoxide 沒有名稱完全相同的資料夾：你在安裝 zoxide 之後還沒�
 <details>
 <summary><b><code>command not found: zoxide</code></b></summary>
 
-請確認 zoxide 已安裝、終端機使用的登入 shell 的 `PATH` 中有它，而且 shell 設定中有 `eval "$(zoxide init zsh)"`（或你所用 shell 的對應寫法）。少了這行初始化，zoxide 永遠學不到新的資料夾。基準資料夾同樣能涵蓋這種情況，因為缺少 zoxide 時的失敗方式與資料庫為空時相同。
+請確認 zoxide 已安裝、終端機使用的登入 shell 的 `PATH` 中有它，而且 shell 設定中有 `eval "$(zoxide init zsh)"`（或你所用 shell 的對應寫法）。少了這行初始化，zoxide 永遠學不到新的資料夾。儲存庫資料夾同樣能涵蓋這種情況，因為缺少 zoxide 時的失敗方式與資料庫為空時相同。
 
 </details>
 

@@ -98,8 +98,8 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "關閉首次安裝指南：%@。";
 "app.setup.install.github.complete" = "連線已確認。";
 "app.setup.install.github.completeTitle" = "已收到第一筆 GitHub 要求";
-"app.setup.install.github.pending" = "安裝後，請在 GitHub 提取要求頁面按下 Pull Tab 按鈕。要求送達 App 後即可確認連線。";
-"app.setup.install.github.pendingTitle" = "在 GitHub 提取要求頁面按一次按鈕";
+"app.setup.install.github.pending" = "安裝後，請在 GitHub 提取要求頁面按下會執行指令的 Pull Tab 按鈕。要求送達 App 後即可確認連線。橘色易開罐只會開啟按鈕編輯器。";
+"app.setup.install.github.pendingTitle" = "從 GitHub 提取要求頁面執行指令";
 "app.setup.install.step.done" = "已完成";
 "app.setup.install.nativeHost.complete" = "App 每次啟動時都會檢查並修復此註冊。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host 尚未註冊。App 會在啟動時檢查並修復，但這次未能完成。";

@@ -27,11 +27,11 @@ const extension = path.join(__dirname, '..', 'extension');
 // the pin and this command keeps judging structure.
 const CATALOGUE_BASELINE_HASHES = {
   locales: {
-    en: 'dbeab892d6eee8f630af55d0a1848d23031f176d7ee912ae80d5f91832e1cfc9',
-    ja: '686ec24a72a1e7bbb8dbecbef700130bc579632fd3b0f379b820aa1e665ef66a',
-    ko: 'be04ead017791b4dc456a4627c5e7600edf6db60709ee2176c6858014915ce19',
-    'zh-Hans': 'd5fae60c026b85d0ccb8f2e1d33537b35970b0ef8e6f8263f7ef330ae8218bf1',
-    'zh-Hant': '4ca25503904ad69bd9775987eae6a83872e66b404d165ebf76b22a66fd704db9',
+    en: 'aaf7cc980106a5443dc2ea5dc13d36cae65cc62bc38d905c7705865e8e5e0027',
+    ja: '49ed5cd252f2a0112c6f180fd0d18f9102c11f1f5078fec9d65878cfcb143333',
+    ko: 'dac2b9ff366b0a610d681a95c2ed82a159197c16915a5221323a7f06f84312bc',
+    'zh-Hans': '68c508c8ddb8c5c93341210dc46d65d813a29a652c1b4120de01ffc48b173080',
+    'zh-Hant': '17c9a750870d2f8b181ea957dc8eec3c1d0af8b2e493fac295529324691c6504',
   },
 };
 
