@@ -90,7 +90,7 @@ const LIST_BUTTON_ROW_CLASS = 'terminal-list-btn-row';
 const LIST_RESULT_BADGE_CLASS = 'terminal-list-result-badge';
 const nativeListCheckboxVisibility = new WeakMap();
 let listSelectionState = null;
-let listRun = null;
+const listRuns = new Map();
 
 function listRowElementFor(anchor) {
   return anchor.closest(LIST_ROW_SELECTOR);
@@ -309,9 +309,9 @@ function syncListSelectionControls(kind, rows, mode) {
   listSelectionState = { kind, mode, rows };
 }
 
-function clearListBatchResult() {
-  if (listRun?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
-  listRun = null;
+function clearListBatchResult(search) {
+  if (listRuns.get(search)?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
+  listRuns.delete(search);
   document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}, .terminal-list-result-summary`)
     .forEach(node => node.remove());
 }
@@ -519,7 +519,7 @@ function createListSummary(run, copy) {
   close.textContent = '×';
   close.setAttribute('aria-label', failureControls.close());
   close.className = 'terminal-list-summary-close';
-  onUserClick(close, clearListBatchResult);
+  onUserClick(close, () => clearListBatchResult(run.search));
   const content = document.createElement('div');
   content.className = 'terminal-list-summary-content';
   const line = document.createElement('div');
@@ -549,9 +549,13 @@ function pageURLIdentity(href) {
   return url.pathname + url.search;
 }
 
+function currentListRun() {
+  return listRuns.get(pageURLIdentity(location.href));
+}
+
 function paintListResults(rows) {
-  const run = listRun;
-  if (!run?.copy || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+  const run = currentListRun();
+  if (!run?.copy) return;
   const firstPaint = !Object.hasOwn(run, 'summary');
   for (const row of rows) {
     const result = run.byKey.get(row.key);
@@ -575,9 +579,9 @@ function paintListResults(rows) {
 }
 
 async function finishListRun(run, kind, selected, items, refusal) {
-  if (listRun !== run) return;
+  if (listRuns.get(run.search) !== run) return;
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
-  const onSendingSearch = () => listRun === run && pageURLIdentity(run.href) === pageURLIdentity(location.href);
+  const onSendingSearch = () => currentListRun() === run;
   const current = onSendingSearch() ? readListSelection(document, expectedKind) : null;
   const repair = current && listSelectionRepair(selected, current.selected, items);
   let repaired = false;
@@ -600,6 +604,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
   run.copy = listSummaryText(run);
+  onUrlChange();
   if (onSendingSearch()) {
     paintListResults(readListSelection(document, expectedKind).rows);
     refreshListSelectionCount(kind);
@@ -858,22 +863,20 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
   return split;
 }
 
-// Pending requests belong to a list, while results belong to the search that sent them.
-const pendingListRuns = new Set();
-
 function listRunKey(target) {
   return JSON.stringify([target?.owner, target?.repo, target?.kind]);
 }
 
 function listRunPending(view, target = pageTargetOfUrl(location.href)) {
-  return view.list && pendingListRuns.has(listRunKey(target));
+  if (!view.list) return false;
+  const key = listRunKey(target);
+  return [...listRuns.values()].some(run => run.pending && run.listKey === key);
 }
 
 function shownPhase(view, target = pageTargetOfUrl(location.href)) {
   const identity = drawingIdentityOn(view, target);
   const phase = splitButtonRuns.phaseOf(identity);
-  if (view.list && phase !== 'busy' &&
-      (listRun?.identity !== identity || pageURLIdentity(listRun.href) !== pageURLIdentity(location.href))) return null;
+  if (view.list && phase !== 'busy' && currentListRun()?.identity !== identity) return null;
   return phase;
 }
 
@@ -931,8 +934,6 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  const pendingKey = view.list ? listRunKey(target) : null;
-  if (pendingKey) pendingListRuns.add(pendingKey);
   let batchRun;
   let settled = false;
   try {
@@ -941,9 +942,12 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     }
     let batch;
     if (view.list) {
+      onUrlChange();
+      const search = pageURLIdentity(href);
+      clearListBatchResult(search);
+      batchRun = { search, identity: run.identity, listKey: listRunKey(target), pending: true };
+      listRuns.set(search, batchRun);
       refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
-      clearListBatchResult();
-      batchRun = listRun = Object.assign(run, { href });
     }
     let phase = 'done';
     let reason = null;
@@ -981,8 +985,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       }
     }
     if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
-    if (pendingKey) pendingListRuns.delete(pendingKey);
-    if (view.list && pageURLIdentity(href) !== pageURLIdentity(location.href)) splitButtonRuns.clear(run.identity, token);
+    if (batchRun) batchRun.pending = false;
+    if (batchRun && currentListRun() !== batchRun) splitButtonRuns.clear(run.identity, token);
     else splitButtonRuns.finish(run.identity, token, phase, reason);
     repaintSplitButtons();
     onUrlChange();
@@ -1005,7 +1009,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     settled = true;
   } finally {
     if (!settled) {
-      if (pendingKey) pendingListRuns.delete(pendingKey);
+      if (batchRun) batchRun.pending = false;
       splitButtonRuns.clear(run.identity, token);
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
       if (popover?.sending) settleNoteSend(popover, 'error', typed);
@@ -1478,7 +1482,8 @@ function onUrlChange() {
   if (location.href === lastUrl) return;
   hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
-    if (listRun?.summary !== undefined && pageURLIdentity(listRun.href) === pageURLIdentity(lastUrl)) clearListBatchResult();
+    const departing = pageURLIdentity(lastUrl);
+    if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
     dismissFailureNotice();
     pendingFailureNotice = null;
   }

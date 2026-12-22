@@ -333,14 +333,15 @@ function listPage({ native = true, acceptsClick = true } = {}) {
     lastUrl = location.href;
     lastTarget = pageTargetOfUrl(location.href);
     readListSelection = () => ({ rows, mode: selectionMode, selected: rows.filter(row => row.control.checked) });
-    listRun = { href: location.href };
+    const sendingSearch = pageURLIdentity(location.href);
+    listRuns.set(sendingSearch, { search: sendingSearch });
   `);
   const items = [{ key: 'o/r/pr/7', success: true }, {
     key: 'o/r/pr/8', success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
   }];
   context.snapshot = context.rows.map(({ key }) => ({ key }));
   context.items = items;
-  return { ...harness, row, items, summaryAnchor, finish: async () => { await run("finishListRun(listRun, 'pr-list', snapshot, items)"); return run("listRun?.copy"); } };
+  return { ...harness, row, items, summaryAnchor, finish: async () => { await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, items)"); return run("listRuns.get(sendingSearch)?.copy"); } };
 }
 
 test('note Enter sends once and ignores composition, untrusted events, and key repeat', async () => {
@@ -447,14 +448,14 @@ test('leaving a search with painted results discards them even on return', async
   const { run, context, finish, summaryAnchor } = listPage();
   await finish();
   const summary = summaryAnchor.summary;
-  run('previousRun = listRun');
+  run('previousRun = listRuns.get(sendingSearch)');
   context.location.href += '?page=2';
   run('onUrlChange()');
   assert.equal(summary.isConnected, false);
   await run("finishListRun(previousRun, 'pr-list', snapshot, items)");
   context.location.href = 'https://github.com/o/r/pulls';
   run('onUrlChange(); paintListResults(rows)');
-  assert.equal(run('listRun'), null);
+  assert.equal(run('listRuns.has(sendingSearch)'), false);
   assert.equal(summary.isConnected, false);
 });
 
@@ -479,7 +480,7 @@ test('row badges use the innermost exact row number and render app-provided name
 
 test('a request-wide refusal has only a summary, and all opened has only a live count and badges', async () => {
   const refused = listPage();
-  await refused.run("finishListRun(listRun, 'pr-list', snapshot, [], { failure_code: 'app_unreachable', command_not_sent: true })");
+  await refused.run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { failure_code: 'app_unreachable', command_not_sent: true })");
   assert.match(refused.summaryAnchor.summary.textContent, /Could not open Pull Tab/);
   assert.ok(refused.summaryAnchor.summary);
   assert.ok(refused.context.rows.every(row => !row.anchor.badge));
@@ -510,8 +511,8 @@ test('raw app errors go last in row tooltips and appear in request-wide summarie
   const badge = context.rows[1].anchor.badge;
   assert.ok(badge.title.endsWith('\n' + raw));
   assert.ok(!badge.attributes['aria-label'].includes(raw));
-  await run(`listRun = { href: location.href };
-    finishListRun(listRun, 'pr-list', snapshot, [], { error: ${JSON.stringify(raw)} })`);
+  await run(`listRuns.set(sendingSearch, { search: sendingSearch });
+    finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { error: ${JSON.stringify(raw)} })`);
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   assert.ok(descendants(summaryAnchor.summary).some(node => node.tag === 'small' && node.textContent === raw));
 });
@@ -521,13 +522,13 @@ test('a fragment change keeps the list run and a query change leaves its note an
   context.location.href += '#anchor';
   assert.ok(await finish());
   run('onUrlChange()');
-  assert.ok(run('listRun'));
+  assert.ok(run('listRuns.get(sendingSearch)'));
   run("view.action = LIST_BATCH_ACTION; view.list = true; view.kind = 'pr-list'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view); listSelectionState = { rows: [] };");
   context.location.href = 'https://github.com/o/r/pulls?page=2';
   run('onUrlChange()');
   assert.ok(run('notePopover'));
   assert.ok(run('listSelectionState'));
-  assert.equal(run('listRun'), null);
+  assert.equal(run('listRuns.has(sendingSearch)'), false);
 });
 
 test('transition to native clicks only controls that differ from the carried selection', () => {
@@ -585,7 +586,7 @@ test('a reply before reconciliation waits for the sending search without changin
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
-  assert.ok(run('listRun.copy'));
+  assert.ok(run('listRuns.get(sendingSearch).copy'));
   run('onUrlChange()');
   context.location.href = 'https://github.com/o/r/pulls';
   run('onUrlChange(); paintListResults(rows)');
@@ -604,7 +605,7 @@ test('a query change during native repair defers publication until the sending s
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
-  assert.ok(run('listRun.copy'));
+  assert.ok(run('listRuns.get(sendingSearch).copy'));
   run('onUrlChange()');
   context.location.href = 'https://github.com/o/r/pulls';
   run('onUrlChange(); paintListResults(rows)');
@@ -664,7 +665,7 @@ for (const { label, second, kind, showsTitles } of [
     });
     items[1] = { ...second, key: items[1].key, success: false };
     await finish();
-    assert.equal(run('listResultSummary(listRun.items, listRun.refusal, listRun.repaired).kind'), kind);
+    assert.equal(run('listResultSummary(listRuns.get(sendingSearch).items, listRuns.get(sendingSearch).refusal, listRuns.get(sendingSearch).repaired).kind'), kind);
 
     const title = 'Could not find Rex on this Mac';
     const verify = () => {
@@ -765,7 +766,7 @@ test('native repair rereads the row key before every click', async () => {
   await finish();
   assert.equal(recycled.control.checked, true);
   assert.equal(recycled.control.clicks, 0);
-  assert.equal(run('listRun.repaired'), false);
+  assert.equal(run('listRuns.get(sendingSearch).repaired'), false);
 });
 
 test('fragment navigation keeps an existing notice and one deferred by a note', async () => {
@@ -1330,7 +1331,7 @@ test('an unexpected exception after start releases the page and drawing locks', 
   assert.equal(split.children[0].dataset.phase, '');
   assert.equal(split.children[0].disabled, false);
   assert.equal(split.children[1].disabled, false);
-  assert.equal(run('pendingListRuns.size'), 0);
+  assert.equal(run('[...listRuns.values()].filter(run => run.pending).length'), 0);
 });
 
 test('a list stays locked across X to Y to X and preserves a draft written after the reply', async () => {
@@ -1515,3 +1516,55 @@ test('the result marker blocks a repeat only in the search that sent it', async 
   await button.events.click(trustedClick);
   assert.equal(requests, 2);
 });
+
+for (const scenario of ['PR reply after issue send', 'PR reply before issue send', 'two PR searches']) {
+  test(`unseen list results survive ${scenario}`, async () => {
+    const { run, context, row, summaryAnchor } = listPage();
+    const requests = [];
+    context.chrome.runtime.sendMessage = message => new Promise(resolve => requests.push({ message, resolve }));
+    const from = context.location.href;
+    const first = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')").events.click(trustedClick);
+    const sameList = scenario === 'two PR searches';
+    const other = sameList ? from + '?q=other' : 'https://github.com/o/r/issues';
+    context.location.href = other;
+    run('onUrlChange()');
+    const originalRows = context.rows;
+    context.rows = [row(sameList ? 'o/r/pr/9' : 'o/r/issue/9', '9')];
+    const reply = (index, items) => requests[index].resolve({
+      success: true, itemKeys: Array.from(requests[index].message.selected, item => item.key),
+      batch: { success: items.every(item => item.success), items },
+    });
+    const unknown = { success: false, failure_code: 'app_reply_lost' };
+    if (scenario !== 'PR reply after issue send') {
+      reply(0, [unknown, unknown]);
+      await first;
+    }
+    const second = run(`createCommandButton({face:'Open',command:'echo ok'},0,'${sameList ? 'pr-list' : 'issue-list'}')`).events.click(trustedClick);
+    assert.equal(requests.length, 2);
+    if (scenario === 'PR reply after issue send') {
+      reply(0, [unknown, unknown]);
+      await first;
+    }
+    const otherRows = context.rows;
+    context.location.href = from;
+    context.rows = originalRows;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.match(run('failureAnnouncement.textContent'), /2 unconfirmed/);
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.ok(originalRows.every(item => item.anchor.badge?.isConnected));
+    const spoken = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), spoken);
+
+    reply(1, [{ success: true }]);
+    await second;
+    context.location.href = other;
+    context.rows = otherRows;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.match(run('failureAnnouncement.textContent'), /1 opened/);
+    assert.match(otherRows[0].anchor.badge.textContent, /Opened/);
+    const nextSpoken = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), nextSpoken);
+  });
+}

@@ -371,7 +371,7 @@ Every way into a button — its body, its caret, the popover's send button, Ente
 
 **Rejected alternative — hold the page the button was drawn on.** A button that outlived a move nothing saw held A while sending B, which is how the rebuilt button came back free.
 
-**The same rule closed a second defect.** A refused selection's reason used to be written into the button's tooltip and put back by the refused run's timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳ and outcome. At the time, the fix drew the tooltip from the active run. The current list summary belongs to the latest run, so an older run cannot restore its refusal after a later press. See [actionable failures](actionable-failures.md).
+**The same rule closed a second defect.** A refused selection's reason used to be written into the button's tooltip and put back by the refused run's timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳ and outcome. At the time, the fix drew the tooltip from the active run. Each search owns its summary, so a later press in that search replaces any earlier refusal while results in other searches remain available. See [actionable failures](actionable-failures.md).
 
 ## The popover lists the stored inputs a note follows from the list that is sent
 
