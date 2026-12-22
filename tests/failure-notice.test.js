@@ -2588,7 +2588,7 @@ test('an earlier note stays outside the input until explicitly inserted', async 
       const [label, text, insert] = earlier.children;
       assert.equal(earlier.hidden, false);
       assert.equal(text.textContent, '<note from A>');
-      assert.equal(text.title, '<note from A>');
+      assert.equal(text.title, undefined);
       assert.equal(text.lang, '');
       assert.equal(note.input.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
       assert.equal(insert.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
@@ -2601,7 +2601,7 @@ test('an earlier note stays outside the input until explicitly inserted', async 
         insert.events.click(realClick);
         assert.equal(note.input.value, '<note from A>');
         assert.deepEqual(note.input.selection, [13, 13]);
-        assert.equal(earlier.hidden, true);
+        assert.equal(earlierDraftRow(note), undefined);
         await run('closeNotePopover()');
         open();
         assert.equal(run('notePopover.input.value'), '<note from A>');
@@ -2688,4 +2688,67 @@ test('an unseen list result survives a redraw of its buttons', async () => {
   assert.equal(requests, 1);
   assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
   assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('Insert sends the displayed earlier note even when a newer send fails', async () => {
+  let reply;
+  const sent = [];
+  const harness = page(message => {
+    sent.push(message.note);
+    return sent.length === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ success: true });
+  });
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  await readDraft(harness, mount, 1, 'displayed B');
+  const { pending } = await sendDraft(harness, mount, 'later A');
+  await mount.change([savedButton('c')]);
+  mount.views()[0].children[1].events.click(realClick);
+  const note = run('notePopover');
+  assert.equal(earlierDraftRow(note).children[1].textContent, 'displayed B');
+  reply({ success: false, error: 'rejected' });
+  await pending;
+  assert.equal(earlierDraftRow(note).children[1].textContent, 'displayed B');
+  earlierDraftRow(note).children[2].events.click(realClick);
+  assert.equal(note.input.value, 'displayed B');
+  note.input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['later A', 'displayed B']);
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'later A');
+});
+
+test('a late failure reveals an earlier note only in the matching empty box', async () => {
+  for (const mode of ['empty', 'typed', 'other page']) {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { context, run } = harness;
+    let mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+    const { pending } = await sendDraft(harness, mount, 'late note');
+    await mount.change([savedButton('b')]);
+    if (mode === 'other page') {
+      context.location.href = 'https://github.com/o/r/pull/8';
+      run('onUrlChange()');
+      mount = mountSavedGroup(harness, 'pr', [savedButton('b')]);
+    }
+    mount.views()[0].children[1].events.click(realClick);
+    const note = run('notePopover');
+    assert.equal(earlierDraftRow(note), undefined);
+    if (mode === 'typed') {
+      note.input.value = 'new text';
+      note.input.events.input();
+    }
+    reply({ success: false, error: 'rejected' });
+    await pending;
+    if (mode === 'other page') {
+      assert.equal(earlierDraftRow(note), undefined);
+      continue;
+    }
+    if (mode === 'typed') {
+      assert.equal(earlierDraftRow(note), undefined);
+      note.input.value = '';
+      note.input.events.input();
+    }
+    assert.equal(note.input.value, '');
+    assert.equal(earlierDraftRow(note)?.children[1].textContent, 'late note');
+  }
 });

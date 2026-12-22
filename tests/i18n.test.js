@@ -1645,7 +1645,6 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   };
   const DECLARED_EXPRESSIONS = {
     'canName': 'the localized edit-options name for this page kind',
-    'entry.text': 'the full text of the user’s earlier note',
     'buttonName': 'the saved button face or its description for an emoji face',
     'splitButtonTooltip(view': "a split button's tooltip: the user's own button label, read back from "
       + 'their settings — it is theirs, and translating it would rename the button they named — or, '
@@ -1685,7 +1684,6 @@ test('every text-bearing attribute in the markup is a message or a declared lite
     "content.js aria-label = tr('ext.claudeNote.caret'",
     "content.js aria-label = tr('ext.claudeNote.input'",
     "content.js placeholder = tr('ext.claudeNote.placeholder'",
-    'content.js title = entry.text',
     'content.js title = row.title',
     'content.js title = splitButtonTooltip(view',
     'content.js title = tooltip',
@@ -1709,7 +1707,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // and a change to the corpus is a red test rather than a sentence nobody re-derives.
   const pairs = found.map(([file, site]) => `${file} ${site.name}`);
   const repeated = pairs.filter(pair => pairs.filter(other => other === pair).length > 1);
-  assert.equal(repeated.length, 25, `${repeated.length} sites share a (file, attribute) pair`);
+  assert.equal(repeated.length, 24, `${repeated.length} sites share a (file, attribute) pair`);
   assert.equal(new Set(repeated).size, 3, 'the number of repeated (file, attribute) pairs moved');
   const identities = found.map(([file, site]) => siteIdentity(file, site));
   const sameValueToo = identities.filter(id => identities.filter(other => other === id).length > 1);

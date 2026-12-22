@@ -548,7 +548,7 @@ test("a split button's tooltip is painted from its run like the rest of it, and 
   assert.match(bodyOf(source, 'function splitButtonTooltip('), /if \(reason\) return listSelectionNoticeText\(reason\);/);
   // Every tooltip this script writes, by receiver: a split button body's only in the paint
   const receivers = [...source.matchAll(/([\w.]+)\.title\s*=(?!=)/g)].map(match => match[1]);
-  assert.deepEqual(receivers.sort(), ['badge', 'caret', 'checkbox', 'text', 'view.body'], 'a tooltip is written outside the paint');
+  assert.deepEqual(receivers.sort(), ['badge', 'caret', 'checkbox', 'view.body'], 'a tooltip is written outside the paint');
   // A run's end writes nothing to the page itself: it records the refusal with the phase, and its timer
   // clears the run and paints
   const run = bodyOf(source, 'async function runSplitButton(');

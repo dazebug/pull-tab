@@ -1279,10 +1279,6 @@ function openNotePopover(view) {
   root.append(row, status);
 
   const popover = { view, caret: view.caret, target, drafts, offered, root, input, send, status, sending: false };
-  if (earlierNote(drafts, view)) {
-    popover.earlier = createEarlierNote(popover);
-    root.insertBefore(popover.earlier.row, status);
-  }
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
@@ -1328,7 +1324,8 @@ function openNotePopover(view) {
   input.focus();
 }
 
-function createEarlierNote(popover) {
+function createEarlierNote(popover, entry) {
+  if (!entry) return;
   const row = document.createElement('div');
   row.className = 'terminal-note-earlier';
   const label = document.createElement('span');
@@ -1337,16 +1334,18 @@ function createEarlierNote(popover) {
   const text = document.createElement('span');
   text.id = 'terminal-note-earlier-text';
   text.lang = '';
+  text.textContent = entry.text;
   const insert = document.createElement('button');
   insert.type = 'button';
   insert.textContent = tr('ext.claudeNote.insertEarlier');
   const description = `${label.id} ${text.id}`;
   insert.setAttribute('aria-describedby', description);
   row.append(label, text, insert);
+  popover.root.insertBefore(row, popover.status);
   onUserClick(insert, () => {
     if (row.hidden || popover.input.value || popover.sending) return;
-    const entry = earlierNote(popover.drafts, popover.view);
-    if (!entry) return;
+    row.remove();
+    popover.earlier = undefined;
     removeOfferedNote(popover);
     entry.shown = popover.view.shown;
     popover.offered = entry;
@@ -1356,7 +1355,7 @@ function createEarlierNote(popover) {
     popover.input.focus();
     popover.input.setSelectionRange(entry.text.length, entry.text.length);
   });
-  return { row, text, description };
+  return { row, description };
 }
 
 // The stored claude inputs a note follows (`claudeInputsBeforeNote`, defaults.js), under a label that
@@ -1456,19 +1455,15 @@ function showNoteStatus(popover, message, problem) {
 // The send button is off while the box is empty, while this button has a run in flight, and while
 // this popover's own note is on its way
 function syncNoteSend(popover) {
-  const off = popover.sending || listRunPending(popover.view) || popover.input.value === ''
+  const empty = !popover.sending && popover.input.value === '';
+  const off = popover.sending || listRunPending(popover.view) || empty
     || splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy';
   popover.send.disabled = off;
-  if (popover.earlier) {
-    const { row, text, description } = popover.earlier;
-    const entry = !popover.input.value && earlierNote(popover.drafts, popover.view);
-    row.hidden = !entry;
-    if (entry) {
-      text.textContent = entry.text;
-      text.title = entry.text;
-      popover.input.setAttribute('aria-describedby', description);
-    } else popover.input.removeAttribute('aria-describedby');
-  }
+  if (empty) popover.earlier ??= createEarlierNote(popover, earlierNote(popover.drafts, popover.view));
+  if (popover.earlier) popover.earlier.row.hidden = !empty;
+  if (popover.earlier && !popover.earlier.row.hidden) {
+    popover.input.setAttribute('aria-describedby', popover.earlier.description);
+  } else popover.input.removeAttribute('aria-describedby');
 }
 
 function startNoteSend(popover, typed) {
@@ -1495,10 +1490,11 @@ function settleNoteSend(popover, phase) {
     else popover.offered.sending = false;
     popover.sending = false;
   }
-  if (notePopover !== popover) return;
-  popover.input.readOnly = false;
-  popover.send.textContent = failureControls.send();
-  syncNoteSend(popover);
+  if (notePopover === popover) {
+    popover.input.readOnly = false;
+    popover.send.textContent = failureControls.send();
+  }
+  if (notePopover && notePopover.drafts === popover.drafts) syncNoteSend(notePopover);
 }
 
 function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
