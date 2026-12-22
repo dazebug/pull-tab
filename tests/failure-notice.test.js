@@ -1203,6 +1203,38 @@ test('a successful marker clears its status announcement when it expires', async
   assert.equal(run('phaseAnnouncement.textContent'), '');
 });
 
+test('repository buttons follow the private lock or fall back to the repository link', async () => {
+  for (const isPrivate of [true, false]) {
+    const { run, context, Element } = page();
+    const banner = new Element('header');
+    const linkCrumb = new Element('li');
+    const link = new Element('a');
+    link.setAttribute('href', '/o/r');
+    link.closest = selector => selector === 'li' ? linkCrumb : null;
+    linkCrumb.append(link);
+    banner.append(linkCrumb);
+
+    const lockCrumb = new Element('li');
+    const lock = new Element('svg');
+    lock.className = 'octicon-lock';
+    lock.closest = selector => selector === 'li' ? lockCrumb : null;
+    lockCrumb.append(lock);
+    if (isPrivate) banner.append(lockCrumb);
+    banner.querySelector = selector => banner.children.flatMap(crumb => crumb.children).find(node =>
+      selector === `${node.tag}.${node.className}` || selector === `${node.tag}[href="${node.attributes?.href}"]`);
+    context.document.querySelector = selector => selector.includes('banner') ? banner : null;
+    run("loadButtonConfigs = async () => [{face:'Open',command:'echo ok'}]");
+
+    await run('tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)');
+
+    const [expectedCrumb, anchor] = isPrivate ? [lockCrumb, lock] : [linkCrumb, link];
+    const groups = banner.children.flatMap(crumb => crumb.children).filter(node => node.dataset.kind === 'repo');
+    assert.equal(groups.length, 1);
+    assert.equal(expectedCrumb.children[expectedCrumb.children.indexOf(anchor) + 1], groups[0],
+      isPrivate ? 'the group directly follows the lock' : 'the group directly follows the link');
+  }
+});
+
 test('repository crumb flex alignment is restored when its group is removed', async () => {
   const { run, context, Element } = page(async () => ({ success: true }));
   const crumb = new Element('li');
