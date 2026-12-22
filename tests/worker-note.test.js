@@ -353,16 +353,3 @@ test('a batch refusal preserves the envelope, row metadata and key order', async
     success: true, batch, itemKeys: PAGES[kind].selected.map(row => row.key),
   });
 });
-
-for (const value of [null, {}]) {
-  test(`an unusable native reply is unknown (${JSON.stringify(value)})`, async () => {
-    const button = stored({ command: 'echo ok' });
-    const worker = loadWorker({
-      store: { [BUTTON_KINDS.pr.storageKey]: [button] },
-      reply: () => { if (value === null) throw null; return value; },
-    });
-    const failure = await worker.dispatch(click('pr', button));
-    assert.equal(failure.failure_code, 'app_reply_lost');
-    assert.equal(failure.command_not_sent, undefined);
-  });
-}

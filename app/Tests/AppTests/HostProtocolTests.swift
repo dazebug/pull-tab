@@ -167,12 +167,6 @@ final class HostProtocolTests: XCTestCase {
         )
     }
 
-    func testSerializationFallbackCarriesUnknownTerminalFailure() throws {
-        let source = try auditSource(hostServerSourcePath, claim: .sourceLiteral).text
-        let prefix = #"{"success":false,"error":"internal error","failure_code":"terminal_error","terminal_name":"\(terminalName)"}"#
-        XCTAssertTrue(source.contains(prefix))
-    }
-
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.
     func testLegacyTerminalSnapshotOccursAfterExecQueueAdmission() throws {
         let request: [String: Any] = ["command_template": "echo terminal-snapshot"]

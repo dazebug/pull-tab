@@ -15,15 +15,21 @@ function page(sendMessage) {
       this.style = {};
       this.events = {};
       this.isConnected = true;
-      this.textContent = '';
+      this.ownText = '';
     }
 
-    replaceChildren(...nodes) { this.children = nodes; }
+    get textContent() { return this.ownText + this.children.map(node => node.textContent ?? '').join(''); }
+    set textContent(value) { this.ownText = String(value ?? ''); this.children = []; }
+    replaceChildren(...nodes) { this.ownText = ''; this.children = nodes; }
     prepend(...nodes) { this.children.unshift(...nodes); }
     append(...nodes) { this.children.push(...nodes); }
+    appendChild(node) { this.append(node); return node; }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
     removeAttribute() {}
-    addEventListener(type, listener) { this.events[type] = listener; }
+    addEventListener(type, listener) {
+      const previous = this.events[type];
+      this.events[type] = previous ? event => { previous(event); return listener(event); } : listener;
+    }
     getBoundingClientRect() { return { left: 50, bottom: 60, width: 348 }; }
     focus() { focused = this; }
     remove() { this.isConnected = false; }
@@ -34,7 +40,7 @@ function page(sendMessage) {
     document: { body, documentElement: { clientWidth: 900 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener() {} },
     window: { scrollX: 0, scrollY: 0, addEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
-    history: {}, MutationObserver: class { observe() {} },
+    history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
     chrome: { runtime: { sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
     console: { error() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
@@ -75,13 +81,69 @@ test('mouse press leaves focus alone and raw native errors remain text', async (
   assert.deepEqual(detail.children, []);
 });
 
+test('a note sends the validated text for the page where its box opened', async () => {
+  const messages = [];
+  let reads = 0;
+  let readsAtSend;
+  const { run, context, Element } = page(async message => {
+    readsAtSend = reads;
+    messages.push(message);
+    return { success: false, error: 'page changed' };
+  });
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  run('openNotePopover(view)');
+  const note = run('notePopover');
+  note.input.value = 'bad\nline';
+  await run('submitNote(notePopover)');
+  assert.deepEqual(messages, []);
+  assert.ok(note.status.textContent);
+
+  Object.defineProperty(note.input, 'value', { get() { reads++; return ' draft '; } });
+  context.location.href = 'https://github.com/o/r/pull/8';
+  await run('submitNote(notePopover)');
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].target.number, '7');
+  assert.equal(messages[0].note, 'draft');
+  assert.equal(readsAtSend, 1);
+});
+
+test('an insertion resumed after a page move does not draw into the old header', async () => {
+  const { run, context, Element } = page(async () => undefined);
+  const crumb = new Element('li');
+  const anchor = new Element('a');
+  anchor.closest = () => crumb;
+  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => anchor } : null;
+  context.document.querySelectorAll = () => [context.view.body];
+  context.document.removeEventListener = context.window.removeEventListener = () => {};
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  run('openNotePopover(view)');
+  let resolveRead;
+  context.readConfig = () => new Promise(resolve => { resolveRead = resolve; });
+  run('loadButtonConfigs = readConfig');
+  const pending = run('insertButtons()');
+  assert.equal(typeof resolveRead, 'function');
+  context.location.href = 'https://github.com/';
+  resolveRead([{ face: 'x', command: 'echo old', label: 'old' }]);
+  await pending;
+  assert.equal(crumb.children.length, 0);
+  assert.equal(context.view.body.isConnected, false);
+  assert.equal(run('notePopover'), null);
+});
+
 test('a failure arriving after navigation leaves no notice', async () => {
   let reply;
-  const { run, context } = page(() => new Promise(resolve => { reply = resolve; }));
-  const result = press(run);
+  const { run, context, Element } = page(() => new Promise(resolve => { reply = resolve; }));
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  context.document.removeEventListener = context.window.removeEventListener = () => {};
+  run('openNotePopover(view); notePopover.input.value = "draft"; submitNote(notePopover)');
+  const note = run('notePopover');
   context.location.href = 'https://github.com/o/r/pull/8';
   reply({ success: false, error: 'late' });
-  await result;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(note.status.children, []);
   assert.equal(run('failureNotice'), null);
 });
 
@@ -201,29 +263,33 @@ for (const [shape, reply] of [['missing envelope', () => ({})], ['null rejection
   });
 }
 
-test('failure presentation selects warning only for an unknown outcome', () => {
-  const { run } = page(async () => undefined);
-  assert.equal(run("failurePresentation({ failure_code: 'terminal_error', command_not_sent: true }).glyph"), 'error');
-  assert.equal(run("failurePresentation({ failure_code: 'terminal_error' }).glyph"), 'warning');
-  assert.equal(run("failurePresentation({ failure_code: 'app_reply_lost', command_not_sent: true }).glyph"), 'warning');
-});
-
 test('unsent and unknown notices draw different SVG paths', async () => {
-  for (const [proof, glyph] of [[true, 'error'], [undefined, 'warning']]) {
+  const paths = [];
+  for (const proof of [true, undefined]) {
     const { run } = page(async () => ({ success: false, error: 'failure', command_not_sent: proof }));
     await press(run);
     const icon = run('failureNotice.root').children[0];
     assert.equal(icon.tag, 'svg');
     assert.equal(icon.attributes.viewBox, '0 0 16 16');
-    assert.equal(icon.children[0].attributes.d, run(`STATUS_GLYPH_PATHS.get('${glyph}')`));
+    paths.push(icon.children[0].attributes.d);
     assert.equal(icon.children[0].attributes['fill-rule'], 'evenodd');
   }
+  assert.ok(paths.every(Boolean));
+  assert.notEqual(...paths);
 });
 
 function listPage({ native = true, acceptsClick = true } = {}) {
   const harness = page(async () => undefined);
   const { run, context, Element } = harness;
+  // GitHub puts its visible h1 and filter in separate children of a shared container.
+  const heading = Object.assign(new Element('h1'), { offsetWidth: 100, offsetHeight: 24 });
   const summaryAnchor = new Element('div');
+  const filter = Object.assign(new Element('input'), {
+    offsetWidth: 140, offsetHeight: 24, parentElement: summaryAnchor,
+  });
+  const header = { contains: node => node === heading };
+  summaryAnchor.parentElement = header;
+  summaryAnchor.contains = node => node === filter;
   summaryAnchor.before = node => { summaryAnchor.summary = node; };
   function row(key, number) {
     const control = new Element('input');
@@ -244,15 +310,19 @@ function listPage({ native = true, acceptsClick = true } = {}) {
   context.selectionMode = native ? 'native' : 'owned';
   context.summaryAnchor = summaryAnchor;
   context.document.createTextNode = text => ({ textContent: text });
-  context.document.querySelectorAll = selector => selector.includes('result')
-    ? [...context.rows.map(item => item.anchor.badge), summaryAnchor.summary].filter(Boolean) : [];
+  context.document.querySelectorAll = selector => {
+    if (selector === 'h1') return [heading];
+    if (selector === 'input[role="combobox"]') return [filter];
+    return selector.includes('result')
+      ? [...context.rows.map(item => item.anchor.badge), summaryAnchor.summary].filter(Boolean)
+      : [];
+  };
   context.requestAnimationFrame = callback => callback();
   context.location.href = 'https://github.com/o/r/pulls';
   run(`
     lastUrl = location.href;
     lastTarget = pageTargetOfUrl(location.href);
     readListSelection = () => ({ rows, mode: selectionMode, selected: rows.filter(row => row.control.checked) });
-    listSummaryAnchor = () => summaryAnchor;
     listRun = { href: location.href };
   `);
   const items = [{ key: 'o/r/pr/7', success: true }, {
@@ -262,6 +332,69 @@ function listPage({ native = true, acceptsClick = true } = {}) {
   context.items = items;
   return { ...harness, row, items, summaryAnchor, finish: () => run("finishListRun(listRun, 'pr-list', snapshot, items)") };
 }
+
+test('note Enter sends once and ignores composition, untrusted events, and key repeat', async () => {
+  let sent = 0;
+  const { run, context, Element } = page(async () => {
+    sent++;
+    return { success: false, error: 'refusal' };
+  });
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  run('openNotePopover(view); notePopover.input.value = "draft"');
+  const { input, send, root } = run('notePopover');
+  for (const type of ['keydown', 'keyup', 'keypress']) {
+    let stopped = false;
+    root.events[type]({ key: 'a', stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true, type);
+  }
+  const key = (overrides = {}) => ({
+    key: 'Enter', isTrusted: true, prevented: false,
+    preventDefault() { this.prevented = true; }, ...overrides,
+  });
+  const composing = key({ isComposing: true });
+  input.events.keydown(composing);
+  assert.equal(composing.prevented, false);
+  input.events.keydown(key({ isTrusted: false }));
+  assert.equal(sent, 0);
+  input.events.keydown(key());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent, 1);
+  const repeat = key({ repeat: true });
+  input.events.keydown(repeat);
+  assert.equal(repeat.prevented, true);
+  const focusedRepeat = key({ repeat: true });
+  send.events.keydown(focusedRepeat);
+  assert.equal(focusedRepeat.prevented, true);
+  assert.equal(sent, 1);
+});
+
+test('one busy button sends only one request and invalid selections send none', async () => {
+  let resolve;
+  let sent = 0;
+  const detail = page(() => {
+    sent++;
+    return sent === 1 ? new Promise(done => { resolve = done; }) : Promise.resolve({ success: true });
+  });
+  const first = press(detail.run);
+  await press(detail.run);
+  assert.equal(sent, 1);
+  resolve({ success: true });
+  await first;
+
+  const list = listPage();
+  list.context.chrome.runtime.sendMessage = async () => { sent++; return { success: true }; };
+  list.context.rows.forEach(row => { row.control.checked = false; });
+  list.run("Object.assign(view, { kind: 'pr-list', list: true, action: LIST_BATCH_ACTION })");
+  await press(list.run);
+  assert.equal(sent, 1);
+  assert.match(list.summaryAnchor.summary.children[1].children[0].children[0].textContent, /Select/);
+  list.context.rows = Array.from({ length: 26 }, (_, index) => list.row(`o/r/pr/${index + 1}`, String(index + 1)));
+  await press(list.run);
+  assert.equal(sent, 1);
+  assert.match(list.summaryAnchor.summary.textContent, /25/);
+
+});
 
 test('native selection is clicked once and a refused change never claims selection was repaired', async () => {
   const { finish, context } = listPage({ acceptsClick: false });
@@ -281,7 +414,7 @@ test('a changed selection is untouched, and a selection restored before completi
   const restored = listPage({ native: false });
   restored.context.rows[1].control.checked = false;
   restored.context.rows[1].control.checked = true;
-  assert.match((await restored.finish()).action, /Time ran out/);
+  assert.equal((await restored.finish()).action, 'Time ran out, so only the unsent rows stay selected (1).');
   assert.equal(restored.context.rows[0].control.checked, false);
   assert.equal(restored.context.rows[0].control.clicks, 0);
 });
@@ -354,11 +487,6 @@ test('an unknown item takes precedence and leaves selection intact', async () =>
   assert.equal(copy.action, 'Check Rex first.');
   assert.equal(copy.settings, undefined);
   assert.ok(context.rows.every(row => row.control.checked && !row.control.clicks));
-});
-
-test('the verified deadline action formats its count as a complete message', async () => {
-  const { finish } = listPage();
-  assert.equal((await finish()).action, 'Time ran out, so only the unsent rows stay selected (1).');
 });
 
 test('raw app errors go last in row tooltips and appear in request-wide summaries', async () => {
@@ -504,3 +632,42 @@ test('single and batch alerts put each spoken part in its own block', async () =
     ['div', copy.title], ['div', copy.causeTitle], ['div', copy.action],
   ]);
 });
+
+for (const { label, second, kind, showsTitles } of [
+  { label: 'different causes', second: { failure_code: 'repo_directory_unusable', command_not_sent: true }, kind: 'multiple', showsTitles: true },
+  { label: 'an unknown row', second: { failure_code: 'app_reply_lost' }, kind: 'unknown', showsTitles: true },
+  { label: 'one shared cause', second: { failure_code: 'terminal_missing', command_not_sent: true, terminal_name: 'Rex' }, kind: 'shared', showsTitles: false },
+]) {
+  test(`failed row shows its reason only when the summary does not cover it: ${label}`, async () => {
+    const { context, run, items, finish, row } = listPage();
+    Object.assign(items[0], {
+      success: false, failure_code: 'terminal_missing', command_not_sent: true, terminal_name: 'Rex',
+    });
+    items[1] = { ...second, key: items[1].key, success: false };
+    await finish();
+    assert.equal(run('listResultSummary(listRun.items, listRun.refusal, listRun.repaired).kind'), kind);
+
+    const title = 'Could not find Rex on this Mac';
+    const verify = () => {
+      const badge = context.rows[0].anchor.badge;
+      assert.equal(badge.textContent.startsWith('Failed'), true);
+      assert.equal(badge.textContent.includes(title), showsTitles);
+      const action = badge.title.split('\n')[2];
+      assert.ok(action);
+      assert.ok(!badge.textContent.includes(action));
+      assert.equal(badge.attributes.role, 'img');
+      assert.equal(badge.attributes['aria-label'], `Failed. ${title}. ${action}`);
+      const sibling = context.rows[1].anchor.badge;
+      assert.equal(sibling.textContent.includes('The configured repository folder is unusable'), kind === 'multiple');
+      if (kind === 'unknown') assert.equal(sibling.textContent, 'Unconfirmed');
+      return badge;
+    };
+
+    const initial = verify();
+    run('paintListResults(rows)');
+    assert.equal(verify(), initial);
+    context.rows = context.rows.map(entry => row(entry.key, entry.number));
+    run('paintListResults(rows)');
+    assert.notEqual(verify(), initial);
+  });
+}

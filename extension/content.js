@@ -488,7 +488,7 @@ function listResultAnchor(row) {
   return matches.find(element => !matches.some(other => other !== element && element.contains(other))) || row.anchor;
 }
 
-function createListBatchResultBadge(result) {
+function createListBatchResultBadge(result, showRowReason) {
   const badge = document.createElement('span');
   badge.className = LIST_RESULT_BADGE_CLASS;
   badge.dataset.listRowKey = result.key;
@@ -506,7 +506,20 @@ function createListBatchResultBadge(result) {
   badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin:0 2px 0 6px;font:600 12px/1.5 -apple-system,sans-serif;vertical-align:middle';
   const icon = createFailureGlyph(glyph);
   badge.style.color = icon.style.color;
-  badge.append(icon, document.createTextNode(label));
+  const labelNode = document.createTextNode(label);
+  if (showRowReason && glyph === 'error' && explanation?.title) {
+    badge.style.alignItems = 'flex-start';
+    badge.style.maxWidth = 'calc(100% - 8px)';
+    const marker = document.createElement('span');
+    marker.style.cssText = 'display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap';
+    marker.append(icon, labelNode);
+    const reason = document.createElement('span');
+    reason.style.cssText = 'min-width:0;white-space:normal;overflow-wrap:anywhere;font-weight:400;color:var(--fgColor-muted, light-dark(#59636e, #9198a1))';
+    reason.textContent = explanation.title;
+    badge.append(marker, reason);
+  } else {
+    badge.append(icon, labelNode);
+  }
   return badge;
 }
 
@@ -535,7 +548,7 @@ function listSummaryText(run) {
       ...copy, glyph: summary.copy.glyph, settings: summary.copy.settings,
       raw: rawFailureText(summary.copy, run.refusal),
     };
-    case 'unknown': return { title: headline, action: copy.action, glyph: 'warning' };
+    case 'unknown': return { title: headline, action: copy.action, glyph: 'warning', showRowReason: true };
     case 'deadline': return { title: headline, action: tr('ext.list.result.deadlineSelected', summary.counts.error), glyph: 'error' };
     case 'shared': return {
       title: headline, glyph: 'error', settings: summary.copy.settings,
@@ -543,7 +556,7 @@ function listSummaryText(run) {
       action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error) : copy.action,
       cause: summary.cause,
     };
-    default: return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error' };
+    case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
   }
 }
 
@@ -601,7 +614,7 @@ function paintListResults(rows) {
     const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
     if (existing && existing.dataset.listRowKey !== row.key) existing.remove();
     if (result && existing?.dataset.listRowKey !== row.key) {
-      listResultAnchor(row).insertAdjacentElement('afterend', createListBatchResultBadge(result));
+      listResultAnchor(row).insertAdjacentElement('afterend', createListBatchResultBadge(result, run.copy.showRowReason));
     }
   }
   if (!run.copy.opened && !run.summary?.isConnected) {

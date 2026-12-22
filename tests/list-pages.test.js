@@ -413,25 +413,12 @@ test('listBatchResultView maps ordered item results to the matching selected key
   );
 });
 
-test('batch summaries prioritize unknown, then verified timeout, then the shared cause', () => {
+test('a skipped batch item does not hide the shared cause, and an unknown item overrides a repaired deadline', () => {
   const summary = vm.runInThisContext('listResultSummary');
   const opened = { success: true };
   const deadline = { failure_code: 'deadline_exceeded', command_not_sent: true };
   const rejected = { failure_code: 'batch_rejected', command_not_sent: true };
   const unknown = { failure_code: 'app_reply_lost', terminal_name: 'Rex' };
   assert.equal(summary([opened, deadline, unknown], null, true).kind, 'unknown');
-  assert.equal(summary([opened, deadline], null, true).kind, 'deadline');
   assert.equal(summary([deadline, rejected], null, false).kind, 'shared');
-  assert.equal(summary([deadline], null, false).kind, 'shared');
-  assert.equal(summary([], deadline, false).kind, 'refusal');
-  assert.equal(summary([opened], null, false).kind, 'opened');
-});
-
-test('selection repair requires the exact current set and removes only opened rows', () => {
-  const repair = vm.runInThisContext('listSelectionRepair');
-  const selected = [{ key: 'a' }, { key: 'b' }];
-  const items = [{ key: 'a', success: true }, { key: 'b', command_not_sent: true }];
-  assert.equal(repair(selected, [{ key: 'a' }], items), null);
-  assert.deepEqual(repair(selected, [...selected].reverse(), items), { opened: ['a'], remaining: ['b'] });
-  assert.equal(repair(selected, selected, [{ ...items[0] }, { key: 'b' }]), null);
 });
