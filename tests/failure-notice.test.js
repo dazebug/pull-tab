@@ -11,6 +11,7 @@ function page(sendMessage) {
     constructor(tag) {
       this.tag = tag;
       this.children = [];
+      this.dataset = {};
       this.style = {};
       this.events = {};
       this.isConnected = true;
@@ -216,4 +217,187 @@ test('unsent and unknown notices draw different SVG paths', async () => {
     assert.equal(icon.children[0].attributes.d, run(`STATUS_GLYPH_PATHS.get('${glyph}')`));
     assert.equal(icon.children[0].attributes['fill-rule'], 'evenodd');
   }
+});
+
+function listPage({ native = true, acceptsClick = true } = {}) {
+  const harness = page(async () => undefined);
+  const { run, context, Element } = harness;
+  const summaryAnchor = new Element('div');
+  summaryAnchor.before = node => { summaryAnchor.summary = node; };
+  function row(key, number) {
+    const control = new Element('input');
+    control.checked = true;
+    control.clicks = 0;
+    control.click = () => {
+      control.clicks++;
+      if (acceptsClick) control.checked = false;
+    };
+    const title = new Element('a');
+    title.insertAdjacentElement = (_, badge) => { title.badge = badge; };
+    const element = new Element('li');
+    element.querySelectorAll = () => [];
+    element.querySelector = () => title.badge;
+    return { key, number, element, anchor: title, nativeCheckboxes: [control], ownedCheckbox: control, control };
+  }
+  context.rows = [row('o/r/pr/7', '7'), row('o/r/pr/8', '8')];
+  context.selectionMode = native ? 'native' : 'owned';
+  context.summaryAnchor = summaryAnchor;
+  context.document.createTextNode = text => ({ textContent: text });
+  context.document.querySelectorAll = selector => selector.includes('result')
+    ? [...context.rows.map(item => item.anchor.badge), summaryAnchor.summary].filter(Boolean) : [];
+  context.requestAnimationFrame = callback => callback();
+  context.location.href = 'https://github.com/o/r/pulls';
+  run(`
+    lastUrl = location.href;
+    lastTarget = pageTargetOfUrl(location.href);
+    readListSelection = () => ({ rows, mode: selectionMode, selected: rows.filter(row => row.control.checked) });
+    listSummaryAnchor = () => summaryAnchor;
+    listRun = { href: location.href };
+  `);
+  const items = [{ key: 'o/r/pr/7', success: true }, {
+    key: 'o/r/pr/8', success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
+  }];
+  context.snapshot = context.rows.map(({ key }) => ({ key }));
+  context.items = items;
+  return { ...harness, row, items, summaryAnchor, finish: () => run("finishListRun(listRun, 'pr-list', snapshot, items)") };
+}
+
+test('native selection is clicked once and a refused change never claims selection was repaired', async () => {
+  const { finish, context } = listPage({ acceptsClick: false });
+  const copy = await finish();
+  assert.equal(context.rows[0].control.clicks, 1);
+  assert.equal(context.rows[0].control.checked, true);
+  assert.match(copy.action, /Press the button again/);
+  assert.doesNotMatch(copy.action, /Time ran out/);
+});
+
+test('a changed selection is untouched, and a selection restored before completion can be repaired', async () => {
+  const changed = listPage();
+  changed.context.rows[1].control.checked = false;
+  await changed.finish();
+  assert.equal(changed.context.rows[0].control.clicks, 0);
+
+  const restored = listPage({ native: false });
+  restored.context.rows[1].control.checked = false;
+  restored.context.rows[1].control.checked = true;
+  assert.match((await restored.finish()).action, /Time ran out/);
+  assert.equal(restored.context.rows[0].control.checked, false);
+  assert.equal(restored.context.rows[0].control.clicks, 0);
+});
+
+test('redrawn rows keep their results without another announcement or selection repair', async () => {
+  const { run, context, row, finish } = listPage();
+  await finish();
+  const announcement = run('failureAnnouncement');
+  assert.match(announcement.textContent, /1 opened/);
+  announcement.textContent = '';
+  context.rows = [...context.rows].reverse().map(item => row(item.key, item.number));
+  run('paintListResults(rows)');
+  assert.equal(context.rows[0].anchor.badge.children[1].textContent, 'Failed');
+  assert.equal(context.rows[1].anchor.badge.children[1].textContent, 'Opened');
+  assert.equal(context.rows[1].control.clicks, 0);
+  assert.equal(announcement.textContent, '');
+});
+
+test('changing list filters clears results and a late answer does not recreate them', async () => {
+  const { run, context, finish, summaryAnchor } = listPage();
+  await finish();
+  const summary = summaryAnchor.summary;
+  run('previousRun = listRun');
+  context.location.href += '?page=2';
+  run('onUrlChange()');
+  assert.equal(summary.isConnected, false);
+  assert.equal(await run("finishListRun(previousRun, 'pr-list', snapshot, items)"), null);
+  assert.equal(run('listRun'), null);
+});
+
+test('row badges use the innermost exact row number and render app-provided names as text', async () => {
+  const { run, context, items, finish, Element } = listPage();
+  const row = context.rows[1];
+  const inner = new Element('span');
+  inner.textContent = '#8';
+  inner.contains = () => false;
+  inner.insertAdjacentElement = (_, badge) => { row.numberBadge = badge; };
+  const outer = new Element('div');
+  outer.textContent = '#8';
+  outer.contains = node => node === inner;
+  row.element.querySelectorAll = () => [outer, inner];
+  items[1] = { key: row.key, failure_code: 'terminal_missing', command_not_sent: true, terminal_name: '<img onerror=alert(1)>' };
+  await finish();
+  assert.equal(row.anchor.badge, undefined);
+  assert.match(row.numberBadge.title, /<img onerror=alert\(1\)>/);
+  assert.deepEqual(row.numberBadge.children.map(child => child.tag || 'text'), ['svg', 'text']);
+  assert.equal(run('listResultAnchor(rows[0])'), context.rows[0].anchor);
+});
+
+test('a request-wide refusal has only a summary, and all opened has only a live count and badges', async () => {
+  const refused = listPage();
+  const copy = await refused.run("finishListRun(listRun, 'pr-list', snapshot, [], { failure_code: 'app_unreachable', command_not_sent: true })");
+  assert.match(copy.title, /Could not open Pull Tab/);
+  assert.ok(refused.summaryAnchor.summary);
+  assert.ok(refused.context.rows.every(row => !row.anchor.badge));
+
+  const opened = listPage();
+  opened.items[1].success = true;
+  await opened.finish();
+  assert.equal(opened.summaryAnchor.summary, undefined);
+  assert.equal(opened.run('failureAnnouncement.textContent'), '2 opened');
+  assert.ok(opened.context.rows.every(row => row.anchor.badge));
+});
+
+test('an unknown item takes precedence and leaves selection intact', async () => {
+  const { finish, context, items } = listPage();
+  items[1] = { key: items[1].key, terminal_name: 'Rex', failure_code: 'app_reply_lost' };
+  const copy = await finish();
+  assert.equal(copy.title, '1 opened, 1 unconfirmed');
+  assert.equal(copy.action, 'Check Rex first.');
+  assert.equal(copy.settings, undefined);
+  assert.ok(context.rows.every(row => row.control.checked && !row.control.clicks));
+});
+
+test('the verified deadline action formats its count as a complete message', async () => {
+  const { finish } = listPage();
+  assert.equal((await finish()).action, 'Time ran out, so only the unsent rows stay selected (1).');
+});
+
+test('raw app errors go last in row tooltips and appear in request-wide summaries', async () => {
+  const raw = '<img onerror=alert(1)>';
+  const { items, finish, context, run, summaryAnchor } = listPage();
+  items[1] = { key: items[1].key, error: raw, failure_code: 'terminal_error', command_not_sent: true };
+  await finish();
+  const badge = context.rows[1].anchor.badge;
+  assert.ok(badge.title.endsWith('\n' + raw));
+  assert.ok(!badge.attributes['aria-label'].includes(raw));
+  await run(`listRun = { href: location.href };
+    finishListRun(listRun, 'pr-list', snapshot, [], { error: ${JSON.stringify(raw)} })`);
+  const descendants = node => [node, ...node.children.flatMap(descendants)];
+  assert.ok(descendants(summaryAnchor.summary).some(node => node.tag === 'small' && node.textContent === raw));
+});
+
+test('a fragment change keeps the list run and a query change leaves its note and selection alone', async () => {
+  const { context, run, finish } = listPage();
+  context.location.href += '#anchor';
+  assert.ok(await finish());
+  run('onUrlChange()');
+  assert.ok(run('listRun'));
+  run('notePopover = {}; listSelectionState = { rows: [] };');
+  context.location.href = 'https://github.com/o/r/pulls?page=2';
+  run('onUrlChange()');
+  assert.ok(run('notePopover'));
+  assert.ok(run('listSelectionState'));
+  assert.equal(run('listRun'), null);
+});
+
+test('transition to native clicks only carried selections that are not already checked', () => {
+  const { run, context, row, Element } = listPage();
+  context.rows.push(row('o/r/pr/9', '9'));
+  context.rows.forEach((entry, index) => {
+    entry.ownedCheckbox = new Element('input');
+    entry.ownedCheckbox.checked = index !== 2;
+    entry.element.contains = node => node === entry.ownedCheckbox;
+    entry.control.checked = index !== 0;
+    entry.control.getAttribute = () => null;
+  });
+  run("listSelectionState = { kind: 'pr-list', mode: 'owned', rows }; syncListSelectionControls('pr-list', rows, 'native');");
+  assert.deepEqual(context.rows.map(entry => entry.control.clicks), [1, 0, 0]);
 });

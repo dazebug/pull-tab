@@ -296,20 +296,6 @@
       }
     }
   },
-  "ext_list_batch_result_failure": {
-    "message": "批次項目失敗：$ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_list_batch_result_success": {
-    "message": "批次項目成功"
-  },
-  "ext_list_batch_result_unknown": {
-    "message": "未知錯誤"
-  },
   "ext_list_batch_selection_empty": {
     "message": "請至少選取一列。"
   },
@@ -1108,5 +1094,68 @@
   },
   "ext_failure_reloadAndPressAgain": {
     "message": "請重新整理頁面，再按一次按鈕。"
+  },
+  "ext_list_result_opened": {
+    "message": "已開啟"
+  },
+  "ext_list_result_failed": {
+    "message": "失敗"
+  },
+  "ext_list_result_unconfirmed": {
+    "message": "無法確認"
+  },
+  "ext_list_result_openedCount": {
+    "message": "已開啟 $ARG1$ 項",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedCount": {
+    "message": "$ARG1$ 項失敗",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_unconfirmedCount": {
+    "message": "$ARG1$ 項結果無法確認",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedSelected": {
+    "message": "失敗的 $ARG1$ 項仍保持選取。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_deadlineSelected": {
+    "message": "因逾時未能傳送指令的 $ARG1$ 項仍保持選取。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_checkRows": {
+    "message": "請查看各列的原因。"
+  },
+  "ext_list_result_joined": {
+    "message": "$ARG1$，$ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
   }
 }

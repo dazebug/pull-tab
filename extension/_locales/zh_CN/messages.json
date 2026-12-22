@@ -296,20 +296,6 @@
       }
     }
   },
-  "ext_list_batch_result_failure": {
-    "message": "批处理项目失败：$ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_list_batch_result_success": {
-    "message": "批处理项目成功"
-  },
-  "ext_list_batch_result_unknown": {
-    "message": "未知错误"
-  },
   "ext_list_batch_selection_empty": {
     "message": "请至少选择一行。"
   },
@@ -1108,5 +1094,68 @@
   },
   "ext_failure_reloadAndPressAgain": {
     "message": "请刷新页面，然后再次按下按钮。"
+  },
+  "ext_list_result_opened": {
+    "message": "已打开"
+  },
+  "ext_list_result_failed": {
+    "message": "失败"
+  },
+  "ext_list_result_unconfirmed": {
+    "message": "无法确认"
+  },
+  "ext_list_result_openedCount": {
+    "message": "已打开 $ARG1$ 项",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedCount": {
+    "message": "$ARG1$ 项失败",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_unconfirmedCount": {
+    "message": "$ARG1$ 项结果无法确认",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedSelected": {
+    "message": "失败的 $ARG1$ 项仍保持选中。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_deadlineSelected": {
+    "message": "因超时未能发送命令的 $ARG1$ 项仍保持选中。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_checkRows": {
+    "message": "请查看各行的原因。"
+  },
+  "ext_list_result_joined": {
+    "message": "$ARG1$，$ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
   }
 }

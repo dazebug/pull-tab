@@ -296,20 +296,6 @@
       }
     }
   },
-  "ext_list_batch_result_failure": {
-    "message": "バッチ項目に失敗しました: $ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_list_batch_result_success": {
-    "message": "バッチ項目は成功しました"
-  },
-  "ext_list_batch_result_unknown": {
-    "message": "不明なエラー"
-  },
   "ext_list_batch_selection_empty": {
     "message": "1行以上選択してください。"
   },
@@ -1108,5 +1094,68 @@
   },
   "ext_failure_reloadAndPressAgain": {
     "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
+  },
+  "ext_list_result_opened": {
+    "message": "起動済み"
+  },
+  "ext_list_result_failed": {
+    "message": "失敗"
+  },
+  "ext_list_result_unconfirmed": {
+    "message": "確認不可"
+  },
+  "ext_list_result_openedCount": {
+    "message": "$ARG1$ 件起動",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedCount": {
+    "message": "$ARG1$ 件失敗",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_unconfirmedCount": {
+    "message": "$ARG1$ 件確認不可",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedSelected": {
+    "message": "失敗した $ARG1$ 件だけを選択したままにしました。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_deadlineSelected": {
+    "message": "制限時間内にコマンドを送信できなかった $ARG1$ 件だけを選択したままにしました。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_checkRows": {
+    "message": "各行で理由を確認してください。"
+  },
+  "ext_list_result_joined": {
+    "message": "$ARG1$、$ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
   }
 }

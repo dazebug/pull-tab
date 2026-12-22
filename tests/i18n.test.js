@@ -716,13 +716,13 @@ test('every call supplies arguments through its message, and the gate says so wh
   // catalogue or a call site quietly leaving the scan shows up as a smaller number.
   let readSites = 0;
   for (const file of SPEAKING_FILES) readSites += refuseArgumentMismatches(file, read(file), liveMessagesFor('en'));
-  // **302 argument-supplying sites are expected.** The count is
+  // **309 argument-supplying sites are expected.** The count is
   // derived from the source reader rather than a work-log claim: a call written inside a comment in
   // `i18n.js` must not enter the result, while a real zero-argument call must.
   // What matters more than the digit is
   // what it hid: a real zero-argument call could have been removed while the comment-shaped one
   // kept both the count and the arity result intact.
-  assert.equal(readSites, 302, `the scan read ${readSites} argument-supplying sites`);
+  assert.equal(readSites, 309, `the scan read ${readSites} argument-supplying sites`);
 
   const refused = (source, messages) => {
     try {
@@ -1649,7 +1649,8 @@ test('every text-bearing attribute in the markup is a message or a declared lite
       + 'while the marker of a press it refused is up, why, through the literal lookups in '
       + '`listSelectionNoticeText`',
     "failureText(failureControls.close": 'the cached localized failure dismiss label',
-    'listBatchBadgeLabel(result': 'the localized result label shared by a row badge title and aria label',
+    'tooltip': 'the localized row result and raw app error when permitted',
+    'accessible': 'the localized result label shared by a row badge title and aria label',
     'row.title': "GitHub's own row title, shown on the extension-owned list checkbox — it is page "
       + 'content rather than extension prose',
   };
@@ -1670,16 +1671,17 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // set would stop noticing that one of two identical sites went away. Changing this list is a
   // reviewed edit: it says which attribute came or went, and what filled it.
   assert.deepEqual(found.map(([file, site]) => siteIdentity(file, site)).sort(), [
+    'content.js aria-label = accessible',
     "content.js aria-label = failureText(failureControls.close",
-    'content.js aria-label = listBatchBadgeLabel(result',
+    "content.js aria-label = failureText(failureControls.close",
     'content.js aria-label = row.title',
     "content.js aria-label = tr('ext.claudeNote.caret'",
     "content.js aria-label = tr('ext.claudeNote.caret'",
     "content.js aria-label = tr('ext.claudeNote.input'",
     "content.js placeholder = tr('ext.claudeNote.placeholder'",
-    'content.js title = listBatchBadgeLabel(result',
     'content.js title = row.title',
     'content.js title = splitButtonTooltip(view',
+    'content.js title = tooltip',
     "content.js title = tr('ext.claudeNote.caret'",
     "options-editor.js aria-label = tr('ext.card.palette.tooltip'",
     "options-editor.js aria-label = tr('ext.claudeInput.reorder.aria'",
@@ -1700,11 +1702,11 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // and a change to the corpus is a red test rather than a sentence nobody re-derives.
   const pairs = found.map(([file, site]) => `${file} ${site.name}`);
   const repeated = pairs.filter(pair => pairs.filter(other => other === pair).length > 1);
-  assert.equal(repeated.length, 20, `${repeated.length} sites share a (file, attribute) pair`);
+  assert.equal(repeated.length, 21, `${repeated.length} sites share a (file, attribute) pair`);
   assert.equal(new Set(repeated).size, 3, 'the number of repeated (file, attribute) pairs moved');
   const identities = found.map(([file, site]) => siteIdentity(file, site));
   const sameValueToo = identities.filter(id => identities.filter(other => other === id).length > 1);
-  assert.equal(sameValueToo.length, 8, `${sameValueToo.length} sites are indistinguishable even by value`);
+  assert.equal(sameValueToo.length, 10, `${sameValueToo.length} sites are indistinguishable even by value`);
   const declared = [];
   for (const [file, site] of found) {
     if (!site.quoted) {

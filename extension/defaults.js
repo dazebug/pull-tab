@@ -735,6 +735,7 @@ function listBatchResultView(buttonIdentity, selected, outcome) {
   const items = Array.isArray(outcome?.items) ? outcome.items : [];
   const itemKeys = Array.isArray(outcome?.itemKeys) ? outcome.itemKeys : rows.map(row => row.key);
   const complete = rows.length > 0 && items.length === itemKeys.length &&
+    sameListSelectionKeys(rows, itemKeys.map(key => ({ key }))) &&
     rows.every(row => row && typeof row.key === 'string') &&
     itemKeys.every(key => typeof key === 'string') &&
     items.every(item => item && typeof item === 'object' && !Array.isArray(item) &&
@@ -744,6 +745,7 @@ function listBatchResultView(buttonIdentity, selected, outcome) {
     buttonIdentity,
     phase: outcome?.appSuccess === true ? 'done' : 'error',
     badges: complete ? items.map((item, index) => ({
+      ...item,
       key: itemKeys[index],
       success: item.success,
       error: typeof item.error === 'string' ? item.error : null,
@@ -1495,7 +1497,7 @@ const FAILURE_COPY = new Map([
     title: () => tr('ext.list.batch.selection.empty'),
   }],
   ['selection_limit', {
-    title: () => tr('ext.list.batch.selection.tooMany', MAX_BATCH_ITEMS + 1, MAX_BATCH_ITEMS),
+    title: count => tr('ext.list.batch.selection.tooMany', count, MAX_BATCH_ITEMS),
   }],
 ]);
 
@@ -1513,7 +1515,39 @@ function failurePresentation(failure) {
     ...FAILURE_COPY.get(code),
     glyph: unknown ? 'warning' : 'error',
     terminal, variable,
+    ...(code === 'selection_limit' ? { args: [failure.selection_count ?? MAX_BATCH_ITEMS + 1] } : {}),
     settings: FAILURE_SETTINGS_CODES.has(code),
     raw: ['unknown', 'generic', 'terminal_error', 'invalid_command'].includes(code),
   };
+}
+
+function listResultSummary(items, refusal, repaired) {
+  if (refusal) return { kind: 'refusal', copy: failurePresentation(refusal) };
+  const counts = { success: 0, error: 0, warning: 0 };
+  const failures = items.filter(item => item.success !== true);
+  for (const item of items) counts[item.success === true ? 'success' : failurePresentation(item).glyph]++;
+  if (!failures.length) return { kind: 'opened', counts };
+  if (counts.warning) {
+    const unknown = failures.filter(item => failurePresentation(item).glyph === 'warning');
+    const named = new Set(unknown.map(item => item.terminal_name || null));
+    return { kind: 'unknown', counts, copy: failurePresentation(named.size === 1 ? unknown[0] : {}) };
+  }
+  if (repaired && failures.every(item => item.failure_code === 'deadline_exceeded')) {
+    return { kind: 'deadline', counts };
+  }
+  const causes = failures.filter(item => item.failure_code !== 'batch_rejected');
+  const cause = causes[0];
+  if (cause && causes.every(item => item.failure_code === cause.failure_code &&
+      item.terminal_name === cause.terminal_name && item.variable_name === cause.variable_name)) {
+    return { kind: 'shared', counts, copy: failurePresentation(cause), cause };
+  }
+  return { kind: 'multiple', counts };
+}
+
+function listSelectionRepair(snapshot, current, items) {
+  if (!sameListSelectionKeys(snapshot, current) || !sameListSelectionKeys(snapshot, items)) return null;
+  const opened = items.filter(item => item.success === true).map(item => item.key);
+  const remaining = items.filter(item => item.success !== true);
+  if (!opened.length || !remaining.length || remaining.some(item => failurePresentation(item).glyph === 'warning')) return null;
+  return { opened, remaining: remaining.map(item => item.key) };
 }

@@ -89,9 +89,10 @@ async function sendButtonMessage(message) {
 async function sendListBatchMessage(message) {
   const response = await sendExecutionMessage(message);
   const outcome = interpretListBatchResponse(response);
+  if (outcome.appSuccess === false && outcome.items.length === 0) throw response.batch;
   if (!outcome.transportSuccess || outcome.appSuccess === null) {
     const failure = outcome.transportSuccess ? response?.batch : response;
-    throw { ...failure, success: false, error: outcome.error };
+    throw { ...failure, success: false, error: failure?.error || outcome.error };
   }
   return outcome;
 }
@@ -148,7 +149,7 @@ const LIST_BUTTON_STYLE = `
 `;
 const nativeListCheckboxVisibility = new WeakMap();
 let listSelectionState = null;
-let listDocumentGeneration = 0;
+let listRun = null;
 
 function listRowElementFor(anchor) {
   return anchor.closest(LIST_ROW_SELECTOR);
@@ -357,32 +358,24 @@ function syncListSelectionControls(kind, rows, mode) {
     }
   } else if (mode === 'native' && canCarry && previous.mode !== 'native') {
     for (const row of carryListRowChecks(rows, selectedKeys)) {
-      setCheckboxChecked(listCheckboxForRow(row, mode), row.checked);
+      const control = listCheckboxForRow(row, mode);
+      if (row.checked && control && !readCheckboxChecked(control)) control.click();
     }
   }
 
   listSelectionState = { kind, mode, rows };
 }
 
-function removeListBatchResultBadges(identity) {
-  for (const badge of document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}`)) {
-    if (identity === undefined || badge.dataset.listResultIdentity === identity) badge.remove();
-  }
-}
-
-function clearListBatchResult(identity) {
-  removeListBatchResultBadges(identity);
-}
-
-function invalidateListBatchResults() {
-  clearListBatchResult();
-  listDocumentGeneration += 1;
+function clearListBatchResult() {
+  if (listRun?.copy && failureAnnouncement) failureAnnouncement.textContent = '';
+  listRun = null;
+  document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}, .terminal-list-result-summary`)
+    .forEach(node => node.remove());
 }
 
 function resetListSelectionState() {
   restoreNativeListCheckboxes(listSelectionState?.rows);
   removeOwnedListCheckboxes();
-  invalidateListBatchResults();
   listSelectionState = null;
 }
 
@@ -392,15 +385,13 @@ function tryInsertListSelection(kind) {
   const rows = readListRows(document, expectedKind, target);
   if (rows.length === 0) {
     resetListSelectionState();
+    paintListResults(rows);
     document.querySelectorAll(`.${LIST_BUTTON_CLASS}, .${LIST_BUTTON_ROW_CLASS}`).forEach(node => node.remove());
     return false;
   }
 
-  if (listSelectionState &&
-      (listSelectionState.kind !== kind || !sameListRows(listSelectionState.rows, rows))) {
-    invalidateListBatchResults();
-  }
   syncListSelectionControls(kind, rows, listCheckboxMode(rows));
+  paintListResults(rows);
   return true;
 }
 
@@ -468,42 +459,187 @@ function listButtonMount(rows) {
   return null;
 }
 
-function listBatchBadgeLabel(result) {
-  return result.success
-    ? tr('ext.list.batch.result.success')
-    : tr('ext.list.batch.result.failure', result.error || tr('ext.list.batch.result.unknown'));
+const LIST_RESULT_LABELS = {
+  success: () => tr('ext.list.result.opened'),
+  error: () => tr('ext.list.result.failed'),
+  warning: () => tr('ext.list.result.unconfirmed'),
+};
+const LIST_RESULT_COUNTS = {
+  success: count => tr('ext.list.result.openedCount', count),
+  error: count => tr('ext.list.result.failedCount', count),
+  warning: count => tr('ext.list.result.unconfirmedCount', count),
+};
+
+function listResultCopy(copy) {
+  const terminal = copy.terminal || failureText(failureControls.terminal);
+  return {
+    title: failureText(copy.title, ...(copy.args ?? [copy.variable || terminal])),
+    action: copy.action ? failureText(copy.action, terminal) : '',
+  };
 }
 
-function createListBatchResultBadge(view, result) {
+function listResultAnchor(row) {
+  const number = `#${row.number}`;
+  const qualified = `${row.key.split('/').slice(0, 2).join('/')}${number}`;
+  const matches = [...row.element.querySelectorAll('*')].filter(element => {
+    const text = element.textContent.trim();
+    return text === number || text === qualified;
+  });
+  return matches.find(element => !matches.some(other => other !== element && element.contains(other))) || row.anchor;
+}
+
+function createListBatchResultBadge(result) {
   const badge = document.createElement('span');
   badge.className = LIST_RESULT_BADGE_CLASS;
-  badge.dataset.listResultIdentity = view.buttonIdentity;
   badge.dataset.listRowKey = result.key;
-  badge.textContent = result.success ? '✓' : '✕';
-  badge.title = listBatchBadgeLabel(result);
-  badge.setAttribute('aria-label', listBatchBadgeLabel(result));
-  badge.style.cssText = result.success
-    ? 'display: inline-block; margin-left: 6px; color: #1a7f37; font-weight: 600;'
-    : 'display: inline-block; margin-left: 6px; color: #cf222e; font-weight: 600;';
+  const copy = result.success ? null : failurePresentation(result);
+  const glyph = copy?.glyph ?? 'success';
+  const label = LIST_RESULT_LABELS[glyph]();
+  const explanation = copy ? listResultCopy(copy) : null;
+  const lines = [label, explanation?.title, explanation?.action].filter(Boolean);
+  const accessible = lines.map((line, index) => index < lines.length - 1
+    ? line.replace(/[.。]$/, '') : line).join('. ');
+  const tooltip = [...lines, rawFailureText(copy, result)].filter(Boolean).join('\n');
+  badge.title = tooltip;
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', accessible);
+  badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin:0 2px 0 6px;font:600 12px/1.5 -apple-system,sans-serif;vertical-align:middle';
+  const icon = createFailureGlyph(glyph);
+  badge.style.color = icon.style.color;
+  badge.append(icon, document.createTextNode(label));
   return badge;
 }
 
-function renderListBatchResultView(view, kind, generation) {
-  if (generation !== listDocumentGeneration) return;
-  const target = pageTargetOfUrl(location.href);
-  if (target?.kind !== kind) return;
-
-  clearListBatchResult(view.buttonIdentity);
-  if (view.badges.length === 0) return;
-
-  const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
-  const rows = readListRows(document, expectedKind, target);
-  const rowsByKey = new Map(rows.map(row => [row.key, row]));
-  for (const result of view.badges) {
-    const row = rowsByKey.get(result.key);
-    if (!row) continue;
-    row.anchor.insertAdjacentElement('afterend', createListBatchResultBadge(view, result));
+function listSummaryAnchor(rows) {
+  const heading = [...document.querySelectorAll('h1')].find(node => node.offsetWidth > 1 && node.offsetHeight > 1);
+  const input = [...document.querySelectorAll('input[role="combobox"]')].find(node => node.offsetWidth > 1 && node.offsetHeight > 1);
+  if (heading && input) {
+    for (let child = input; child.parentElement; child = child.parentElement) {
+      if (child.parentElement.contains(heading)) return child;
+    }
   }
+  return listToolbarAnchor(rows) || rows[0]?.element.closest('[role="list"], [role="table"], ul, ol, table') ||
+    rows[0]?.element.parentElement || document.querySelector(`.${LIST_BUTTON_ROW_CLASS}`) || input || heading;
+}
+
+function listSummaryText(run) {
+  const summary = listResultSummary(run.items, run.refusal, run.repaired);
+  const headline = summary.counts && Object.keys(LIST_RESULT_COUNTS)
+    .filter(glyph => summary.counts[glyph])
+    .map(glyph => LIST_RESULT_COUNTS[glyph](summary.counts[glyph]))
+    .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
+  const copy = summary.copy && listResultCopy(summary.copy);
+  switch (summary.kind) {
+    case 'opened': return { title: headline, opened: true };
+    case 'refusal': return {
+      ...copy, glyph: summary.copy.glyph, settings: summary.copy.settings,
+      raw: rawFailureText(summary.copy, run.refusal),
+    };
+    case 'unknown': return { title: headline, action: copy.action, glyph: 'warning' };
+    case 'deadline': return { title: headline, action: tr('ext.list.result.deadlineSelected', summary.counts.error), glyph: 'error' };
+    case 'shared': return {
+      title: headline, glyph: 'error', settings: summary.copy.settings,
+      causeTitle: copy.title,
+      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error) : copy.action,
+      cause: summary.cause,
+    };
+    default: return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error' };
+  }
+}
+
+function createListSummary(run, copy) {
+  const root = document.createElement('div');
+  root.className = 'terminal-list-result-summary';
+  root.style.cssText = 'display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:start;gap:9px;margin:0 0 12px;padding:9px 12px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:6px;background:var(--bgColor-muted,light-dark(#f6f8fa,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));font:13px/1.5 -apple-system,sans-serif';
+  const heading = document.createElement('b');
+  heading.textContent = copy.title;
+  heading.style.fontWeight = '600';
+  const detail = document.createElement('span');
+  detail.textContent = copy.action;
+  detail.style.color = 'var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.style.cssText = 'appearance:none;padding:0;margin:0;height:20px;align-self:start;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));cursor:pointer;font:16px/1 -apple-system,sans-serif';
+  onUserClick(close, clearListBatchResult);
+  const content = document.createElement('div');
+  content.style.overflowWrap = 'anywhere';
+  const line = document.createElement('div');
+  line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px';
+  line.append(heading);
+  if (copy.causeTitle) {
+    const cause = document.createElement('span');
+    cause.textContent = copy.causeTitle;
+    line.append(cause);
+  }
+  line.append(detail);
+  if (copy.settings) {
+    const settings = createFailureSettingsButton(copy.cause || run.refusal);
+    settings.style.margin = '-5px 0';
+    settings.style.whiteSpace = 'nowrap';
+    line.append(settings);
+  }
+  content.append(line);
+  appendRawFailure(content, copy.raw);
+  const icon = createFailureGlyph(copy.glyph);
+  icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+  root.append(icon, content, close);
+  return root;
+}
+
+function listPageIdentity(href) {
+  const url = new URL(href);
+  return url.pathname + url.search;
+}
+
+function paintListResults(rows) {
+  const run = listRun;
+  if (!run?.copy || listPageIdentity(run.href) !== listPageIdentity(location.href)) return;
+  for (const row of rows) {
+    const result = run.byKey.get(row.key);
+    const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
+    if (existing && existing.dataset.listRowKey !== row.key) existing.remove();
+    if (result && existing?.dataset.listRowKey !== row.key) {
+      listResultAnchor(row).insertAdjacentElement('afterend', createListBatchResultBadge(result));
+    }
+  }
+  if (!run.copy.opened && !run.summary?.isConnected) {
+    const anchor = listSummaryAnchor(rows);
+    if (anchor) {
+      run.summary = createListSummary(run, run.copy);
+      anchor.before(run.summary);
+    }
+  }
+}
+
+async function finishListRun(run, kind, selected, items, refusal) {
+  if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
+  const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
+  const current = readListSelection(document, expectedKind);
+  const repair = listSelectionRepair(selected, current.selected, items);
+  let repaired = false;
+  if (repair) {
+    const controls = new Map(current.rows.map(row => [row.key, listCheckboxForRow(row, current.mode)]));
+    if (repair.opened.every(key => controls.get(key)?.isConnected)) {
+      for (const key of repair.opened) {
+        const control = controls.get(key);
+        if (current.mode === 'native') {
+          if (control.isConnected && readCheckboxChecked(control)) control.click();
+        } else {
+          setCheckboxChecked(control, false);
+        }
+      }
+      if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
+      if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
+      repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
+    }
+  }
+  Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
+  run.copy = listSummaryText(run);
+  paintListResults(readListSelection(document, expectedKind).rows);
+  failureAnnouncement.textContent = [run.copy.title, run.copy.causeTitle, run.copy.action].filter(Boolean).join(' ');
+  return run.copy;
 }
 
 // Why a selection cannot be sent: on the popover's line, where the note stays as typed, and as the
@@ -879,35 +1015,44 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
 
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
-  if (notice && popover) {
-    showNoteStatus(popover, listSelectionNoticeText(notice), true);
-    return;
-  }
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  if (view.list) clearListBatchResult(view.resultIdentity);
+  let batchRun;
+  let batchCopy;
+  if (view.list) {
+    clearListBatchResult();
+    batchRun = listRun = { href };
+  }
   let phase = 'done';
   let reason = null;
   if (notice) {
     phase = 'error';
     reason = notice;
+    batchCopy = await finishListRun(batchRun, view.kind, selected, [], {
+      failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
+      command_not_sent: true, selection_count: selected.length,
+    });
   } else {
     if (popover) startNoteSend(popover);
     repaintSplitButtons();
-    const generation = listDocumentGeneration;
     try {
       if (view.list) {
         const outcome = await sendListBatchMessage(run.message);
         const result = listBatchResultView(view.resultIdentity, selected, outcome);
-        renderListBatchResultView(result, view.kind, generation);
-        phase = result.phase;
+        const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
+        batchCopy = await finishListRun(batchRun, view.kind, selected, items);
+        phase = items.every(item => item.success === true) ? result.phase : 'error';
       } else {
         await sendButtonMessage(run.message);
       }
     } catch (failure) {
       console.error('command error:', failure);
-      if (!view.list) failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+      failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+      if (view.list) {
+        batchCopy = await finishListRun(batchRun, view.kind, selected, [], failed);
+        failed = null;
+      }
 
       phase = 'error';
     }
@@ -915,6 +1060,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
   if (popover) settleNoteSend(popover, phase, typed);
+  if (batchCopy && popover && notePopover === popover) showNoteStatus(popover, batchCopy.title, true);
   if (failed && href === location.href && page === pageGeneration) {
     if (popover && notePopover === popover) {
       showNoteStatus(popover, '', true);
@@ -1414,8 +1560,7 @@ async function insertButtons() {
 let lastUrl = location.href;
 let lastTarget = pageTargetOfUrl(location.href);
 // Moved on by every removal, so an insert pass can tell that the page it started on is gone. Not
-// `listDocumentGeneration`: that one also moves when a list's rows change under the same page, which
-// must not cancel a pass whose buttons are still right there.
+// the list run identity, which is independent of row redraws.
 let pageGeneration = 0;
 
 // Our buttons belong to the page they were drawn on. GitHub navigates without a reload, and the
@@ -1437,6 +1582,7 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
+  if (listPageIdentity(lastUrl) !== listPageIdentity(location.href)) clearListBatchResult();
   lastUrl = location.href;
   dismissFailureNotice();
   pendingFailureNotice = null;
@@ -1574,7 +1720,9 @@ function createFailureGlyph(glyph) {
   icon.setAttribute('height', '16');
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
-  icon.style.color = glyph === 'warning'
+  icon.style.flexShrink = '0';
+  icon.style.color = glyph === 'success' ? 'var(--fgColor-success, light-dark(#1a7f37,#3fb950))'
+    : glyph === 'warning'
     ? 'var(--fgColor-attention, light-dark(#9a6700,#d29922))'
     : 'var(--fgColor-danger, light-dark(#cf222e,#f85149))';
   const path = document.createElementNS(namespace, 'path');
@@ -1583,6 +1731,18 @@ function createFailureGlyph(glyph) {
   path.setAttribute('fill', 'currentColor');
   icon.append(path);
   return icon;
+}
+
+function rawFailureText(copy, failure) {
+  return copy?.raw && typeof failure.error === 'string' ? failure.error : '';
+}
+
+function appendRawFailure(container, text) {
+  if (!text) return;
+  const detail = document.createElement('small');
+  detail.style.cssText = 'display:block;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;font:11px/1.5 ui-monospace,monospace;max-height:6em;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));margin-top:6px';
+  detail.textContent = text;
+  container.append(detail);
 }
 
 function renderFailure(container, failure, { inline = false } = {}) {
@@ -1606,40 +1766,37 @@ function renderFailure(container, failure, { inline = false } = {}) {
     action.textContent = failureText(copy.action, name);
     container.append(action);
   }
-  if (copy.raw && typeof failure.error === 'string') {
-    const detail = document.createElement('small');
-    detail.style.cssText = 'display:block;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;font:11px/1.5 ui-monospace,monospace;max-height:6em;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));margin-top:6px';
-    detail.textContent = failure.error;
-    container.append(detail);
-  }
-  let settings;
-  if (copy.settings) {
-    settings = document.createElement('button');
-    settings.type = 'button';
-    settings.textContent = failureText(failureControls.settings);
-    settings.style.cssText = 'appearance:none;margin:10px 0 0;padding:4px 12px;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;background:light-dark(#f6f8fa,#212830);color:light-dark(#25292e,#f0f6fc);font:600 12px/1.6 -apple-system,sans-serif;cursor:pointer';
-    const manual = failureText(failureControls.manual);
-    onUserClick(settings, async event => {
-      if (settings.disabled) return;
-      settings.disabled = true;
-      try {
-        const answer = await chrome.runtime.sendMessage({
-          action: 'open_settings', failure_code: failure.failure_code, isUserGesture: isUserGesture(event),
-        });
-        if (answer?.success === true) {
-          settings.disabled = false;
-          return;
-        }
-      } catch (error) {
-        console.error('open settings error:', error);
-      }
-      const fallback = document.createElement('p');
-      fallback.textContent = manual;
-      settings.replaceWith(fallback);
-    });
-    container.append(settings);
-  }
+  appendRawFailure(container, rawFailureText(copy, failure));
+  const settings = copy.settings ? createFailureSettingsButton(failure) : null;
+  if (settings) container.append(settings);
   return { icon, settings, announcement: [heading.textContent, action.textContent].filter(Boolean).join(' ') };
+}
+
+function createFailureSettingsButton(failure) {
+  const settings = document.createElement('button');
+  settings.type = 'button';
+  settings.textContent = failureText(failureControls.settings);
+  settings.style.cssText = 'appearance:none;margin:10px 0 0;padding:4px 12px;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;background:light-dark(#f6f8fa,#212830);color:light-dark(#25292e,#f0f6fc);font:600 12px/1.6 -apple-system,sans-serif;cursor:pointer';
+  const manual = failureText(failureControls.manual);
+  onUserClick(settings, async event => {
+    if (settings.disabled) return;
+    settings.disabled = true;
+    try {
+      const answer = await chrome.runtime.sendMessage({
+        action: 'open_settings', failure_code: failure.failure_code, isUserGesture: isUserGesture(event),
+      });
+      if (answer?.success === true) {
+        settings.disabled = false;
+        return;
+      }
+    } catch (error) {
+      console.error('open settings error:', error);
+    }
+    const fallback = document.createElement('p');
+    fallback.textContent = manual;
+    settings.replaceWith(fallback);
+  });
+  return settings;
 }
 
 function flushPendingFailureNotice(discardMissing = false) {

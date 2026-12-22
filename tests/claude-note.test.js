@@ -544,7 +544,7 @@ test('every split button run goes through one function, held before its first aw
   assert.ok(made !== -1 && held > made && refused > held && firstAwait > refused, 'the run is held after an await, or not at all');
   assert.ok(run.includes('await sendListBatchMessage(run.message)'), 'a list run sends something other than what it holds');
   assert.ok(run.includes('await sendButtonMessage(run.message);'), 'a header run sends something other than what it holds');
-  assert.equal(count(run, 'await '), 2, 'the run waits on something else too');
+  assert.equal(count(run, 'await '), 5, 'the run waits on something else too');
   assert.equal(count(run, 'splitButtonRun('), 1);
   assert.equal(count(run, 'drawingIdentityOn('), 0, 'the run computes a second identity');
   // Declared once, and entered from a body's click — header and list alike — and from a note's send
@@ -570,12 +570,10 @@ test('a list button is a split button: its rows are read once as the run starts,
   const read = run.indexOf('const selected = view.list ? readSelectedListRows(document, ');
   assert.ok(read !== -1 && read < run.indexOf('splitButtonRuns.start(') && read < run.indexOf('await '), 'the rows are read after the run is held or after an await');
   assert.equal(count(run, 'readSelectedListRows('), 1, 'the rows are read more than once');
-  // A selection the batch cannot take: in the popover, its line and nothing sent; on the body, the marker
-  const refusedInPopover = run.indexOf('showNoteStatus(popover, listSelectionNoticeText(notice), true);');
-  assert.ok(refusedInPopover !== -1 && refusedInPopover < run.indexOf('splitButtonRuns.start('), 'a refused selection reaches the send');
-  // The answer is read the way the list always read it: result view, then row badges
+  const refusal = run.indexOf('if (notice) {');
+  const send = run.indexOf('await sendListBatchMessage(run.message)');
+  assert.ok(refusal !== -1 && refusal < send, 'a refused selection reaches the send');
   assert.ok(run.includes('const result = listBatchResultView(view.resultIdentity, selected, outcome);'));
-  assert.ok(run.includes('renderListBatchResultView(result, view.kind, generation);'));
   assert.equal(count(source, 'runListBatchCommand'), 0, 'the old list send path is still there');
 });
 
@@ -589,9 +587,9 @@ test("a run ends in the phase its answer gave, and that one phase is what the bo
   const run = bodyOf(source, 'async function runSplitButton(');
   // Every write of the phase, in order: the default, a refused selection, the list's answer, a failure
   const writes = [...run.matchAll(/^\s*(?:let )?phase = [^;\n]+;/gm)].map(match => match[0].trim());
-  assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", 'phase = result.phase;', "phase = 'error';"], 'the phase is written differently');
+  assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", "phase = items.every(item => item.success === true) ? result.phase : 'error';", "phase = 'error';"], 'the phase is written differently');
   const view = run.indexOf('const result = listBatchResultView(view.resultIdentity, selected, outcome);');
-  const answer = run.indexOf('        phase = result.phase;\n');
+  const answer = run.indexOf('        phase = items.every(');
   const single = run.indexOf('await sendButtonMessage(run.message);');
   assert.ok(view !== -1 && answer > view && single > answer, "a list run's phase is not its result view's, or is taken outside the list branch");
   const end = run.slice(run.indexOf("console.error('command error:', failure);"));
