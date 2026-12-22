@@ -704,8 +704,7 @@ function findButtonGroup(kind) {
 }
 
 const optionsCanAnchors = new Map();
-const nameTipSources = new WeakMap();
-const nameTip = { anchor: null, tip: null, hovered: null, suppressed: false };
+const nameTip = { anchor: null, tip: null, requests: [] };
 
 function hideNameTip() {
   nameTip.tip?.remove();
@@ -713,15 +712,20 @@ function hideNameTip() {
 }
 
 function dismissNameTip() {
-  nameTip.suppressed = true;
-  nameTip.hovered = null;
+  nameTip.requests = [];
   hideNameTip();
 }
 
 function updateNameTip() {
-  const anchor = nameTip.hovered || document.activeElement;
-  const source = nameTipSources.get(anchor);
-  const name = !nameTip.suppressed && anchor?.isConnected && source?.();
+  nameTip.requests = nameTip.requests.filter(request => request.anchor.isConnected);
+  let anchor, name;
+  for (const request of nameTip.requests) {
+    name = request.readName();
+    if (name) {
+      anchor = request.anchor;
+      break;
+    }
+  }
   if (!name) {
     hideNameTip();
     return;
@@ -741,13 +745,18 @@ function updateNameTip() {
   positionNameTip(nameTip);
 }
 
-function registerNameTip(anchor, readName) {
-  nameTipSources.set(anchor, readName);
-  anchor.addEventListener('focus', () => {
-    nameTip.suppressed = false;
+function registerNameTip(anchor, readName, hoverName) {
+  function request(reason, read) {
+    nameTip.requests = nameTip.requests.filter(item => item.anchor !== anchor || item.reason !== reason);
+    if (read) nameTip.requests.unshift({ anchor, reason, readName: read });
     updateNameTip();
-  });
-  anchor.addEventListener('blur', updateNameTip);
+  }
+  anchor.addEventListener('focus', () => request('focus', readName));
+  anchor.addEventListener('blur', () => request('focus'));
+  if (hoverName) {
+    anchor.addEventListener('mouseenter', () => request('hover', hoverName));
+    anchor.addEventListener('mouseleave', () => request('hover'));
+  }
 }
 
 function positionNameTip({ anchor, tip }) {
@@ -769,16 +778,7 @@ function createOptionsCan(kind) {
   icon.setAttribute('aria-hidden', 'true');
   can.append(icon);
   optionsCanAnchors.set(identity, can);
-  registerNameTip(can, () => nameTip.hovered === can || can.matches(':focus') ? canName : null);
-  can.addEventListener('mouseenter', () => {
-    nameTip.hovered = can;
-    nameTip.suppressed = false;
-    updateNameTip();
-  });
-  can.addEventListener('mouseleave', () => {
-    if (nameTip.hovered === can) nameTip.hovered = null;
-    updateNameTip();
-  });
+  registerNameTip(can, () => can.matches(':focus') ? canName : null, () => canName);
   onUserClick(can, async event => {
     dismissNameTip();
     closeNotePopover({ restoreFocus: false, showPending: false });
@@ -1479,7 +1479,7 @@ async function insertButtons() {
   if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
   if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
   forgetDetachedSplitButtons();
-  if (nameTip.anchor && !nameTip.anchor.isConnected) dismissNameTip();
+  if (nameTip.anchor && !nameTip.anchor.isConnected) updateNameTip();
   for (const [identity, can] of optionsCanAnchors) if (!can.isConnected) optionsCanAnchors.delete(identity);
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
@@ -1848,9 +1848,10 @@ function announceButtonPhase(token, message, button) {
 }
 
 window.addEventListener('scroll', () => {
-  nameTip.hovered = null;
+  nameTip.requests = nameTip.requests.filter(request => request.reason !== 'hover');
   updateNameTip();
 }, true);
+window.addEventListener('blur', dismissNameTip);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') dismissNameTip();
 }, true);

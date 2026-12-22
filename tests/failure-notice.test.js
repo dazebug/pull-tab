@@ -1948,3 +1948,40 @@ test('a can name tip closes when the window loses focus and still works on hover
   can.events.mouseenter();
   assert.equal(run('nameTip.tip.textContent'), can.getAttribute('aria-label'));
 });
+
+for (const detached of [false, true]) {
+  test(detached ? 'command focus skips a detached hovered can' : 'new command focus outranks an earlier can hover', () => {
+    const { run, context } = page();
+    const can = run("createOptionsCan('pr')");
+    const button = run("createCommandButton({face:'Long name',command:'echo ok'},0,'pr')");
+    button.matches = selector => selector === ':focus-visible';
+    button.children[0].scrollWidth = 100;
+    button.children[0].clientWidth = 50;
+    can.events.mouseenter();
+    if (detached) can.remove();
+    context.document.activeElement = button;
+    button.events.focus();
+    assert.equal(run('nameTip.tip.textContent'), 'Long name');
+    can.events.mouseleave();
+    assert.equal(run('nameTip.tip.textContent'), 'Long name');
+  });
+}
+
+test('window blur clears can hover with or without simultaneous focus', () => {
+  for (const focused of [true, false]) {
+    const { run, context, windowEvents } = page();
+    const can = run("createOptionsCan('pr')");
+    let hasFocus = focused;
+    can.matches = selector => selector === ':focus' && hasFocus;
+    if (focused) {
+      context.document.activeElement = can;
+      can.events.focus();
+    }
+    can.events.mouseenter();
+    assert.ok(run('nameTip.tip'));
+    hasFocus = false;
+    if (focused) can.events.blur();
+    windowEvents.blur?.forEach(listener => listener({}));
+    assert.equal(run('nameTip.tip'), null);
+  }
+});
