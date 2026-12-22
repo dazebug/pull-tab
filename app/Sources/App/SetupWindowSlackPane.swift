@@ -57,7 +57,7 @@ final class SetupWindowSlackPane: NSView {
     let previewTitleLabel = makeSetupWindowWrappingLabel()
     let previewView = NSStackView()
     let previewFolder = makeSetupWindowWrappingLabel()
-    private let previewMessageBox = NSStackView()
+    private var previewCard: NSStackView!
     let previewInstruction = makeSetupWindowWrappingLabel()
     let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C0123456789/p1766000000000000")
     let shortcutBadge = NSTextField(labelWithString: "")
@@ -158,7 +158,7 @@ final class SetupWindowSlackPane: NSView {
         previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
         previewFolder.isHidden = folder == nil
         let message = state.instruction.value
-        previewMessageBox.isHidden = message == nil || (folder == nil && !state.workDirectory.raw.isEmpty)
+        previewCard.isHidden = message == nil || (folder == nil && !state.workDirectory.raw.isEmpty)
         previewInstruction.stringValue = message ?? ""
         previewInstruction.isHidden = message?.isEmpty != false
 
@@ -383,8 +383,7 @@ final class SetupWindowSlackPane: NSView {
         previewLink.lineBreakMode = .byCharWrapping
         previewInstruction.textColor = Theme.text
         previewInstruction.lineBreakMode = .byCharWrapping
-        let message = previewMessageBox
-        [heading, previewLink, previewInstruction].forEach(message.addArrangedSubview)
+        let message = NSStackView(views: [heading, previewLink, previewInstruction])
         message.orientation = .vertical
         message.alignment = .leading
         message.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
@@ -401,7 +400,7 @@ final class SetupWindowSlackPane: NSView {
         for row in previewView.arrangedSubviews {
             row.widthAnchor.constraint(equalTo: previewView.widthAnchor).isActive = true
         }
-        buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, body: previewView, caption: previewCaptionLabel)
+        previewCard = buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, body: previewView, caption: previewCaptionLabel)
     }
 
     private func styleSlackBox(_ view: NSView, fill: NSColor, border: NSColor) {

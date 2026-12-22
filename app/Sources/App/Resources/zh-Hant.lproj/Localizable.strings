@@ -209,7 +209,7 @@
 "app.setup.preview.general.originalTab" = "原分頁";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "分頁";
-"app.setup.github.baseDirectory.help" = "在這裡尋找儲存庫，找不到時就 clone 到這裡。";
+"app.setup.github.baseDirectory.help" = "用來尋找 zoxide 沒有記錄的儲存庫；找不到時會 clone 到該資料夾。";
 "app.setup.github.baseDirectory.title" = "儲存庫資料夾";
 "app.setup.github.baseDirectory.noZoxide" = "尚未設定預設資料夾且 zoxide 無法使用，按鈕沒有可進入儲存庫的位置。";
 "app.setup.github.baseDirectory.storedInvalid" = "儲存的儲存庫資料夾無效，請重新選擇資料夾。";

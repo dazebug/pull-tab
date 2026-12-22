@@ -208,7 +208,7 @@
 "app.setup.preview.general.originalTab" = "元のタブ";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "タブ";
-"app.setup.github.baseDirectory.help" = "ここでリポジトリを探し、なければここに clone します。";
+"app.setup.github.baseDirectory.help" = "zoxide にないリポジトリを探し、なければ clone するフォルダです。";
 "app.setup.github.baseDirectory.title" = "リポジトリフォルダ";
 "app.setup.github.baseDirectory.noZoxide" = "基本フォルダが設定されておらず zoxide もないため、ボタンの移動先がありません。";
 "app.setup.github.baseDirectory.storedInvalid" = "保存されたリポジトリフォルダは無効です。フォルダを選び直してください。";

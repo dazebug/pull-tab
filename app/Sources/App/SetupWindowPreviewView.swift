@@ -293,9 +293,10 @@ func buildSetupPreviewCard(
     preview.heightAnchor.constraint(equalToConstant: 162).isActive = true
 }
 
+@discardableResult
 func buildSetupPreviewCard(
     in column: NSStackView, title: NSTextField, body: NSView, caption: NSTextField
-) {
+) -> NSStackView {
     title.font = Theme.ui(11)
     title.textColor = Theme.dim
     caption.font = Theme.ui(11)
@@ -323,4 +324,5 @@ func buildSetupPreviewCard(
         caption.widthAnchor.constraint(equalTo: column.widthAnchor),
         body.widthAnchor.constraint(equalTo: title.widthAnchor),
     ])
+    return card
 }

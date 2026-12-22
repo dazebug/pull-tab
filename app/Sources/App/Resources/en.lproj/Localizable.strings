@@ -216,7 +216,7 @@
 "app.setup.preview.general.originalTab" = "Original tab";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "tab";
-"app.setup.github.baseDirectory.help" = "Pull Tab looks for repositories here and clones them here if missing.";
+"app.setup.github.baseDirectory.help" = "Where Pull Tab looks for repositories zoxide doesn't know, and clones missing ones.";
 "app.setup.github.baseDirectory.title" = "Repository folder";
 "app.setup.github.baseDirectory.noZoxide" = "No base folder is set and zoxide is unavailable, so buttons have no repository location.";
 "app.setup.github.baseDirectory.storedInvalid" = "The saved repository folder is invalid. Choose a folder again.";

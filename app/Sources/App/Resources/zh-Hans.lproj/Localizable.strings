@@ -208,7 +208,7 @@
 "app.setup.preview.general.originalTab" = "原标签页";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "标签页";
-"app.setup.github.baseDirectory.help" = "在此查找仓库，找不到时 clone 到此处。";
+"app.setup.github.baseDirectory.help" = "用于查找 zoxide 未记录的仓库；找不到时 clone 到该文件夹。";
 "app.setup.github.baseDirectory.title" = "仓库文件夹";
 "app.setup.github.baseDirectory.noZoxide" = "尚未设置默认文件夹且 zoxide 不可用，按钮没有可进入仓库的位置。";
 "app.setup.github.baseDirectory.storedInvalid" = "保存的仓库文件夹无效，请重新选择文件夹。";

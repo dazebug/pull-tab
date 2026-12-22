@@ -563,6 +563,8 @@ final class SetupWindowLayoutTests: XCTestCase {
             XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting, showsFolderNotice, folder)
             XCTAssertEqual(!pane.instructionValidationIsHiddenForTesting, showsMessageNotice, folder)
             XCTAssertEqual(!pane.previewLink.isHiddenOrHasHiddenAncestor, showsPreview, folder)
+            XCTAssertEqual(!pane.previewTitleLabel.isHiddenOrHasHiddenAncestor, showsPreview, folder)
+            XCTAssertFalse(pane.previewCaptionLabel.isHiddenOrHasHiddenAncestor, folder)
             XCTAssertEqual(!pane.previewFolder.isHidden, folder == home, folder)
         }
     }
