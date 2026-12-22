@@ -1028,15 +1028,6 @@
   "ext_failure_list_variable_unavailable_title": {
     "message": "コマンドに一覧では使えない値が含まれています"
   },
-  "ext_failure_generic_action": {
-    "message": "ボタンをもう一度押してください。"
-  },
-  "ext_failure_deadline_exceeded_action": {
-    "message": "ボタンをもう一度押してください。"
-  },
-  "ext_failure_terminal_error_action": {
-    "message": "ボタンをもう一度押してください。"
-  },
   "ext_failure_unknown_action": {
     "message": "まず $ARG1$ で確認してください。",
     "placeholders": {
@@ -1044,12 +1035,6 @@
         "content": "$1"
       }
     }
-  },
-  "ext_failure_iterm_automation_denied_action": {
-    "message": "権限を許可してから、ボタンをもう一度押してください。"
-  },
-  "ext_failure_warp_accessibility_required_action": {
-    "message": "権限を許可してから、ボタンをもう一度押してください。"
   },
   "ext_failure_terminal_missing_action": {
     "message": "Pull Tab の設定で別のターミナルを選ぶか、$ARG1$ をインストールしてください。",
@@ -1072,18 +1057,6 @@
   },
   "ext_failure_warp_helper_unavailable_action": {
     "message": "Pull Tab を再インストールしてから、ボタンをもう一度押してください。"
-  },
-  "ext_failure_variable_missing_action": {
-    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
-  },
-  "ext_failure_extension_reloaded_action": {
-    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
-  },
-  "ext_failure_button_changed_action": {
-    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
-  },
-  "ext_failure_branch_missing_action": {
-    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
   },
   "ext_failure_invalid_variable_value_action": {
     "message": "英字、数字、- _ . / のみ使用できます。"
@@ -1126,5 +1099,14 @@
   },
   "ext_failure_manual": {
     "message": "Pull Tab を手動で開いてください。"
+  },
+  "ext_failure_pressAgain": {
+    "message": "ボタンをもう一度押してください。"
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "権限を許可してから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
   }
 }

@@ -1028,15 +1028,6 @@
   "ext_failure_list_variable_unavailable_title": {
     "message": "命令使用了此列表中不可用的值"
   },
-  "ext_failure_generic_action": {
-    "message": "请再次按下按钮。"
-  },
-  "ext_failure_deadline_exceeded_action": {
-    "message": "请再次按下按钮。"
-  },
-  "ext_failure_terminal_error_action": {
-    "message": "请再次按下按钮。"
-  },
   "ext_failure_unknown_action": {
     "message": "请先在 $ARG1$ 中确认。",
     "placeholders": {
@@ -1044,12 +1035,6 @@
         "content": "$1"
       }
     }
-  },
-  "ext_failure_iterm_automation_denied_action": {
-    "message": "请授予权限，然后再次按下按钮。"
-  },
-  "ext_failure_warp_accessibility_required_action": {
-    "message": "请授予权限，然后再次按下按钮。"
   },
   "ext_failure_terminal_missing_action": {
     "message": "请在 Pull Tab 设置中选择其他终端，或安装 $ARG1$。",
@@ -1072,18 +1057,6 @@
   },
   "ext_failure_warp_helper_unavailable_action": {
     "message": "请重新安装 Pull Tab，然后再次按下按钮。"
-  },
-  "ext_failure_variable_missing_action": {
-    "message": "请刷新页面，然后再次按下按钮。"
-  },
-  "ext_failure_extension_reloaded_action": {
-    "message": "请刷新页面，然后再次按下按钮。"
-  },
-  "ext_failure_button_changed_action": {
-    "message": "请刷新页面，然后再次按下按钮。"
-  },
-  "ext_failure_branch_missing_action": {
-    "message": "请刷新页面，然后再次按下按钮。"
   },
   "ext_failure_invalid_variable_value_action": {
     "message": "只能使用英文字母、数字和 - _ . /。"
@@ -1126,5 +1099,14 @@
   },
   "ext_failure_manual": {
     "message": "请手动打开 Pull Tab。"
+  },
+  "ext_failure_pressAgain": {
+    "message": "请再次按下按钮。"
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "请授予权限，然后再次按下按钮。"
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "请刷新页面，然后再次按下按钮。"
   }
 }

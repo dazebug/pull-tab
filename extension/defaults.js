@@ -1384,10 +1384,14 @@ const FAILURE_SETTINGS_CODES = new Set([
   'warp_accessibility_required', 'warp_helper_unavailable', 'repo_directory_unusable',
 ]);
 
+const pressAgainAction = () => tr('ext.failure.pressAgain');
+const grantAndPressAgainAction = () => tr('ext.failure.grantAndPressAgain');
+const reloadAndPressAgainAction = () => tr('ext.failure.reloadAndPressAgain');
+
 const FAILURE_COPY = new Map([
   ['generic', {
     title: () => tr('ext.failure.generic.title'),
-    action: () => tr('ext.failure.generic.action'),
+    action: pressAgainAction,
   }],
   ['unknown', {
     title: () => tr('ext.failure.unknown.title'),
@@ -1395,7 +1399,7 @@ const FAILURE_COPY = new Map([
   }],
   ['iterm_automation_denied', {
     title: () => tr('ext.failure.iterm_automation_denied.title'),
-    action: () => tr('ext.failure.iterm_automation_denied.action'),
+    action: grantAndPressAgainAction,
   }],
   ['terminal_missing', {
     title: name => tr('ext.failure.terminal_missing.title', name),
@@ -1411,7 +1415,7 @@ const FAILURE_COPY = new Map([
   }],
   ['warp_accessibility_required', {
     title: () => tr('ext.failure.warp_accessibility_required.title'),
-    action: () => tr('ext.failure.warp_accessibility_required.action'),
+    action: grantAndPressAgainAction,
   }],
   ['warp_helper_unavailable', {
     title: () => tr('ext.failure.warp_helper_unavailable.title'),
@@ -1419,7 +1423,7 @@ const FAILURE_COPY = new Map([
   }],
   ['variable_missing', {
     title: name => tr('ext.failure.variable_missing.title', name),
-    action: () => tr('ext.failure.variable_missing.action'),
+    action: reloadAndPressAgainAction,
   }],
   ['invalid_variable_value', {
     title: name => tr('ext.failure.invalid_variable_value.title', name),
@@ -1443,14 +1447,14 @@ const FAILURE_COPY = new Map([
   }],
   ['deadline_exceeded', {
     title: () => tr('ext.failure.deadline_exceeded.title'),
-    action: () => tr('ext.failure.deadline_exceeded.action'),
+    action: pressAgainAction,
   }],
   ['batch_rejected', {
     title: () => tr('ext.failure.batch_rejected.title'),
   }],
   ['terminal_error', {
     title: name => tr('ext.failure.terminal_error.title', name),
-    action: () => tr('ext.failure.terminal_error.action'),
+    action: pressAgainAction,
   }],
   ['app_unreachable', {
     title: () => tr('ext.failure.app_unreachable.title'),
@@ -1462,7 +1466,7 @@ const FAILURE_COPY = new Map([
   }],
   ['extension_reloaded', {
     title: () => tr('ext.failure.extension_reloaded.title'),
-    action: () => tr('ext.failure.extension_reloaded.action'),
+    action: reloadAndPressAgainAction,
   }],
   ['page_changed', {
     title: () => tr('ext.failure.page_changed.title'),
@@ -1470,7 +1474,7 @@ const FAILURE_COPY = new Map([
   }],
   ['button_changed', {
     title: () => tr('ext.failure.button_changed.title'),
-    action: () => tr('ext.failure.button_changed.action'),
+    action: reloadAndPressAgainAction,
   }],
   ['selection_changed', {
     title: () => tr('ext.failure.selection_changed.title'),
@@ -1478,7 +1482,7 @@ const FAILURE_COPY = new Map([
   }],
   ['branch_missing', {
     title: () => tr('ext.failure.branch_missing.title'),
-    action: () => tr('ext.failure.branch_missing.action'),
+    action: reloadAndPressAgainAction,
   }],
   ['list_variable_unavailable', {
     title: () => tr('ext.failure.list_variable_unavailable.title'),

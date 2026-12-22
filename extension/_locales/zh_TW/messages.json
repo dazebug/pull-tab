@@ -1028,15 +1028,6 @@
   "ext_failure_list_variable_unavailable_title": {
     "message": "指令使用了此清單中無法取得的值"
   },
-  "ext_failure_generic_action": {
-    "message": "請再次按下按鈕。"
-  },
-  "ext_failure_deadline_exceeded_action": {
-    "message": "請再次按下按鈕。"
-  },
-  "ext_failure_terminal_error_action": {
-    "message": "請再次按下按鈕。"
-  },
   "ext_failure_unknown_action": {
     "message": "請先在 $ARG1$ 中確認。",
     "placeholders": {
@@ -1044,12 +1035,6 @@
         "content": "$1"
       }
     }
-  },
-  "ext_failure_iterm_automation_denied_action": {
-    "message": "請允許權限，再按一次按鈕。"
-  },
-  "ext_failure_warp_accessibility_required_action": {
-    "message": "請允許權限，再按一次按鈕。"
   },
   "ext_failure_terminal_missing_action": {
     "message": "請在 Pull Tab 設定中選擇另一個終端機，或安裝 $ARG1$。",
@@ -1072,18 +1057,6 @@
   },
   "ext_failure_warp_helper_unavailable_action": {
     "message": "請重新安裝 Pull Tab，再按一次按鈕。"
-  },
-  "ext_failure_variable_missing_action": {
-    "message": "請重新整理頁面，再按一次按鈕。"
-  },
-  "ext_failure_extension_reloaded_action": {
-    "message": "請重新整理頁面，再按一次按鈕。"
-  },
-  "ext_failure_button_changed_action": {
-    "message": "請重新整理頁面，再按一次按鈕。"
-  },
-  "ext_failure_branch_missing_action": {
-    "message": "請重新整理頁面，再按一次按鈕。"
   },
   "ext_failure_invalid_variable_value_action": {
     "message": "只能使用英文字母、數字和 - _ . /。"
@@ -1126,5 +1099,14 @@
   },
   "ext_failure_manual": {
     "message": "請手動開啟 Pull Tab。"
+  },
+  "ext_failure_pressAgain": {
+    "message": "請再次按下按鈕。"
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "請允許權限，再按一次按鈕。"
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "請重新整理頁面，再按一次按鈕。"
   }
 }

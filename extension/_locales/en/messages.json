@@ -1028,15 +1028,6 @@
   "ext_failure_list_variable_unavailable_title": {
     "message": "The command needs a value unavailable on this list"
   },
-  "ext_failure_generic_action": {
-    "message": "Press the button again."
-  },
-  "ext_failure_deadline_exceeded_action": {
-    "message": "Press the button again."
-  },
-  "ext_failure_terminal_error_action": {
-    "message": "Press the button again."
-  },
   "ext_failure_unknown_action": {
     "message": "Check $ARG1$ first.",
     "placeholders": {
@@ -1044,12 +1035,6 @@
         "content": "$1"
       }
     }
-  },
-  "ext_failure_iterm_automation_denied_action": {
-    "message": "Grant permission, then press the button again."
-  },
-  "ext_failure_warp_accessibility_required_action": {
-    "message": "Grant permission, then press the button again."
   },
   "ext_failure_terminal_missing_action": {
     "message": "Choose another terminal in Pull Tab settings or install $ARG1$.",
@@ -1073,18 +1058,6 @@
   "ext_failure_warp_helper_unavailable_action": {
     "message": "Reinstall Pull Tab, then press the button again."
   },
-  "ext_failure_variable_missing_action": {
-    "message": "Reload the page, then press the button again."
-  },
-  "ext_failure_extension_reloaded_action": {
-    "message": "Reload the page, then press the button again."
-  },
-  "ext_failure_button_changed_action": {
-    "message": "Reload the page, then press the button again."
-  },
-  "ext_failure_branch_missing_action": {
-    "message": "Reload the page, then press the button again."
-  },
   "ext_failure_invalid_variable_value_action": {
     "message": "Use only English letters, digits, and - _ . / characters."
   },
@@ -1107,7 +1080,7 @@
     "message": "Open Pull Tab once, then press the button again. Install the app if needed."
   },
   "ext_failure_page_changed_action": {
-    "message": "The command was not sent. Press the button again."
+    "message": "The command was not sent, so press the button again."
   },
   "ext_failure_selection_changed_action": {
     "message": "Check the selection and press the button again."
@@ -1126,5 +1099,14 @@
   },
   "ext_failure_manual": {
     "message": "Open Pull Tab manually."
+  },
+  "ext_failure_pressAgain": {
+    "message": "Press the button again."
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "Grant permission, then press the button again."
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "Reload the page, then press the button again."
   }
 }
