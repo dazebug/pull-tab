@@ -215,7 +215,7 @@ final class ExtensionCopyTests: XCTestCase {
             .appendingPathComponent("tc-install-\(UUID().uuidString)")
         let install = root.appendingPathComponent("Applications")
         try FileManager.default.createDirectory(at: install, withIntermediateDirectories: true)
-        let installed = install.appendingPathComponent("Terminal Checkout.app")
+        let installed = install.appendingPathComponent("Pull Tab.app")
         try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
         try "old".write(to: installed.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -225,7 +225,7 @@ final class ExtensionCopyTests: XCTestCase {
         let harness = """
         set -euo pipefail
         INSTALL_DIR='\(install.path)'
-        APP_NAME='Terminal Checkout.app'
+        APP_NAME='Pull Tab.app'
         SCRIPT_DIR='/nonexistent'
         MOVES=0
         mv() {
@@ -248,7 +248,7 @@ final class ExtensionCopyTests: XCTestCase {
         let marker = try String(contentsOf: installed.appendingPathComponent("marker"), encoding: .utf8)
         XCTAssertEqual(marker, "old", "what came back is not the previous bundle")
         XCTAssertFalse(
-            FileManager.default.fileExists(atPath: install.appendingPathComponent(".Terminal Checkout.app.previous").path),
+            FileManager.default.fileExists(atPath: install.appendingPathComponent(".Pull Tab.app.previous").path),
             "the aside copy was left stranded"
         )
     }
@@ -268,11 +268,234 @@ final class ExtensionCopyTests: XCTestCase {
         return ""
     }
 
-    private static func repositoryFile(_ relative: String) -> String {
+    fileprivate static func repositoryFile(_ relative: String) -> String {
         URL(fileURLWithPath: #filePath) // <root>/app/Tests/AppTests/ExtensionCopyTests.swift
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent(relative)
             .path
     }
+}
+
+final class AppBundleMigrationTests: XCTestCase {
+    func testInstallMigratesFormerBundleAfterResettingAccessibility() throws {
+        let result = try exercise()
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.former, nil)
+        XCTAssertEqual(result.current, "new")
+        XCTAssertEqual(result.events, [
+            "codesign Terminal Checkout.app", "lsregister -f Pull Tab.app",
+            "codesign Pull Tab.app", "tccutil reset Accessibility com.dazebug.terminal-checkout",
+            "lsregister -u Terminal Checkout.app present", "open Pull Tab.app",
+        ])
+        XCTAssertTrue(result.output.contains("Your settings were kept"))
+        XCTAssertTrue(result.output.contains("check [Open Pull Tab at login] in the Slack pane"))
+        let removed = try XCTUnwrap(result.output.range(of: "Removed the former app"))
+        let complete = try XCTUnwrap(result.output.range(of: "Installation complete"))
+        XCTAssertLessThan(removed.lowerBound, complete.lowerBound)
+        XCTAssertTrue(result.output.contains("macOS may not carry"))
+    }
+
+    func testFailedMigrationKeepsFormerBundleAndReportsItsPath() throws {
+        let result = try exercise(mode: "fail-swap")
+        XCTAssertNotEqual(result.status, 0)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertNil(result.current)
+        XCTAssertFalse(result.events.contains { $0.hasPrefix("tccutil") })
+        XCTAssertFalse(result.stderr.contains(".previous"))
+        XCTAssertTrue(result.stderr.contains("The former app is still at " + result.formerPath))
+    }
+
+    func testInterruptedAccessibilityResetKeepsFormerBundle() throws {
+        let result = try exercise(mode: "interrupt-reset")
+        XCTAssertEqual(result.status, 73)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertEqual(result.current, "new")
+        XCTAssertTrue(result.events.contains("tccutil reset Accessibility com.dazebug.terminal-checkout"))
+        XCTAssertFalse(result.events.contains { $0.hasPrefix("lsregister -u") || $0.hasPrefix("open ") })
+    }
+
+    func testUninstallRemovesCurrentAndFormerBundles() throws {
+        let result = try exercise(mode: "uninstall")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertNil(result.current)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.events, [
+            "login Pull Tab.app --unregister-login-item", "lsregister -u Pull Tab.app present",
+            "login Terminal Checkout.app --unregister-login-item", "lsregister -u Terminal Checkout.app present",
+        ])
+        XCTAssertFalse(result.output.contains("not installed"))
+    }
+
+    func testUnreadableFormerSignatureFallsBackToInstalledApp() throws {
+        let result = try exercise(mode: "unreadable-former")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(Array(result.events.prefix(2)), ["codesign Terminal Checkout.app", "codesign Pull Tab.app"])
+        XCTAssertTrue(result.events.contains("tccutil reset Accessibility com.dazebug.terminal-checkout"))
+    }
+
+    func testFormerBundleRemovalFailureStillLaunchesNewApp() throws {
+        let result = try exercise(mode: "fail-removal")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertEqual(result.current, "new")
+        XCTAssertTrue(result.stderr.contains("Could not remove the former app at " + result.formerPath))
+        XCTAssertTrue(result.output.contains("Installation complete"))
+        XCTAssertEqual(result.events.last, "open Pull Tab.app")
+    }
+
+    func testFailedLaunchLeavesManifestPointingAtNewRelay() throws {
+        let result = try exercise(mode: "fail-launch", manifestBundle: "Applications/Terminal Checkout.app")
+        XCTAssertNotEqual(result.status, 0)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.events.last, "open Pull Tab.app")
+        XCTAssertEqual(result.manifestRelayPath, result.currentRelayPath)
+    }
+
+    func testInstallPreservesManifestForAnotherCheckout() throws {
+        let result = try exercise(manifestBundle: "other/app/build/Terminal Checkout.app")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.manifestRelayPath, try XCTUnwrap(result.originalManifestRelayPath))
+    }
+
+    private struct Outcome {
+        let status: Int32
+        let output: String
+        let stderr: String
+        let events: [String]
+        let former: String?
+        let current: String?
+        let formerPath: String
+        let manifestRelayPath: String?
+        let originalManifestRelayPath: String?
+        let currentRelayPath: String
+    }
+
+    private func exercise(mode: String = "install", manifestBundle: String? = nil) throws -> Outcome {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("tc-migration-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let bin = root.appendingPathComponent("bin")
+        let applications = root.appendingPathComponent("Applications")
+        let former = applications.appendingPathComponent("Terminal Checkout.app")
+        let current = applications.appendingPathComponent("Pull Tab.app")
+        let events = root.appendingPathComponent("events")
+        let stub = bin.appendingPathComponent("stub")
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        try "".write(to: events, atomically: true, encoding: .utf8)
+        try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
+        for command in ["awk", "mkdir", "plutil"] {
+            let systemPath = command == "mkdir" ? "/bin/mkdir" : "/usr/bin/\(command)"
+            try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
+        }
+        for command in ["mv", "rm", "tccutil", "pgrep", "pkill", "codesign", "open", "ditto", "sleep", "lsregister"] {
+            try fm.createSymbolicLink(at: bin.appendingPathComponent(command), withDestinationURL: stub)
+        }
+        let bundles = mode == "uninstall" || mode == "unreadable-former" ? [former, current] : [former]
+        for bundle in bundles {
+            let executable = bundle.appendingPathComponent("Contents/MacOS/TerminalCheckout")
+            try fm.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: executable, withDestinationURL: stub)
+            try "old".write(to: bundle.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
+        }
+        let relay = "Contents/MacOS/terminal-checkout-relay"
+        let manifestPath = nativeHostManifestPath()
+        let homePrefix = NSHomeDirectory() + "/"
+        XCTAssertTrue(manifestPath.hasPrefix(homePrefix))
+        let manifest = root.appendingPathComponent(String(manifestPath.dropFirst(homePrefix.count)))
+        let originalManifestRelayPath = manifestBundle.map { root.appendingPathComponent($0).appendingPathComponent(relay).path }
+        if let originalManifestRelayPath {
+            try fm.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try nativeHostManifestJSON(relayPath: originalManifestRelayPath,
+                                       extensionIDs: ["abcdefgh"]).write(to: manifest)
+        }
+        let uninstall = mode == "uninstall"
+        let source = try auditSource(
+            ExtensionCopyTests.repositoryFile(uninstall ? "uninstall.sh" : "install.sh"),
+            claim: .sourceLifecycle
+        ).text
+        let assignments = source.split(separator: "\n").filter {
+            $0.hasPrefix("APP_NAME=") || $0.hasPrefix("FORMER_APP_NAME=")
+                || $0.hasPrefix("APP_PATH=") || $0.hasPrefix("BUNDLE_ID=")
+        }.joined(separator: "\n")
+        let blockMarker = uninstall ? "\n# Remove installed app bundles\n" : "\n# [3/3] Install & launch\n"
+        let start = try XCTUnwrap(source.range(of: blockMarker))
+        let end = uninstall ? try XCTUnwrap(source.range(of: "\n# 2. Delete the Native Host manifest",
+                                                          range: start.upperBound..<source.endIndex)).lowerBound
+            : source.endIndex
+        let block = source[start.lowerBound..<end]
+        XCTAssertFalse(block.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let hashFunction: Substring
+        if uninstall {
+            hashFunction = ""
+        } else {
+            let hashStart = try XCTUnwrap(source.range(of: "\ncdhash_of() {\n")).lowerBound
+            let hashEnd = try XCTUnwrap(source.range(of: "\n}\n", range: hashStart..<source.endIndex)).upperBound
+            hashFunction = source[hashStart..<hashEnd]
+        }
+        let runner = root.appendingPathComponent("run.sh")
+        try """
+        set -euo pipefail
+        trap 'exit 73' USR1
+        \(assignments)
+        \(hashFunction)
+        \(block)
+        """.write(to: runner, atomically: true, encoding: .utf8)
+        let result = try runProcess("/bin/bash", [runner.path], env: [
+            "HOME": root.path, "PATH": bin.path, "INSTALL_DIR": applications.path,
+            "SCRIPT_DIR": root.path, "LSREGISTER": bin.appendingPathComponent("lsregister").path,
+            "EVENTS": events.path, "MODE": mode,
+        ], timeout: 30)
+        func marker(_ bundle: URL) -> String? {
+            try? String(contentsOf: bundle.appendingPathComponent("marker"), encoding: .utf8)
+        }
+        let manifestRelayPath: String?
+        if originalManifestRelayPath != nil {
+            let json = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest))
+            manifestRelayPath = (json as? [String: Any])?["path"] as? String
+        } else {
+            manifestRelayPath = nil
+        }
+        return Outcome(status: result.status, output: result.stdout, stderr: result.stderr,
+                       events: try String(contentsOf: events, encoding: .utf8).split(separator: "\n").map(String.init),
+                       former: marker(former), current: marker(current), formerPath: former.path,
+                       manifestRelayPath: manifestRelayPath, originalManifestRelayPath: originalManifestRelayPath,
+                       currentRelayPath: current.appendingPathComponent(relay).path)
+    }
+
+    private static let stub = #"""
+    #!/bin/bash
+    set -eu
+    case "${0##*/}" in
+        codesign)
+            printf 'codesign %s\n' "${3##*/}" >> "$EVENTS"
+            if [[ "$MODE" == unreadable-former && "$3" == "$INSTALL_DIR/Terminal Checkout.app" ]]; then exit 1; fi
+            if [[ -f "$3/marker" ]]; then read -r marker < "$3/marker" || true; echo "CDHash=$marker"; fi ;;
+        ditto) mkdir -p "$2"; printf new > "$2/marker" ;;
+        mv)
+            if [[ "$MODE" == fail-swap && "$1" == *.staging ]]; then exit 1; fi
+            exec /bin/mv "$@" ;;
+        rm)
+            if [[ "$MODE" == fail-removal && "$2" == "$INSTALL_DIR/Terminal Checkout.app" ]]; then exit 1; fi
+            exec /bin/rm "$@" ;;
+        tccutil)
+            echo "tccutil $*" >> "$EVENTS"
+            if [[ "$MODE" == interrupt-reset ]]; then kill -USR1 "$PPID"; fi ;;
+        lsregister)
+            if [[ "$1" == -u ]]; then
+                [[ -d "$2" ]] || exit 1
+                printf 'lsregister -u %s present\n' "${2##*/}" >> "$EVENTS"
+            else printf 'lsregister %s %s\n' "$1" "${2##*/}" >> "$EVENTS"; fi ;;
+        open)
+            printf 'open %s\n' "${1##*/}" >> "$EVENTS"
+            if [[ "$MODE" == fail-launch ]]; then exit 74; fi ;;
+        TerminalCheckout)
+            bundle="${0%/Contents/MacOS/TerminalCheckout}"
+            printf 'login %s %s\n' "${bundle##*/}" "$*" >> "$EVENTS" ;;
+        pgrep) exit 1 ;;
+        pkill|sleep) ;;
+    esac
+    """#
 }

@@ -1,12 +1,12 @@
 # Contributing
 
-Thanks for your interest in Terminal Checkout!
+Thanks for your interest in Pull Tab!
 
 ## Getting started
 
 ```bash
-git clone https://github.com/dazebug/terminal-checkout.git
-cd terminal-checkout
+git clone https://github.com/dazebug/pull-tab.git
+cd pull-tab
 ```
 
 ## Tests

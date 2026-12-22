@@ -13,9 +13,9 @@
 
 문제를 파악하며 확인한 영구 소스만 — Slack 스레드·이슈·PR·설계 문서처럼 세션이 끝나도 남는 것. 스크래치패드 경로는 여기 두지 않는다. 원천의 내용과 이 루프의 결정이 어긋나면 결정 원장의 `사용자` 행이 우선한다 — 원천을 읽었으면 원장에서 사용자가 결정·수정·취소한 것을 이어서 확인해라.
 
-- [이슈 #71](https://github.com/dazebug/terminal-checkout/issues/71) — 확장은 what만 보내고 앱이 where를 결정하며, `items[]`는 하나의 원자적 요청이고 검증 실패는 fail-closed여야 한다.
-- [이슈 #69](https://github.com/dazebug/terminal-checkout/issues/69) — cmux placement의 identity level·identity mode·arrangement, 앱 로컬 저장, layout fan-out 및 1023 UTF-8 바이트 경계를 정의한다.
-- [이슈 #68](https://github.com/dazebug/terminal-checkout/issues/68) — `window_id`, layout 트리, focused-leaf 응답, depth-first `pane.index`, `operation_id`, N≤8 geometry, tty/readiness, 1023/1024 바이트 동작을 실측한다.
+- [이슈 #71](https://github.com/dazebug/pull-tab/issues/71) — 확장은 what만 보내고 앱이 where를 결정하며, `items[]`는 하나의 원자적 요청이고 검증 실패는 fail-closed여야 한다.
+- [이슈 #69](https://github.com/dazebug/pull-tab/issues/69) — cmux placement의 identity level·identity mode·arrangement, 앱 로컬 저장, layout fan-out 및 1023 UTF-8 바이트 경계를 정의한다.
+- [이슈 #68](https://github.com/dazebug/pull-tab/issues/68) — `window_id`, layout 트리, focused-leaf 응답, depth-first `pane.index`, `operation_id`, N≤8 geometry, tty/readiness, 1023/1024 바이트 동작을 실측한다.
 - [`docs/context/cmux-integration.md`](../context/cmux-integration.md) — cmux RPC만 사용하는 소켓·retry·channel 계약과 Placement contract matrix를 정본으로 둔다.
 - [`docs/context/testing.md`](../context/testing.md) — 순수 파서·소스 감사 경계, AppKit run-loop settle, 테스트 토글 판정 원칙을 정한다.
 - [`CLAUDE.md`](../../CLAUDE.md) — TCC 실행 분리, cmux socket pinning, command gate, Claude 입력 전달, 새 실행 경로 체크리스트 의무를 정한다.

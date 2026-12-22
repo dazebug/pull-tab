@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "Terminal Checkout",
+    "message": "Pull Tab",
     "description": "这是产品名，不翻译。"
   },
   "extDescription": {
@@ -559,7 +559,7 @@
     "message": "这条命令被编辑过，所以原样保留 — z {repo} 不是它的第一个子句，要安全地重写就得解析 shell。如果你想要同样的回退，请自行把开头的跳转换成 {cd}。"
   },
   "ext_migration_v1_describe": {
-    "message": "命令以 {cd} 而不是 z {repo} 开头。{cd} 用 zoxide 只跳转到与仓库名称完全相同的文件夹 — z 还可能跳进名称中仅仅包含仓库名的工作树。如果你在 Terminal Checkout 应用中设置了仓库基准文件夹，跳转失败时会回退到该文件夹，并在仓库不存在时克隆它。"
+    "message": "命令以 {cd} 而不是 z {repo} 开头。{cd} 用 zoxide 只跳转到与仓库名称完全相同的文件夹 — z 还可能跳进名称中仅仅包含仓库名的工作树。如果你在 Pull Tab 应用中设置了仓库基准文件夹，跳转失败时会回退到该文件夹，并在仓库不存在时克隆它。"
   },
   "ext_migration_v1_prefixDescribe": {
     "message": "你的命令在跳转之后还有内容。跳转现在只会落到与仓库名称完全相同的文件夹；设置了基准文件夹时，失败的跳转会落到它下面的仓库文件夹，或者一个新克隆的位置 — 接受之前请确认这条命令的其余部分在那里运行是安全的。"

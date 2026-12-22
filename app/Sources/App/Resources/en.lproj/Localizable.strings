@@ -61,9 +61,9 @@
 "app.slack.hotKey.clear" = "Clear";
 "app.slack.hotKey.needsModifier" = "Include ⌘, ⌃ or ⌥ — a key with only ⇧ would take over typing.";
 "app.slack.hotKey.registerFailed" = "macOS did not register this shortcut (OSStatus %d). Choose a different one.";
-"app.slack.loginItem.title" = "Open Terminal Checkout at login";
+"app.slack.loginItem.title" = "Open Pull Tab at login";
 "app.slack.loginItem.help" = "The shortcut works only while the app is running; this opens it when you log in.";
-"app.slack.loginItem.requiresApproval" = "Allow Terminal Checkout under Login Items in System Settings.";
+"app.slack.loginItem.requiresApproval" = "Allow Pull Tab under Login Items in System Settings.";
 "app.slack.loginItem.failed" = "The login item could not be changed: %@";
 "app.slack.error.clipboardEmpty" = "The clipboard holds no text. In Slack, use Copy link on a message first.";
 "app.slack.error.invalidSlackLink" = "The clipboard does not hold a supported Slack message link.";
@@ -106,7 +106,7 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "Close the first-install guide: %@.";
 "app.setup.install.github.complete" = "Connection confirmed.";
 "app.setup.install.github.completeTitle" = "First GitHub request received";
-"app.setup.install.github.pending" = "After installation, press a Terminal Checkout button on a GitHub pull-request page. When its request reaches the app, the connection is confirmed.";
+"app.setup.install.github.pending" = "After installation, press a Pull Tab button on a GitHub pull-request page. When its request reaches the app, the connection is confirmed.";
 "app.setup.install.github.pendingTitle" = "Press a button on a GitHub pull-request page";
 "app.setup.install.nativeHost.complete" = "The app checks and repairs the registration whenever it starts.";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host is not registered. The app checks and repairs it at launch, but could not do so this time.";
@@ -134,7 +134,7 @@
 "app.setup.problem.gh.cause" = "Issue presets that use gh fail, as does cloning a repository that is not already under the base folder.";
 "app.setup.problem.gh.effect" = "Install gh with brew install gh, then run gh auth login.";
 "app.setup.problem.gh.title" = "gh could not be found";
-"app.setup.problem.iterm.denied.cause" = "In System Settings → Privacy & Security → Automation, allow iTerm2 under Terminal Checkout. This permission belongs to this app, not Chrome.";
+"app.setup.problem.iterm.denied.cause" = "In System Settings → Privacy & Security → Automation, allow iTerm2 under Pull Tab. This permission belongs to this app, not Chrome.";
 "app.setup.problem.iterm.denied.title" = "iTerm2 automation access was denied";
 "app.setup.problem.iterm.notDetermined.cause" = "Request permission and macOS will ask whether to allow it. This permission belongs to this app, not Chrome.";
 "app.setup.problem.iterm.notDetermined.title" = "iTerm2 automation permission is needed";

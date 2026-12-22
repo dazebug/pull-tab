@@ -85,7 +85,7 @@ window.optionsShell = Object.freeze({
     const sticky = optionsShellElement('div', 'options-shell-sticky');
     const saveBar = optionsShellElement('div', 'options-shell-savebar');
     saveBar.setAttribute('role', 'region');
-    const heading = optionsShellElement('h1', 'options-shell-title', `Terminal Checkout — ${tr('ext.header.options')}`);
+    const heading = optionsShellElement('h1', 'options-shell-title', `Pull Tab — ${tr('ext.header.options')}`);
     heading.id = 'shell-region-name';
     saveBar.setAttribute('aria-labelledby', 'shell-region-name');
     const saveState = optionsShellElement('span', 'options-shell-save-state');

@@ -1,13 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 
-# Builds Terminal Checkout.app, installs it into ~/Applications, and launches it.
+# Builds Pull Tab.app, installs it into ~/Applications, and launches it.
 # Native Host registration, extension installation, and terminal permissions are all
 # handled from inside the app once it is running.
 # No sudo required, idempotent, fully non-interactive.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_NAME="Terminal Checkout.app"
+APP_NAME="Pull Tab.app"
+# The former bundle shares our bundle ID, so both must not remain installed.
+FORMER_APP_NAME="Terminal Checkout.app"
 BUNDLE_ID="com.dazebug.terminal-checkout"
 INSTALL_DIR="$HOME/Applications"
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
@@ -23,7 +25,7 @@ cdhash_of() {
     codesign -d --verbose=4 "$1" 2>&1 | awk -F= '/^CDHash=/{print $2}' || true
 }
 
-echo "=== Installing Terminal Checkout ==="
+echo "=== Installing Pull Tab ==="
 echo ""
 
 # [1/3] Dependency preflight check
@@ -128,8 +130,14 @@ echo "[2/3] Building the app..."
 
 # [3/3] Install & launch
 mkdir -p "$INSTALL_DIR"
+FORMER_APP_PATH="$INSTALL_DIR/$FORMER_APP_NAME"
 PREVIOUS_CDHASH=""
-if [ -d "$INSTALL_DIR/$APP_NAME" ]; then
+# Compare with the former bundle if it is still here: an earlier upgrade may have stopped
+# before the permission check, and the bundle under the new name is then already the new build.
+if [ -d "$FORMER_APP_PATH" ]; then
+    PREVIOUS_CDHASH="$(cdhash_of "$FORMER_APP_PATH")"
+fi
+if [ -z "$PREVIOUS_CDHASH" ] && [ -d "$INSTALL_DIR/$APP_NAME" ]; then
     PREVIOUS_CDHASH="$(cdhash_of "$INSTALL_DIR/$APP_NAME")"
 fi
 if pgrep -x TerminalCheckout >/dev/null 2>&1; then
@@ -158,12 +166,19 @@ if [ -d "$INSTALL_DIR/$APP_NAME" ]; then
     mv "$INSTALL_DIR/$APP_NAME" "$PREVIOUS"
 fi
 if ! mv "$STAGING" "$INSTALL_DIR/$APP_NAME"; then
-    if [ -d "$PREVIOUS" ] && mv "$PREVIOUS" "$INSTALL_DIR/$APP_NAME"; then
-        rm -rf "$STAGING"
-        echo "Install failed while swapping the new app in; the previous one is back in place." >&2
+    if [ -d "$PREVIOUS" ]; then
+        if mv "$PREVIOUS" "$INSTALL_DIR/$APP_NAME"; then
+            rm -rf "$STAGING"
+            echo "Install failed while swapping the new app in; the previous one is back in place." >&2
+        else
+            echo "Install failed while swapping the new app in, and the previous app could not be" >&2
+            echo "restored. The new build is at $STAGING and the old one at $PREVIOUS." >&2
+        fi
     else
-        echo "Install failed while swapping the new app in, and the previous app could not be" >&2
-        echo "restored. The new build is at $STAGING and the old one at $PREVIOUS." >&2
+        echo "Install failed while swapping the new app in. The new build is at $STAGING." >&2
+        if [ -d "$FORMER_APP_PATH" ]; then
+            echo "The former app is still at $FORMER_APP_PATH." >&2
+        fi
     fi
     exit 1
 fi
@@ -188,12 +203,33 @@ if [ -n "$PREVIOUS_CDHASH" ] && [ -n "$NEW_CDHASH" ] && [ "$PREVIOUS_CDHASH" != 
     fi
 fi
 
+# Keep the former bundle until the permission check finishes so an interrupted install
+# can read its cdhash and repeat the comparison on the next run.
+if [ -d "$FORMER_APP_PATH" ]; then
+    # Keep Chrome's buttons working if launch fails: Chrome starts the relay by this absolute
+    # path, and the app only corrects the path when it starts.
+    MANIFEST_PATH="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.dazebug.terminal_checkout.json"
+    RELAY_PATH="Contents/MacOS/terminal-checkout-relay"
+    if [ -f "$MANIFEST_PATH" ] &&
+        REGISTERED_RELAY="$(plutil -extract path raw -o - "$MANIFEST_PATH" 2>/dev/null)" &&
+        [ "$REGISTERED_RELAY" = "$FORMER_APP_PATH/$RELAY_PATH" ]; then
+        plutil -replace path -string "$INSTALL_DIR/$APP_NAME/$RELAY_PATH" "$MANIFEST_PATH" || true
+    fi
+    "$LSREGISTER" -u "$FORMER_APP_PATH" 2>/dev/null || true
+    if rm -rf "$FORMER_APP_PATH"; then
+        echo "      Removed the former app at $FORMER_APP_PATH. Your settings were kept."
+        echo "      If the app opened at login before, check [Open Pull Tab at login] in the Slack pane: macOS may not carry that setting over."
+    else
+        echo "      Could not remove the former app at $FORMER_APP_PATH. Delete it yourself: it shares this app's bundle ID, so macOS may open it instead." >&2
+    fi
+fi
+
 echo ""
 echo "=== Installation complete! Launching the app ==="
 echo ""
 echo "The app's General pane includes a first-install checklist; Native Host registration is automatic and checked whenever the app starts:"
 echo "  Step 1: [Install in Chrome] → follow the checklist's four steps in chrome://extensions"
-echo "  Step 2: On a GitHub pull-request page, press a Terminal Checkout button once to confirm the extension reached the app"
+echo "  Step 2: On a GitHub pull-request page, press a Pull Tab button once to confirm the extension reached the app"
 echo "  Step 3: Choose a terminal in General, review Connection details if needed, then verify it with [Terminal Test]"
 echo "  Step 4: Set the repository base folder in GitHub or configure Slack in the Slack pane if you use those workflows"
 echo ""

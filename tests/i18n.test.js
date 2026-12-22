@@ -1473,8 +1473,8 @@ test('the attribute scan reads every form on its list, and says so when it canno
   );
 
   // The other half of reading a value: which parts of it ship as text and which are computed.
-  const split = splitInterpolations("Terminal Checkout — ${t('ext.header.options')}");
-  assert.deepEqual(split.statics, ['Terminal Checkout — ', '']);
+  const split = splitInterpolations("Pull Tab — ${t('ext.header.options')}");
+  assert.deepEqual(split.statics, ['Pull Tab — ', '']);
   assert.deepEqual(split.expressions, ["t('ext.header.options')"]);
   // Brace-aware, because `${count > 1 ? `…` : ''}` carries braces of its own — counting to the
   // first `}` would cut an interpolation in half and read the rest of it as text to translate.
@@ -1634,7 +1634,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // stated product non-goal. Or a **declared expression**, where the words are not in front of
   // us at all and what is declared instead is whose they are.
   const DECLARED_LITERALS = {
-    'Terminal Checkout —': 'the product name, which no language rewrites (a non-goal), and the dash '
+    'Pull Tab —': 'the product name, which no language rewrites (a non-goal), and the dash '
       + 'that joins it to the message naming the page',
   };
   const DECLARED_EXPRESSIONS = {
@@ -1683,7 +1683,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
     "options-editor.js aria-label = tr('ext.d.editor.moveLater'",
     "options-editor.js aria-label = tr('ext.d.editor.moveLater'",
     "options-editor.js aria-label = tr('ext.d.editor.variableInsert'",
-    'options.js title = Terminal Checkout — ${tr(\'ext.header.options\')}',
+    'options.js title = Pull Tab — ${tr(\'ext.header.options\')}',
   ]);
   // **The counts are executed, never typed.** Three sentences in this file used to carry "how many
   // sites share a `(file, attribute)` pair"; one of them said eleven when the answer is fourteen, and
@@ -2003,12 +2003,9 @@ test('no text ships in the markup without a message behind it', () => {
     return html.includes('<body>') ? html.slice(html.indexOf('<body>')) : html;
   }).join('\n');
   // Whitelisted, with the reason each one is permanent:
-  //   `terminal-checkout` / `Terminal Checkout` — the product and command name (an explicit non-goal)
   //   `❯` `▊` `⏎` `$` `⠿` `✕` `×` `●` `⚠` — symbols and cursors, which no language rewrites
   //   `/` `·` `-` — punctuation between them
-  // A run of permanent pieces is permanent: the heading is `terminal-checkout ·` next to the
-  // localized word, and the parser hands that back as one text node.
-  const permanent = /^(terminal-checkout|Terminal Checkout|[❯▊⏎$⠿✕×●⚠·/\-—|\s])+$/;
+  const permanent = /^([❯▊⏎$⠿✕×●⚠·/\-—|\s])+$/;
   const stray = [];
   let nodes = 0;
   for (const match of body.matchAll(/>([^<>]+)</g)) {
@@ -2163,7 +2160,7 @@ test('a translation that is still English is caught where English is not the ans
   // legitimate for a product name, a command, or a bare number — so this counts rather than
   // forbids, and the threshold is what makes it a gate instead of a nuisance. **A gate people turn
   // off is worse than no gate** (the standard gate set), and a per-key rule here would fire on
-  // `main branch` and `Terminal Checkout` forever.
+  // `main branch` and `Pull Tab` forever.
   // Metadata is out of both halves of the ratio: `ext.meta.catalogueTag` is a tag, not a
   // sentence, and counting it would let the denominator grow with values no translator ever sees.
   const metadata = new Set(TC_I18N_METADATA_KEYS.map(chromeMessageId));

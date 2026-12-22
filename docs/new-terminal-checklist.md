@@ -241,7 +241,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Check General Connection Details in four conditions → **Rex not installed** when absent, **Rex unavailable** with no connected local Mac app client (including when only the server is running), **Remote Control required for foreground tabs** when the local app refuses Remote Control, and **Reachable** when it accepts Remote Control.
 - [ ] With Remote Control off, request a foreground tab → the request fails with guidance to enable Remote Control in Rex settings, and the session's tab list is unchanged.
 - [ ] Leave Remote Control off and request a background tab → the command runs in a new tab, the selected tab stays selected, and the frontmost app keeps keyboard focus.
-- [ ] With Rex quit, request a background tab → the request is rejected without starting Rex. Then request a foreground tab with Remote Control enabled → Terminal Checkout starts Rex and shows the new tab. Record the time from the request to the tab becoming visible and note any first-window behavior.
+- [ ] With Rex quit, request a background tab → the request is rejected without starting Rex. Then request a foreground tab with Remote Control enabled → Pull Tab starts Rex and shows the new tab. Record the time from the request to the tab becoming visible and note any first-window behavior.
 - [ ] Start with the Rex server stopped. Open and refresh Connection Details and try a background request → neither the GUI nor the server starts. Every CLI invocation must use `--autostart=false`; the foreground cold-start check above exercises the separate, explicit GUI launch.
 - [ ] Open two local Rex windows, note the order their sessions attached, then focus the earlier window. Run a button and record the target session ID → the tab goes to the last attached session, even when a different window was in front before the request. If a remote client is attached, confirm its session receives no new tab.
 - [ ] Run a button that types claude inputs into a background tab, then keep another app or tab selected throughout delivery → all inputs reach the target block in order. Confirm with the transcript and app log. Repeat with a single plain-text opening message to cover the argv route.
@@ -264,10 +264,10 @@ To hit the app without going through the extension, feed the relay a payload wit
 ```bash
 python3 -c 'import struct,subprocess,sys
 p=sys.stdin.read().encode()
-r=subprocess.run(["/Users/<you>/Applications/Terminal Checkout.app/Contents/MacOS/terminal-checkout-relay"],
+r=subprocess.run(["/Users/<you>/Applications/Pull Tab.app/Contents/MacOS/terminal-checkout-relay"],
                  input=struct.pack("=I",len(p))+p, capture_output=True)
 n=struct.unpack("=I",r.stdout[:4])[0]; print(r.stdout[4:4+n].decode())' <<< \
-'{"command_template":"{cd} && claude","variables":{"repo":"terminal-checkout","owner":"dazebug"},"claude_inputs":["!echo ok"]}'
+'{"command_template":"{cd} && claude","variables":{"repo":"pull-tab","owner":"dazebug"},"claude_inputs":["!echo ok"]}'
 ```
 
 The payload above is typed (its input is a `!` line), which is the route every shipped preset that schedules claude input takes. To exercise the argv route instead, use a single plain-text input (`["summarise the diff"]`) with a command ending in a bare `claude`.

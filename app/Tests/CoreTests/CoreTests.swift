@@ -3844,7 +3844,7 @@ final class ExtensionIDTests: XCTestCase {
 
 final class ManifestTests: XCTestCase {
     func testManifestJSON() throws {
-        let relayPath = "/Applications/Terminal Checkout.app/Contents/MacOS/terminal-checkout-relay"
+        let relayPath = "/Applications/Pull Tab.app/Contents/MacOS/terminal-checkout-relay"
         let data = nativeHostManifestJSON(relayPath: relayPath, extensionIDs: ["abcdefgh"])
         let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(obj["name"] as? String, "com.dazebug.terminal_checkout")
@@ -4017,7 +4017,7 @@ final class WezTermWindowTests: XCTestCase {
 final class WarpTabConfigTests: XCTestCase {
     func testTOMLRunsCommandInSingleTerminalPane() {
         let toml = warpTabConfigTOML(commands: ["z remy && claude"])
-        XCTAssertTrue(toml.contains(#"name = "Terminal Checkout""#), toml)
+        XCTAssertTrue(toml.contains(#"name = "Pull Tab""#), toml)
         XCTAssertTrue(toml.contains(#"type = "terminal""#), toml)
         XCTAssertTrue(toml.contains(#"commands = ["z remy && claude"]"#), toml)
     }
@@ -4109,15 +4109,15 @@ final class WarpTabConfigTests: XCTestCase {
 // The helper has to come up inside the pane — TIOCSTI is allowed only on the calling process's controlling terminal (BSD `isctty`), so an app outside the session cannot put bytes into the pane's tty.
 
 final class WarpHelperLaunchTests: XCTestCase {
-    /// The app bundle path contains a space (`Terminal Checkout.app`) — without quoting, the shell splits it into two words and the helper never starts
+    /// The app bundle path contains a space (`Pull Tab.app`) — without quoting, the shell splits it into two words and the helper never starts
     func testHelperCommandQuotesPathsWithSpaces() {
         XCTAssertEqual(
             warpHelperCommand(
-                executable: "/Users/me/Applications/Terminal Checkout.app/Contents/MacOS/tc-warp-helper",
+                executable: "/Users/me/Applications/Pull Tab.app/Contents/MacOS/tc-warp-helper",
                 socketPath: "/tmp/tcw-ab12.sock",
                 deadline: Date(timeIntervalSince1970: 1_700_000_000)
             ),
-            "'/Users/me/Applications/Terminal Checkout.app/Contents/MacOS/tc-warp-helper' '/tmp/tcw-ab12.sock' 1700000000"
+            "'/Users/me/Applications/Pull Tab.app/Contents/MacOS/tc-warp-helper' '/tmp/tcw-ab12.sock' 1700000000"
         )
     }
 

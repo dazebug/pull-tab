@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_DIR="$SCRIPT_DIR/build/Terminal Checkout.app"
+APP_DIR="$SCRIPT_DIR/build/Pull Tab.app"
 RELAY="$APP_DIR/Contents/MacOS/terminal-checkout-relay"
 
 # The unix socket path has a 104-byte limit, so a short path is mandatory

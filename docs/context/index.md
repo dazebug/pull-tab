@@ -15,6 +15,7 @@
 - [batch-fan-out.md](batch-fan-out.md) — why a whole-batch rejection keeps the app's own error text and hedges about the app's age instead of asserting it
 - [setup-window-placement.md](setup-window-placement.md) — why the window's measured size is applied outside the pass that measured it, and why one layout cycle gets one screen decision
 - [setup-window-design.md](setup-window-design.md) — why the setup window uses three toolbar panes, shared problems and pane previews
+- [product-name.md](product-name.md) — why Pull Tab keeps its existing identifiers, how the installer replaces the old app, and why the extension and app use different icon artwork
 - [signing-and-permissions.md](signing-and-permissions.md) — the ad-hoc signing churn, and the permission it silently revoked
 - [knowledge-capture.md](knowledge-capture.md) — why this directory exists and how its tooling is installed
 

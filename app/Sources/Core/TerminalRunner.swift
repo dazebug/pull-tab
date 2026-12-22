@@ -47,7 +47,7 @@ public enum TerminalError: Error, CustomStringConvertible {
         case .rexRPCFailed(let message): return "Rex RPC error: \(message)"
         case .timeout(let what): return "Timed out: \(what)"
         case .goingAway:
-            return "Terminal Checkout is quitting or restarting — press the button again in a moment."
+            return "\(appDisplayName) is quitting or restarting — press the button again in a moment."
         case .claudeInputNotDeliverable(let blocker): return blocker.message
         case .backgroundNeedsARunningTerminal(let terminal):
             return "\(terminal) is not running, and starting it would bring it to the front — open a \(terminal)"
@@ -86,7 +86,7 @@ public enum ClaudeInputBlocker: Equatable, CaseIterable {
         switch self {
         case .warpAccessibility:
             return "Injecting claude input on Warp needs the Accessibility permission —"
-                + " grant it in the Terminal Checkout settings window."
+                + " grant it in the \(appDisplayName) settings window."
         case .warpHelperUnavailable:
             return "The Warp injection helper could not be prepared — reinstall with ./install.sh."
         // Two ways to land here — no mux at all, and a mux whose spawn attempts all failed — so

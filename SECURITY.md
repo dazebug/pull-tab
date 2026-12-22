@@ -2,7 +2,7 @@
 
 ## Reporting
 
-Use GitHub's private [Report a vulnerability](https://github.com/dazebug/terminal-checkout/security/advisories/new) form. Please don't publish exploit details in a public issue.
+Use GitHub's private [Report a vulnerability](https://github.com/dazebug/pull-tab/security/advisories/new) form. Please don't publish exploit details in a public issue.
 
 Only the current source on `main` is maintained, on a best-effort basis — there are no supported release branches and no response-time guarantee.
 

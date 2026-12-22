@@ -408,7 +408,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
     var cmuxPlacementNameFieldForTesting: NSTextField { githubPane.workspaceNameField }
 
-    private let testCommand: ShellPayload = "echo 'Terminal Checkout: connection OK'"
+    private let testCommand: ShellPayload = "echo 'Pull Tab: connection OK'"
 
     convenience init(
         slackHotKey: SlackThreadHotKeyManaging,

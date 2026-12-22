@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "Terminal Checkout",
+    "message": "Pull Tab",
     "description": "The extension's name, as Chrome shows it. Not translated: it is the product name."
   },
   "extDescription": {
@@ -559,7 +559,7 @@
     "message": "This command was edited, so it is left exactly as it is — z {repo} is not its first clause, and rewriting it safely would mean parsing the shell. Replace the leading jump with {cd} yourself if you want the same fallbacks."
   },
   "ext_migration_v1_describe": {
-    "message": "The command opens with {cd} instead of z {repo}. {cd} jumps with zoxide only to a folder named exactly like the repository, where z could also land in a worktree whose name merely contains it. If you have set a repository base folder in the Terminal Checkout app, a failed jump now falls back to that folder and clones the repository when it is not there."
+    "message": "The command opens with {cd} instead of z {repo}. {cd} jumps with zoxide only to a folder named exactly like the repository, where z could also land in a worktree whose name merely contains it. If you have set a repository base folder in the Pull Tab app, a failed jump now falls back to that folder and clones the repository when it is not there."
   },
   "ext_migration_v1_prefixDescribe": {
     "message": "Your command continues after the jump. The jump now lands only in a folder named exactly like the repository, and with a base folder set, a failed jump lands in the repository folder underneath it, or in a fresh clone — make sure the rest of this command is safe to run there before accepting it."

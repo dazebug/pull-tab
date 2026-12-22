@@ -407,7 +407,7 @@ function isUserGesture(event) {
 function onUserClick(element, run) {
   element.addEventListener('click', (event) => {
     if (!isUserGesture(event)) {
-      console.warn('Terminal Checkout: ignoring a click that did not come from the user.');
+      console.warn('Pull Tab: ignoring a click that did not come from the user.');
       return;
     }
     event.preventDefault();
@@ -1270,7 +1270,7 @@ function readStoredMainBranch(raw) {
   const adopted = adoptStoredMainBranch(raw);
   if (adopted.skipped) {
     console.warn(
-      `Terminal Checkout: ${adopted.skipped} stored main-branch `
+      `Pull Tab: ${adopted.skipped} stored main-branch `
         + `${adopted.skipped === 1 ? 'value was' : 'values were'} unreadable and skipped — `
         + 'open the options page to repair.'
     );
@@ -1293,7 +1293,7 @@ function readStoredButtons(value, defaults) {
   const { buttons, skipped } = adoptStoredButtons(value);
   if (skipped) {
     console.warn(
-      `Terminal Checkout: ${skipped} stored button${skipped === 1 ? ' was' : 's were'} `
+      `Pull Tab: ${skipped} stored button${skipped === 1 ? ' was' : 's were'} `
         + 'unusable and skipped — open the options page to repair.'
     );
   }

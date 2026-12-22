@@ -54,9 +54,9 @@
 "app.slack.hotKey.clear" = "清除";
 "app.slack.hotKey.needsModifier" = "請包含 ⌘、⌃ 或 ⌥。只加 ⇧ 的按鍵會佔用一般輸入。";
 "app.slack.hotKey.registerFailed" = "macOS 未註冊此快速鍵（OSStatus %d）。請設定其他組合。";
-"app.slack.loginItem.title" = "登入時開啟 Terminal Checkout";
+"app.slack.loginItem.title" = "登入時開啟 Pull Tab";
 "app.slack.loginItem.help" = "快速鍵只在 App 執行時可用。開啟後，登入時會開啟 App。";
-"app.slack.loginItem.requiresApproval" = "請在系統設定的登入項目中允許 Terminal Checkout。";
+"app.slack.loginItem.requiresApproval" = "請在系統設定的登入項目中允許 Pull Tab。";
 "app.slack.loginItem.failed" = "無法變更登入項目：%@";
 "app.slack.error.clipboardEmpty" = "剪貼簿中沒有文字。請先在 Slack 複製訊息連結。";
 "app.slack.error.invalidSlackLink" = "剪貼簿中沒有支援的 Slack 訊息連結。";
@@ -99,7 +99,7 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "關閉首次安裝指南：%@。";
 "app.setup.install.github.complete" = "連線已確認。";
 "app.setup.install.github.completeTitle" = "已收到第一筆 GitHub 要求";
-"app.setup.install.github.pending" = "安裝後，請在 GitHub 提取要求頁面按下 Terminal Checkout 按鈕。要求送達 App 後即可確認連線。";
+"app.setup.install.github.pending" = "安裝後，請在 GitHub 提取要求頁面按下 Pull Tab 按鈕。要求送達 App 後即可確認連線。";
 "app.setup.install.github.pendingTitle" = "在 GitHub 提取要求頁面按一次按鈕";
 "app.setup.install.nativeHost.complete" = "App 每次啟動時都會檢查並修復此註冊。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host 尚未註冊。App 會在啟動時檢查並修復，但這次未能完成。";
@@ -127,7 +127,7 @@
 "app.setup.problem.gh.cause" = "使用 gh 的 Issue 預設會失敗；複製基本資料夾中尚不存在的儲存庫也會失敗。";
 "app.setup.problem.gh.effect" = "執行 brew install gh 安裝 gh，然後執行 gh auth login。";
 "app.setup.problem.gh.title" = "找不到 gh";
-"app.setup.problem.iterm.denied.cause" = "在系統設定 → 隱私權與安全性 → 自動化中，允許 Terminal Checkout 控制 iTerm2。此權限屬於此 App，而非 Chrome。";
+"app.setup.problem.iterm.denied.cause" = "在系統設定 → 隱私權與安全性 → 自動化中，允許 Pull Tab 控制 iTerm2。此權限屬於此 App，而非 Chrome。";
 "app.setup.problem.iterm.denied.title" = "iTerm2 自動化存取遭拒";
 "app.setup.problem.iterm.notDetermined.cause" = "要求權限後，macOS 會詢問是否允許。此權限屬於此 App，而非 Chrome。";
 "app.setup.problem.iterm.notDetermined.title" = "需要 iTerm2 自動化權限";

@@ -162,7 +162,7 @@ const SECTIONS = Object.entries(BUTTON_KINDS).map(([kind, section]) => ({ kind, 
 const tHTML = tr;
 
 applyDocumentLanguage();
-document.title = `Terminal Checkout — ${tr('ext.header.options')}`;
+document.title = `Pull Tab — ${tr('ext.header.options')}`;
 
 // Unlike the storage schema, overrides are kept as an array. Keying them by repo would mean
 // deleting and re-adding the key on every keystroke in the name, and redrawing the row each time
@@ -241,7 +241,7 @@ function scheduleOptionsEngineNotify() {
       try {
         listener(snapshot);
       } catch (error) {
-        console.error('Terminal Checkout: options subscriber failed', error);
+        console.error('Pull Tab: options subscriber failed', error);
       }
     }
   });
@@ -672,7 +672,7 @@ function serializeOverrides(validation = validateEditState()) {
 
 // --- Load / save ---
 
-// The terminal choice is owned solely by the Terminal Checkout app (its settings window)
+// The terminal choice is owned solely by the Pull Tab app (its settings window)
 async function loadSettings() {
   // The user can act while storage is being read, and a second load can start before the first
   // answers. Remember both where the page was and which request this is, so an answer that has been
@@ -1077,7 +1077,7 @@ async function exportSettings() {
   const url = URL.createObjectURL(new Blob([JSON.stringify(saved, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `terminal-checkout-settings-${stamp}.json`;
+  link.download = `pull-tab-settings-${stamp}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); // revoking immediately can cancel the download
 
@@ -1581,7 +1581,7 @@ async function dispatchOptionsEngineAction(action) {
     }
     return dispatchResult(outcome);
   } catch (error) {
-    console.error('Terminal Checkout: options action failed', error);
+    console.error('Pull Tab: options action failed', error);
     return dispatchResult(rejectedEdit('failed'));
   }
 }

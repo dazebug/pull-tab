@@ -104,7 +104,7 @@ async function loadButtonConfigs(kind) {
     // happens next. It reaches only the console today, which is why it stays English, but the
     // boundary that decides that is **who a sentence is addressed to**, not where it is written.
     // "Everything in `console.*` is a diagnostic" was the broad version, and this is where it leaked.
-    console.warn('Terminal Checkout: could not read your buttons, will retry —', error);
+    console.warn('Pull Tab: could not read your buttons, will retry —', error);
     return null;
   }
 }
