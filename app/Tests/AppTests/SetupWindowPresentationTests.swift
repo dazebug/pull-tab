@@ -12,6 +12,22 @@ final class SetupWindowPresentationTests: XCTestCase {
         return values.makeSnapshot()
     }
 
+    func testGeneralPreviewSelectsTheFrontRowAndOnlyShowsItsCommands() {
+        for (terminal, destination, newRow) in [
+            (Terminal.iterm, SetupWindowPreviewDestination.newTab, 1),
+            (.cmux, .newWorkspace, 2),
+        ] {
+            for activation in [TabActivation.foreground, .background] {
+                let snapshot = SetupWindowSnapshot(selectedTerminal: terminal, tabActivation: activation)
+                let preview = SetupWindowPresentationModel.make(from: snapshot).previews.general
+                XCTAssertEqual(preview.destination, destination)
+                XCTAssertEqual(preview.selectedRow, activation == .foreground ? newRow : 0)
+                XCTAssertEqual(preview.visibleCommands, activation == .foreground
+                    ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : [])
+            }
+        }
+    }
+
     func testOpeningReasonsComeFirstAndNewestReasonComesFirst() {
         let state = snapshot(selectedTerminal: .warp) {
             $0.slackRequestFailureIsActive = true

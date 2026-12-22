@@ -11,6 +11,7 @@ struct SetupWindowGitHubPaneState {
 }
 
 enum SetupWindowGitHubAction: CaseIterable, Hashable {
+    case openOptionsPage
     case chooseBaseDirectory
     case baseDirectoryEdited
     case placementArrangementChanged
@@ -128,6 +129,7 @@ final class SetupWindowGitHubPane: NSView {
 
     var actionControlsForTesting: [(NSControl, SetupWindowGitHubAction)] {
         [
+            (optionsButton, .openOptionsPage),
             (chooseBaseDirectoryButton, .chooseBaseDirectory),
             (baseDirectoryField, .baseDirectoryEdited),
             (arrangementSegment, .placementArrangementChanged),
@@ -136,7 +138,14 @@ final class SetupWindowGitHubPane: NSView {
         ]
     }
 
+    let optionsButton = SetupPrimaryButton(title: "", target: nil, action: nil)
+
     func update(_ state: SetupWindowGitHubPaneState) {
+        if case .requestRecorded = state.presentation.connectionSentence {
+            optionsButton.isHidden = false
+        } else {
+            optionsButton.isHidden = true
+        }
         let storedBaseDirectory = state.baseDirectory
         if baseDirectoryField.stringValue == storedBaseDirectory {
             // A successful edit may have normalized and saved a new value since the previous draw.
@@ -287,6 +296,12 @@ final class SetupWindowGitHubPane: NSView {
     }
 
     private func buildLayout() {
+        optionsButton.title = localized("app.setup.general.editGitHubButton")
+        optionsButton.bezelStyle = .rounded
+        optionsButton.target = actionTarget
+        optionsButton.action = selectors[.openOptionsPage]
+        optionsButton.identifier = setupWindowControlRole(selectors[.openOptionsPage]!)
+        leftColumn.addArrangedSubview(optionsButton)
         leftColumn.addArrangedSubview(folderSection)
         leftColumn.addArrangedSubview(placementSection)
         leftColumn.orientation = .vertical

@@ -93,6 +93,28 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
+    func testGitHubEditActionOnlyHighlightsOnTheVisiblePaneAfterARequest() throws {
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let edit = controller.githubPaneForTesting.optionsButton
+        XCTAssertTrue(edit.isHidden)
+        XCTAssertFalse(edit.isPrimary)
+        XCTAssertFalse(edit.canBecomeKeyView)
+
+        Settings.lastRequestAt = Date()
+        controller.refreshForTesting()
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(edit.isHidden)
+        XCTAssertTrue(edit.isPrimary)
+        XCTAssertEqual(edit.keyEquivalent, "")
+        try select("general", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(edit.isPrimary)
+        XCTAssertFalse(edit.canBecomeKeyView)
+    }
+
     private func visibleWrappingLabels(in view: NSView) -> [NSTextField] {
         guard !view.isHidden else { return [] }
         var labels: [NSTextField] = []
@@ -452,7 +474,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         assertVerticalStacksFit(controller.slackPaneForTesting.leftColumnForTesting)
     }
 
-    func testPreviewWindowsUseEqualOuterMarginsAcrossAllThreePanes() throws {
+    func testPreviewWindowsFillTheSharedCardInteriorAcrossAllThreePanes() throws {
         let controller = makeController()
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
@@ -465,11 +487,11 @@ final class SetupWindowLayoutTests: XCTestCase {
             case "github": controller.githubPaneForTesting.previewView
             default: controller.slackPaneForTesting.previewView
             }
-            let frame = preview.previewWindowFrameForTesting
-            XCTAssertEqual(frame.minX, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(frame.minY, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(preview.bounds.maxX - frame.maxX, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(preview.bounds.maxY - frame.maxY, 13, accuracy: 0.5, pane)
+            let card = try XCTUnwrap(preview.superview)
+            let frame = preview.convert(preview.previewWindowFrameForTesting, to: card)
+            XCTAssertEqual(frame.minX - card.bounds.minX, 12.5, accuracy: 0.5, pane)
+            XCTAssertEqual(card.bounds.maxX - frame.maxX, 12.5, accuracy: 0.5, pane)
+            XCTAssertEqual(preview.bounds.height, 162, accuracy: 0.5, pane)
         }
     }
 

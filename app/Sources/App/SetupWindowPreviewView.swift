@@ -12,7 +12,7 @@ final class SetupWindowPreviewView: NSView {
     var previewWindowFrameForTesting: NSRect { Self.outerWindowFrame(in: bounds) }
 
     private static func outerWindowFrame(in bounds: NSRect) -> NSRect {
-        bounds.insetBy(dx: 13, dy: 13)
+        bounds.insetBy(dx: 0.5, dy: 0.5)
     }
 
     init(model: SetupWindowGeneralPreview) {
@@ -95,17 +95,7 @@ final class SetupWindowPreviewView: NSView {
         defer { context.restoreGState() }
 
         if let generalModel {
-            if generalModel.frontmostScreen == .existingScreen {
-                drawTerminalWindow(
-                    in: terminalFrame(behind: true), model: generalModel
-                )
-                drawCurrentScreen(in: currentScreenFrame(behindTerminal: false))
-            } else {
-                drawCurrentScreen(in: currentScreenFrame(behindTerminal: true))
-                drawTerminalWindow(
-                    in: terminalFrame(behind: false), model: generalModel
-                )
-            }
+            drawTerminalWindow(in: Self.outerWindowFrame(in: bounds), model: generalModel)
         } else if let githubModel {
             drawGitHubPreview(githubModel)
         } else if let slackModel {
@@ -113,46 +103,33 @@ final class SetupWindowPreviewView: NSView {
         }
     }
 
-    private func currentScreenFrame(behindTerminal: Bool) -> NSRect {
-        let outer = Self.outerWindowFrame(in: bounds)
-        return behindTerminal ? outer.insetBy(dx: 12, dy: 12) : outer
-    }
-
-    private func terminalFrame(behind: Bool) -> NSRect {
-        let outer = Self.outerWindowFrame(in: bounds)
-        return behind ? outer.insetBy(dx: 12, dy: 12) : outer
-    }
-
     private func drawTerminalWindow(in rect: NSRect, model: SetupWindowGeneralPreview) {
         let window = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
-        Theme.bg.setFill()
-        Theme.border.setStroke()
-        window.lineWidth = 1
-        window.fill()
-        window.stroke()
-
-        let barHeight: CGFloat = 23
-        let bar = NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: barHeight), xRadius: 7, yRadius: 7)
         Theme.chip.setFill()
-        bar.fill()
-        drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
+        window.fill()
+        NSGraphicsContext.saveGraphicsState()
+        window.addClip()
 
-        let title = model.terminal.displayName
-        (title as NSString).draw(
-            in: NSRect(x: rect.minX + 45, y: rect.minY + 5, width: rect.width - 56, height: 14),
-            withAttributes: [
-                .font: Theme.ui(9, .medium),
-                .foregroundColor: Theme.faint,
-            ]
+        let barHeight: CGFloat = 30
+        drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 12))
+        drawTerminalLabel(
+            model.terminal.displayName,
+            in: NSRect(x: rect.minX + 45, y: rect.minY + 8, width: rect.width - 56, height: 14)
         )
 
-        var content = NSRect(x: rect.minX + 8, y: rect.minY + barHeight + 5, width: rect.width - 16, height: rect.height - barHeight - 13)
+        var content = NSRect(x: rect.minX, y: rect.minY + barHeight,
+                             width: rect.width, height: rect.height - barHeight)
         if model.destination == .newWorkspace {
-            drawWorkspaceSidebar(in: &content)
+            drawWorkspaceSidebar(in: &content, selectedRow: model.selectedRow)
         } else {
-            drawTabStrip(in: &content)
+            drawGeneralTabs(in: &content, selectedRow: model.selectedRow)
         }
-        drawTerminalPrompt(in: content)
+        drawTerminalPrompt(in: content, commands: model.visibleCommands)
+        NSGraphicsContext.restoreGraphicsState()
+
+        Theme.border.setStroke()
+        window.lineWidth = 1
+        window.stroke()
     }
 
     // These depict native window chrome and do not represent Pull Tab status.
@@ -178,93 +155,97 @@ final class SetupWindowPreviewView: NSView {
         tab.stroke()
     }
 
-    private func drawTabStrip(in content: inout NSRect) {
+    private func drawTabStrip(in content: inout NSRect, newTabIsFront: Bool) {
         let height: CGFloat = 17
         let tabBar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: content.width, height: height), xRadius: 4, yRadius: 4)
         Theme.panel.setFill()
         tabBar.fill()
         drawSelectedTab(in: NSRect(
-            x: content.minX + content.width * 0.4, y: content.minY + 1,
-            width: content.width * 0.48, height: height - 2
+            x: content.minX + (newTabIsFront ? content.width * 0.4 : 0), y: content.minY,
+            width: content.width * (newTabIsFront ? 0.6 : 0.4), height: height
         ))
         drawText(
             localized("app.setup.preview.general.originalTab"),
             in: NSRect(x: content.minX + 7, y: content.minY + 2, width: content.width * 0.38, height: 12),
-            color: Theme.faint
+            color: newTabIsFront ? Theme.faint : Theme.text
         )
         drawText(
             localized("app.setup.preview.general.newTab"),
             in: NSRect(x: content.minX + content.width * 0.43, y: content.minY + 2, width: content.width * 0.42, height: 12),
-            color: Theme.text
+            color: newTabIsFront ? Theme.text : Theme.faint
         )
         content.origin.y += height + 4
         content.size.height -= height + 4
     }
 
-    private func drawWorkspaceSidebar(in content: inout NSRect) {
-        let width = min(62, max(48, content.width * 0.28))
-        let sidebar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: width, height: content.height), xRadius: 4, yRadius: 4)
-        Theme.panel.setFill()
-        sidebar.fill()
-        for row in 0..<2 {
-            let y = content.minY + 10 + CGFloat(row) * 15
-            let bar = NSBezierPath(roundedRect: NSRect(x: content.minX + 8, y: y, width: width - 16, height: 4), xRadius: 2, yRadius: 2)
-            Theme.faint.withAlphaComponent(0.6).setFill()
-            bar.fill()
+    private func drawGeneralTabs(in content: inout NSRect, selectedRow: Int) {
+        let height: CGFloat = 26
+        let split = content.width * 0.4
+        let widths = [split, content.width - split]
+        let labels = [localized("app.setup.preview.general.originalTab"), localized("app.setup.preview.general.newTab")]
+        var x = content.minX
+        for (index, width) in widths.enumerated() {
+            let row = NSRect(x: x, y: content.minY, width: width, height: height)
+            if index == selectedRow {
+                Theme.selected.setFill()
+                row.fill()
+            }
+            drawTerminalLabel(labels[index], in: row.insetBy(dx: 9, dy: 6),
+                              selected: index == selectedRow)
+            x += width
         }
-        let selected = NSBezierPath(roundedRect: NSRect(x: content.minX + 4, y: content.minY + 39, width: width - 8, height: 17), xRadius: 3, yRadius: 3)
-        Theme.selected.setFill()
-        selected.fill()
-        Theme.outline.setStroke()
-        selected.stroke()
-        drawText(
-            localized("app.cmux.placement.identity.alwaysNew"),
-            in: NSRect(x: content.minX + 6, y: content.minY + 42, width: width - 12, height: 12),
-            color: Theme.text
-        )
-        content.origin.x += width + 5
-        content.size.width -= width + 5
+        Theme.border.setFill()
+        NSRect(x: content.minX, y: content.minY, width: content.width, height: 1).fill()
+        NSRect(x: content.minX, y: content.minY + height - 1, width: content.width, height: 1).fill()
+        content.origin.y += height
+        content.size.height -= height
     }
 
-    private func drawTerminalPrompt(in rect: NSRect) {
-        let terminal = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        Theme.chip.setFill()
-        terminal.fill()
-        drawText(
-            ">_",
-            in: NSRect(x: rect.minX + 9, y: rect.minY + 8, width: 22, height: 19),
-            color: Theme.dim,
-            font: Theme.mono(13, .semibold)
-        )
+    private func drawWorkspaceSidebar(in content: inout NSRect, selectedRow: Int) {
+        let width: CGFloat = 92
+        let height: CGFloat = 24
         for index in 0..<3 {
-            let width = max(24, rect.width * (index == 1 ? 0.47 : 0.65))
-            let line = NSBezierPath(roundedRect: NSRect(x: rect.minX + 10, y: rect.minY + 35 + CGFloat(index) * 9, width: width, height: 2), xRadius: 1, yRadius: 1)
-            Theme.faint.withAlphaComponent(index == 0 ? 0.65 : 0.35).setFill()
-            line.fill()
+            let row = NSRect(x: content.minX, y: content.minY + CGFloat(index) * height,
+                             width: width, height: height)
+            if index == selectedRow {
+                Theme.selected.setFill()
+                row.fill()
+            }
+            if index < 2 {
+                Theme.faint.withAlphaComponent(0.6).setFill()
+                NSBezierPath(roundedRect: NSRect(x: row.minX + 8, y: row.midY - 2,
+                                                width: width - 22, height: 4),
+                             xRadius: 2, yRadius: 2).fill()
+            } else {
+                drawTerminalLabel(localized("app.cmux.placement.identity.alwaysNew"),
+                                  in: row.insetBy(dx: 4, dy: 5), selected: index == selectedRow)
+            }
+        }
+        Theme.border.setFill()
+        NSRect(x: content.minX + width - 1, y: content.minY, width: 1, height: content.height).fill()
+        content.origin.x += width
+        content.size.width -= width
+    }
+
+    private func drawTerminalPrompt(in rect: NSRect, commands: [String]) {
+        let lines = commands.isEmpty ? [""] : commands
+        for (index, command) in lines.enumerated() {
+            let y = rect.minY + 10 + CGFloat(index) * 19
+            drawText("❯", in: NSRect(x: rect.minX + 9, y: y, width: 12, height: 16),
+                     color: commands.isEmpty ? Theme.faint : Theme.dim, font: Theme.mono(10))
+            drawText(command, in: NSRect(x: rect.minX + 22, y: y, width: rect.width - 26, height: 16),
+                     color: Theme.text, font: Theme.mono(10))
         }
     }
 
-    private func drawCurrentScreen(in rect: NSRect) {
-        let screen = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
-        Theme.panel.setFill()
-        Theme.border.setStroke()
-        screen.lineWidth = 1
-        screen.fill()
-        screen.stroke()
-        let title = localized("app.setup.preview.general.currentScreen")
-        (title as NSString).draw(
-            in: NSRect(x: rect.minX + 12, y: rect.minY + 11, width: rect.width - 24, height: 16),
-            withAttributes: [
-                .font: Theme.ui(10, .medium),
-                .foregroundColor: Theme.dim,
-            ]
-        )
-        for index in 0..<3 {
-            let width = rect.width * (index == 1 ? 0.49 : 0.72)
-            let line = NSBezierPath(roundedRect: NSRect(x: rect.minX + 12, y: rect.minY + 39 + CGFloat(index) * 10, width: width, height: 2), xRadius: 1, yRadius: 1)
-            Theme.faint.withAlphaComponent(0.5).setFill()
-            line.fill()
-        }
+    private func drawTerminalLabel(_ text: String, in rect: NSRect, selected: Bool = false) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        (text as NSString).draw(in: rect, withAttributes: [
+            .font: selected ? Theme.ui(9, .medium) : Theme.ui(9),
+            .foregroundColor: selected ? Theme.text : Theme.faint,
+            .paragraphStyle: paragraph,
+        ])
     }
 
     private func drawText(_ text: String, in rect: NSRect, color: NSColor, font: NSFont = Theme.ui(8)) {
@@ -300,6 +281,31 @@ final class SetupWindowPreviewView: NSView {
         }
     }
 
+    private func drawSlackWorkspaceSidebar(in content: inout NSRect) {
+        let width = min(62, max(48, content.width * 0.28))
+        let sidebar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: width, height: content.height), xRadius: 4, yRadius: 4)
+        Theme.panel.setFill()
+        sidebar.fill()
+        for row in 0..<2 {
+            let y = content.minY + 10 + CGFloat(row) * 15
+            let bar = NSBezierPath(roundedRect: NSRect(x: content.minX + 8, y: y, width: width - 16, height: 4), xRadius: 2, yRadius: 2)
+            Theme.faint.withAlphaComponent(0.6).setFill()
+            bar.fill()
+        }
+        let selected = NSBezierPath(roundedRect: NSRect(x: content.minX + 4, y: content.minY + 39, width: width - 8, height: 17), xRadius: 3, yRadius: 3)
+        Theme.selected.setFill()
+        selected.fill()
+        Theme.outline.setStroke()
+        selected.stroke()
+        drawText(
+            localized("app.cmux.placement.identity.alwaysNew"),
+            in: NSRect(x: content.minX + 6, y: content.minY + 42, width: width - 12, height: 12),
+            color: Theme.text
+        )
+        content.origin.x += width + 5
+        content.size.width -= width + 5
+    }
+
     private func drawSlackPreview(_ model: SetupWindowSlackPreview) {
         let rect = Self.outerWindowFrame(in: bounds)
         let window = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
@@ -328,9 +334,9 @@ final class SetupWindowPreviewView: NSView {
             width: rect.width - 14, height: rect.height - barHeight - 12
         )
         if model.destination == .newWorkspace {
-            drawWorkspaceSidebar(in: &content)
+            drawSlackWorkspaceSidebar(in: &content)
         } else {
-            drawTabStrip(in: &content)
+            drawTabStrip(in: &content, newTabIsFront: true)
         }
 
         let prompt = NSBezierPath(roundedRect: content, xRadius: 4, yRadius: 4)
@@ -632,11 +638,15 @@ final class SetupWindowPreviewView: NSView {
 func buildSetupPreviewCard(
     in column: NSStackView, title: NSTextField, preview: SetupWindowPreviewView, caption: NSTextField
 ) {
+    title.font = Theme.ui(11)
+    title.textColor = Theme.dim
+    caption.font = Theme.ui(11)
+    caption.textColor = Theme.dim
     let card = NSStackView(views: [title, preview])
     card.orientation = .vertical
     card.alignment = .leading
     card.spacing = 4
-    card.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 0, right: 12)
+    card.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
     card.wantsLayer = true
     card.layer?.backgroundColor = Theme.panel.cgColor
     card.layer?.borderColor = Theme.border.cgColor
@@ -654,6 +664,6 @@ func buildSetupPreviewCard(
         title.widthAnchor.constraint(equalTo: card.widthAnchor, constant: -24),
         caption.widthAnchor.constraint(equalTo: column.widthAnchor),
         preview.widthAnchor.constraint(equalTo: title.widthAnchor),
-        preview.heightAnchor.constraint(equalToConstant: 236),
+        preview.heightAnchor.constraint(equalToConstant: 162),
     ])
 }

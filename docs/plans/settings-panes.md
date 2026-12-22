@@ -74,7 +74,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 | # | Item | Class | Confirmed defect | File set | Depends on | State | Evidence | Promotion |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
 | 1 | Window geometry, shared preview card, title, primary action and problem layout | App shell | Inconsistent fixed geometry and no pane-action fallback | `app/Sources/App/SetupWindow*.swift`, `app/Sources/App/Theme.swift`, relevant `app/Tests/AppTests/SetupWindow*.swift` | — | verified | offscreen AppKit 89 tests exit 0 before the commit; red 18 assertions in SetupWindowLayoutTests on the previous tree | |
-| 2 | General and Help | General | Diagnostics crowd controls | General pane, controller, General tests and five app catalogues | 1 | todo | Pending | |
+| 2 | General and Help | General | Diagnostics crowd controls | General pane, controller, General tests and five app catalogues | 1 | verified | 드라이버 실행: node 435 · locales · Swift CoreTests 603(건너뜀 1) + AppTests 278, 모두 종료 코드 0. 화면 밖 촬영 26장을 시안과 대조. | |
 | 3 | GitHub and placement name | GitHub | Edit action is misplaced and the identity control duplicates the name field | GitHub pane, controller, settings, GitHub and placement tests and five app catalogues | 1 | todo | Pending | |
 | 4 | Slack configuration and preview | Slack | Unused Slack looks broken | Slack pane, controller, Slack tests and five app catalogues | 1 | todo | Pending | |
 | 5 | Align instructions and decisions | Docs | Obsolete actions and notice policy | Four root README files, `docs/new-terminal-checklist.md`, `docs/context/setup-window-design.md`, `docs/context/cmux-integration.md` | 2, 3, 4 | todo | Pending | |
@@ -88,7 +88,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 | Korean | English | Japanese | Simplified Chinese | Traditional Chinese |
 |:--|:--|:--|:--|:--|
 | 테스트 탭 열기 | Open test tab | テストタブを開く | 打开测试标签页 | 開啟測試分頁 |
-| 테스트 workspace 열기 | Open test workspace | テスト ワークスペース を開く | 打开测试 工作区 | 開啟測試 工作區 |
+| 테스트 workspace 열기 | Open test workspace | テストワークスペースを開く | 打开测试工作区 | 開啟測試工作區 |
 | 버튼을 누른 뒤 | After pressing a button | ボタンを押した後 | 按下按钮后 | 按下按鈕後 |
 | 터미널 | Terminal | ターミナル | 终端 | 終端機 |
 | 언어 | Language | 言語 | 语言 | 語言 |
@@ -98,29 +98,29 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 | 로그인할 때 Pull Tab 열기 | Open Pull Tab at login | ログイン時に Pull Tab を開く | 登录时打开 Pull Tab | 登入時開啟 Pull Tab |
 | 설치 안내 다시 보기 | Show setup guide again | セットアップ案内を再表示 | 重新显示安装指南 | 重新顯示安裝指南 |
 | 도움말 | Help | ヘルプ | 帮助 | 說明 |
-| 확장에서 마지막 요청을 받은 시간: %1$@ | Last request received from the extension: %1$@ | 拡張機能から最後にリクエストを受信した時刻: %1$@ | 上次收到扩展请求的时间：%1$@ | 上次收到擴充功能要求的時間：%1$@ |
-| 아직 확장에서 받은 요청이 없습니다 | No requests received from the extension yet | 拡張機能からのリクエストはまだありません | 尚未收到扩展请求 | 尚未收到擴充功能要求 |
+| 확장에서 마지막 요청을 받은 시간: %1$@ | Last request from the extension: %1$@ | 拡張機能からの最後のリクエスト: %1$@ | 上次收到扩展请求：%1$@ | 上次收到擴充功能要求：%1$@ |
+| 아직 확장에서 받은 요청이 없습니다 | No requests received from the extension yet | 拡張機能からのリクエストはまだありません | 尚未收到扩展的请求 | 尚未收到擴充功能的要求 |
 | 버튼을 누르면 | When you press a button | ボタンを押すと | 按下按钮时 | 按下按鈕時 |
 | 새 터미널 탭이 열리고 그 탭으로 이동합니다. | A new terminal tab opens and comes to the front. | 新しいターミナルタブが開き、そのタブに切り替わります。 | 打开新的终端标签页并切换到该标签页。 | 開啟新的終端機分頁並切換到該分頁。 |
 | 새 터미널 탭이 열리고 지금 화면은 그대로입니다. | A new terminal tab opens while you stay on the current screen. | 現在の画面を保ったまま、新しいターミナルタブが開きます。 | 打开新的终端标签页，当前画面保持不变。 | 開啟新的終端機分頁，目前畫面維持原樣。 |
-| 새 workspace가 열리고 그 workspace로 이동합니다. | A new workspace opens and comes to the front. | 新しい ワークスペース が開き、その ワークスペース に切り替わります。 | 打开新的 工作区 并切换过去。 | 開啟新的 工作區 並切換過去。 |
-| 새 workspace가 열리고 지금 화면은 그대로입니다. | A new workspace opens while you stay on the current screen. | 現在の画面を保ったまま、新しい ワークスペース が開きます。 | 打开新的 工作区，当前画面保持不变。 | 開啟新的 工作區，目前畫面維持原樣。 |
+| 새 workspace가 열리고 그 workspace로 이동합니다. | A new workspace opens and comes to the front. | 新しいワークスペースが開き、そのワークスペースに切り替わります。 | 打开新的工作区并切换过去。 | 開啟新的工作區並切換過去。 |
+| 새 workspace가 열리고 지금 화면은 그대로입니다. | A new workspace opens while you stay on the current screen. | 現在の画面を保ったまま、新しいワークスペースが開きます。 | 打开新的工作区，当前画面保持不变。 | 開啟新的工作區，目前畫面維持原樣。 |
 | 원래 탭 | Original tab | 元のタブ | 原标签页 | 原分頁 |
 | 새 탭 | New tab | 新しいタブ | 新标签页 | 新分頁 |
 | GitHub 버튼 편집 | Edit GitHub buttons | GitHub ボタンを編集 | 编辑 GitHub 按钮 | 編輯 GitHub 按鈕 |
 | 저장소 폴더 | Repository folder | リポジトリフォルダ | 仓库文件夹 | 儲存庫資料夾 |
 | 여기서 저장소를 찾고, 없으면 여기에 clone합니다. | Pull Tab looks for repositories here and clones them here if missing. | ここでリポジトリを探し、なければここに clone します。 | 在此查找仓库，找不到时clone 到此处。 | 在這裡尋找儲存庫，找不到時就 clone 到這裡。 |
 | 여러 개를 실행할 때 | When running multiple items | 複数項目を実行するとき | 运行多项时 | 執行多個項目時 |
-| 모아 둘 workspace 이름 | Workspace name for the group | まとめ先の ワークスペース 名 | 用于归组的 工作区 名称 | 用於集中放置的 工作區 名稱 |
-| 비워 두면 새 workspace를 만듭니다. | Leave blank to create a new workspace. | 空欄にすると新しい ワークスペース を作成します。 | 留空时会创建新的 工作区。 | 留白時會建立新的 工作區。 |
+| 모아 둘 workspace 이름 | Workspace name for the group | まとめ先のワークスペース名 | 用于归组的工作区名称 | 用於集中放置的工作區名稱 |
+| 비워 두면 새 workspace를 만듭니다. | Leave blank to create a new workspace. | 空欄にすると新しいワークスペースを作成します。 | 留空时会创建新的工作区。 | 留白時會建立新的工作區。 |
 | PR 목록에서 세 개를 골라 실행하면 | When you run three items from a PR list | PR 一覧から 3 件選んで実行すると | 从 PR 列表选中三项并运行时 | 從 PR 清單選取三項並執行時 |
 | 하나에 새 탭 하나씩 엽니다. | Each item opens in a new tab. | 項目ごとに新しいタブを開きます。 | 每项各打开一个新标签页。 | 每項各開啟一個新分頁。 |
 | 새 탭 하나를 열고 하나에 pane 하나씩 나눕니다. | One new tab opens with a pane for each item. | 新しいタブを 1 つ開き、項目ごとに pane を分けます。 | 打开一个新标签页，每项占一个 pane。 | 開啟一個新分頁，每項各用一個 pane。 |
-| 새 workspace를 열고 하나에 pane 하나씩 나눕니다. | One new workspace opens with a pane for each item. | 新しい ワークスペース を開き、項目ごとに pane を分けます。 | 打开一个新 工作区，每项占一个 pane。 | 開啟一個新 工作區，每項各用一個 pane。 |
-| 새 workspace를 열고 하나에 탭 하나씩 엽니다. | One new workspace opens with a tab for each item. | 新しい ワークスペース を開き、項目ごとにタブを開きます。 | 打开一个新 工作区，每项各用一个标签页。 | 開啟一個新 工作區，每項各用一個分頁。 |
-| %1$@ workspace가 있으면 원래 pane은 두고 하나에 pane 하나씩 더합니다. 없으면 그 이름으로 만듭니다. | If the %1$@ workspace exists, its original pane stays and each item gets a new pane. Otherwise, a workspace with that name is created. | %1$@ ワークスペース があれば、元の pane を残して項目ごとに pane を追加します。なければその名前で作成します。 | 如果 %1$@ 工作区 已存在，则保留原 pane，并为每项添加一个 pane。否则以该名称创建。 | 如果 %1$@ 工作區 已存在，就保留原 pane，並為每項新增一個 pane。否則以該名稱建立。 |
-| %1$@ workspace가 있으면 원래 탭은 두고 하나에 탭 하나씩 더합니다. 없으면 그 이름으로 만듭니다. | If the %1$@ workspace exists, its original tab stays and each item gets a new tab. Otherwise, a workspace with that name is created. | %1$@ ワークスペース があれば、元のタブを残して項目ごとにタブを追加します。なければその名前で作成します。 | 如果 %1$@ 工作区 已存在，则保留原标签页，并为每项添加一个标签页。否则以该名称创建。 | 如果 %1$@ 工作區 已存在，就保留原分頁，並為每項新增一個分頁。否則以該名稱建立。 |
-| 하나에 새 workspace 하나씩 엽니다. | Each item opens in a new workspace. | 項目ごとに新しい ワークスペース を開きます。 | 每项各打开一个新 工作区。 | 每項各開啟一個新 工作區。 |
+| 새 workspace를 열고 하나에 pane 하나씩 나눕니다. | One new workspace opens with a pane for each item. | 新しいワークスペースを開き、項目ごとに pane を分けます。 | 打开一个新工作区，每项占一个 pane。 | 開啟一個新工作區，每項各用一個 pane。 |
+| 새 workspace를 열고 하나에 탭 하나씩 엽니다. | One new workspace opens with a tab for each item. | 新しいワークスペースを開き、項目ごとにタブを開きます。 | 打开一个新工作区，每项各用一个标签页。 | 開啟一個新工作區，每項各用一個分頁。 |
+| %1$@ workspace가 있으면 원래 pane은 두고 하나에 pane 하나씩 더합니다. 없으면 그 이름으로 만듭니다. | If the %1$@ workspace exists, its original pane stays and each item gets a new pane. Otherwise, a workspace with that name is created. | %1$@ワークスペースがあれば、元の pane を残して項目ごとに pane を追加します。なければその名前で作成します。 | 如果 %1$@工作区已存在，则保留原 pane，并为每项添加一个 pane。否则以该名称创建。 | 如果 %1$@工作區已存在，就保留原 pane，並為每項新增一個 pane。否則以該名稱建立。 |
+| %1$@ workspace가 있으면 원래 탭은 두고 하나에 탭 하나씩 더합니다. 없으면 그 이름으로 만듭니다. | If the %1$@ workspace exists, its original tab stays and each item gets a new tab. Otherwise, a workspace with that name is created. | %1$@ワークスペースがあれば、元のタブを残して項目ごとにタブを追加します。なければその名前で作成します。 | 如果 %1$@工作区已存在，则保留原标签页，并为每项添加一个标签页。否则以该名称创建。 | 如果 %1$@工作區已存在，就保留原分頁，並為每項新增一個分頁。否則以該名稱建立。 |
+| 하나에 새 workspace 하나씩 엽니다. | Each item opens in a new workspace. | 項目ごとに新しいワークスペースを開きます。 | 每项各打开一个新工作区。 | 每項各開啟一個新工作區。 |
 | 원래 pane 그대로 둠 | Original pane kept | 元の pane を保持 | 保留原 pane | 保留原 pane |
 | Slack에서 메시지 링크를 복사하고 단축키를 누르면, 정한 폴더에서 Claude가 그 링크를 받아 시작합니다. | Copy a message link in Slack and press the shortcut to start Claude in your chosen folder with that link. | Slack でメッセージのリンクをコピーしてショートカットを押すと、指定したフォルダで Claude がそのリンクを受け取って起動します。 | 在 Slack 中复制消息链接并按下快捷键，Claude 就会在指定文件夹中启动并接收该链接。 | 在 Slack 複製訊息連結並按下快速鍵，Claude 就會在指定的資料夾啟動並收到該連結。 |
 | 선택하지 않음 | None selected | 未選択 | 未选择 | 未選取 |

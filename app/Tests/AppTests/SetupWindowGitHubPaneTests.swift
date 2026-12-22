@@ -330,6 +330,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
     ) {
         let target = GitHubPaneActionTarget()
         let selectors: [SetupWindowGitHubAction: Selector] = [
+            .openOptionsPage: #selector(GitHubPaneActionTarget.openOptionsPage),
             .chooseBaseDirectory: #selector(GitHubPaneActionTarget.chooseBaseDirectory(_:)),
             .baseDirectoryEdited: #selector(GitHubPaneActionTarget.baseDirectoryEdited(_:)),
             .placementArrangementChanged: #selector(GitHubPaneActionTarget.placementArrangementChanged(_:)),
@@ -391,6 +392,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
 }
 
 private final class GitHubPaneActionTarget: NSObject {
+    @objc func openOptionsPage() {}
     @objc func chooseBaseDirectory(_ sender: NSButton) {}
     @objc func baseDirectoryEdited(_ sender: NSTextField) {}
     @objc func placementArrangementChanged(_ sender: NSSegmentedControl) {}

@@ -627,7 +627,7 @@ final class SetupWindowProblemBlockView: NSView {
         self.actionTarget = target
         self.selectors = selectors
         titleLabel = makeSetupPanelLabel(copy.title, font: Theme.ui(13, .semibold), color: Theme.text)
-        paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.text) }
+        paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.dim) }
         effectLabels = (0..<1).map { _ in makeSetupPanelLabel("", font: Theme.ui(11), color: Theme.dim) }
         actionButtons = (0..<2).map { _ in
             let button = SetupPrimaryButton(title: "", target: nil, action: nil)
@@ -666,7 +666,7 @@ final class SetupWindowProblemBlockView: NSView {
         heading.alignment = .centerY
         heading.spacing = 8
         problemText.orientation = .vertical
-        problemText.alignment = .leading
+        problemText.alignment = .trailing
         problemText.spacing = contentStack.spacing
         problemText.addArrangedSubview(heading)
         heading.widthAnchor.constraint(equalTo: problemText.widthAnchor).isActive = true
@@ -678,13 +678,16 @@ final class SetupWindowProblemBlockView: NSView {
         problemRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         textWidth = problemText.widthAnchor.constraint(equalTo: problemRow.widthAnchor)
         textWidth.isActive = true
+        let textInset = severityDot.intrinsicContentSize.width + heading.spacing
         for label in paragraphLabels {
             problemText.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: problemText.widthAnchor).isActive = true
+            label.leadingAnchor.constraint(equalTo: problemText.leadingAnchor, constant: textInset).isActive = true
+            label.widthAnchor.constraint(equalTo: problemText.widthAnchor, constant: -textInset).isActive = true
         }
         for label in effectLabels {
             problemText.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: problemText.widthAnchor).isActive = true
+            label.leadingAnchor.constraint(equalTo: problemText.leadingAnchor, constant: textInset).isActive = true
+            label.widthAnchor.constraint(equalTo: problemText.widthAnchor, constant: -textInset).isActive = true
         }
         actionsStack.orientation = .horizontal
         actionsStack.alignment = .centerY
@@ -744,6 +747,7 @@ final class SetupWindowProblemBlockView: NSView {
                 contentStack.insertArrangedSubview(actionsStack, at: 1)
             }
         }
+        actionsStack.edgeInsets = NSEdgeInsets(top: 0, left: placeBesideText ? 0 : severityDot.intrinsicContentSize.width + heading.spacing, bottom: 0, right: 0)
         textWidth.constant = placeBesideText ? -(actionWidth + problemRow.spacing) : 0
         actionsStack.isHidden = copy.buttons.isEmpty
         if let actionFeedback {

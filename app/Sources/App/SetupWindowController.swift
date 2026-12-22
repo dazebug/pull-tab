@@ -972,7 +972,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .testTerminal: #selector(testTerminal),
             .languageChanged: #selector(languageChanged(_:)),
             .restartForLanguage: #selector(restartForLanguage),
-            .openOptionsPage: #selector(openOptionsPage),
             .reshowInstall: #selector(reshowInstall),
             .openCmuxConfig: #selector(openCmuxConfig),
             .refreshCmuxStatus: #selector(refreshCmuxStatus),
@@ -982,6 +981,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private var githubPaneSelectors: [SetupWindowGitHubAction: Selector] {
         [
+            .openOptionsPage: #selector(openOptionsPage),
             .chooseBaseDirectory: #selector(chooseBaseDirectory),
             .baseDirectoryEdited: #selector(baseDirectoryEdited),
             .placementArrangementChanged: #selector(placementArrangementChanged(_:)),
@@ -1005,6 +1005,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         generalPane?.isHidden = selectedPane != .general
         githubPane?.isHidden = selectedPane != .github
         slackPane?.isHidden = selectedPane != .slack
+        sharedPanel?.panePrimaryAction = selectedPane == .github ? githubPane?.optionsButton : nil
+        window?.recalculateKeyViewLoop()
         rootStack?.needsLayout = true
     }
 
@@ -1145,6 +1147,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     func rebuildForLanguageChange() {
         guard let window else { return }
         let place = capturePlace(in: window)
+        let reopenHelp = generalPane.generalHelpPopover.isShown
+        if reopenHelp {
+            generalPane.generalHelpPopover.delegate = nil
+            generalPane.generalHelpPopover.close()
+        }
         let drafts = (githubPane.baseDirectoryField.stringValue,
                       githubPane.workspaceNameField.stringValue,
                       slackPane.workDirectoryField.stringValue,
@@ -1169,6 +1176,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         rootStack.afterNextWindowUpdate { [weak self, weak window] in
             guard let self, let window, self.window === window else { return }
             self.restore(place, in: window)
+            if reopenHelp, self.selectedPane == .general {
+                self.generalPane.showHelp()
+            }
         }
     }
 
@@ -1259,6 +1269,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func reshowInstall() {
+        generalPane.generalHelpPopover.close()
         guideWasReopened = true
         guideStepsExpanded = false
         refresh()

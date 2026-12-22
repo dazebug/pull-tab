@@ -246,6 +246,14 @@ struct SetupWindowGeneralPreview: Equatable {
     let destination: SetupWindowPreviewDestination
     let frontmostScreen: SetupWindowFrontmostScreen
     let effectSentence: SetupWindowEffectSentence
+    var selectedRow: Int {
+        guard frontmostScreen == .newTerminalSession else { return 0 }
+        return destination == .newWorkspace ? 2 : 1
+    }
+
+    var visibleCommands: [String] {
+        frontmostScreen == .newTerminalSession ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : []
+    }
 }
 
 enum SetupWindowWorkspacePreviewIdentity: Equatable {

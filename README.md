@@ -57,10 +57,10 @@ cd pull-tab
 
 ### <a name="3-finish-in-the-setup-window"></a>2. Finish in the settings window
 
-The settings window has General, GitHub and Slack toolbar panes. Its shared first-install checklist covers Native Host registration, installing the extension in Chrome and making the first request from GitHub; you can reopen the guide from General.
+The settings window has General, GitHub and Slack toolbar panes. Its shared first-install checklist covers Native Host registration, installing the extension in Chrome and making the first request from GitHub; you can reopen the guide from Help in General.
 
 1. **First install** — Click [Install in Chrome]. The app copies the extension folder path, opens `chrome://extensions` and expands the four checklist steps. In Chrome, turn on **Developer mode**, click **Load unpacked**, then use **⇧⌘G → ⌘V → Enter → Select**. Keep Developer mode on — from Chrome 133, turning it off disables unpacked extensions.
-2. **General** — Choose one of the [supported terminals](#supported-terminals), then use [Terminal Test] to check that a command opens in a new tab or workspace. This test does not verify that Chrome sent a request or that claude input was delivered.
+2. **General** — Choose one of the [supported terminals](#supported-terminals), then use [Open test tab] ([Open test workspace] for cmux) to check that a command opens in a new tab or workspace. This test does not verify that Chrome sent a request or that claude input was delivered.
 3. **After running** — Choose whether a button switches to the new terminal or keeps the current screen in front. Warp always switches to its new tab and shows this choice disabled. For Rex, enable Remote Control before testing **Switch to terminal**. With **Keep current screen**, open Rex first.
 4. **GitHub** — Set the repository base folder if you want commands to look there before cloning an unfamiliar repository. The window shows a notice only when that setting cannot be used. With Rex selected, list runs open one new tab with a pane per row by default, up to 25 rows. Choose **tab** under **Split list runs by** in the GitHub pane to open one tab per row.
 5. **Slack** — Set the work folder and optional claude instruction, then record a shortcut if you want to open Slack threads from the keyboard.
@@ -69,11 +69,11 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 <summary>More on the settings window</summary>
 
 - **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press any Pull Tab button once; the recorded request means an extension context reached the app, not that its command succeeded.
-- **Connection details** in General shows the Chrome request record, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
+- **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
 - **Repository base folder** — When it is empty, commands use zoxide. If zoxide has no matching repository, the configured base folder is the fallback; a missing repository is cloned there with `gh`, which must be installed and authenticated.
-- **Edit GitHub buttons…** in General opens the extension options page after the app has received an extension request. The toolbar keeps all three panes available after setup; the checklist can be reopened from General.
+- [Edit GitHub buttons] at the top of GitHub opens the extension options page after the app has received an extension request. The toolbar keeps all three panes available after setup; the checklist can be reopened from Help in General.
 - The app is invisible in daily use — no menu-bar icon, and it appears in the Dock only while the settings window is open. Reopen it from Spotlight (⌘Space) or Launchpad. Pressing an extension button starts the app automatically if it is off.
 - Already using Pull Tab on another machine? If Chrome syncs under the same Google account, your buttons and commands come down automatically after you load the extension — no reconfiguration needed.
 
@@ -240,7 +240,7 @@ The shortcut works whichever app is in front, Slack included. The clipboard deci
 
 ## Configuration
 
-The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons…] in General, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
+The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons] in GitHub, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
 - Select a button to open its popover, where you can edit, duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
@@ -371,14 +371,14 @@ For iTerm2, click **Open System Settings** in the problem block. Under **Privacy
 <details>
 <summary><b>cmux or cmux NIGHTLY socket access is denied</b></summary>
 
-In General, open Connection details and choose [Copy cmux settings and open the file] to copy the JSON fragment and open `~/.config/cmux/cmux.json`. The app recommends `automation`; `password` and `allowAll` also permit socket control. Both channels share this file, and the app never writes it.
+In General, open Help and choose [Copy cmux settings and open the file] to copy the JSON fragment and open `~/.config/cmux/cmux.json`. The app recommends `automation`; `password` and `allowAll` also permit socket control. Both channels share this file, and the app never writes it.
 
 </details>
 
 <details>
 <summary><b>cmux or cmux NIGHTLY is not running</b></summary>
 
-[Terminal Test] in General starts the selected channel without arguments. After its socket appears, open Connection details and choose [Check cmux status again]. NIGHTLY is a separate bundle and is never silently replaced by stable. [Copy cmux settings and open the file] only copies the JSON fragment and opens the existing file or its folder; it never starts cmux or writes a file.
+[Open test workspace] in General starts the selected channel without arguments. After its socket appears, open Help and choose [Check cmux status again]. NIGHTLY is a separate bundle and is never silently replaced by stable. [Copy cmux settings and open the file] only copies the JSON fragment and opens the existing file or its folder; it never starts cmux or writes a file.
 
 </details>
 
@@ -392,14 +392,14 @@ The pane's shell integration may be off, so `debug.terminals` has no tty for the
 <details>
 <summary><b>Rex Remote Control is off</b></summary>
 
-If Connection details shows **Remote Control required for foreground tabs**, a foreground request fails before creating a tab. For “Switch to terminal”, enable Remote Control in Rex Settings → General → Remote Control. “Keep current screen” works without it. Then select [Check Rex status again].
+If Help shows **Remote Control required for foreground tabs**, a foreground request fails before creating a tab. For “Switch to terminal”, enable Remote Control in Rex Settings → General → Remote Control. “Keep current screen” works without it. Then select [Check Rex status again].
 
 </details>
 
 <details>
 <summary><b>Rex is not running</b></summary>
 
-If Connection details shows **Rex unavailable**, select [Open Rex], then [Check Rex status again] before requesting a background tab. Background tabs require Rex to be running. Foreground requests start Rex when needed.
+If Help shows **Rex unavailable**, select [Open Rex], then [Check Rex status again] before requesting a background tab. Background tabs require Rex to be running. Foreground requests start Rex when needed.
 
 </details>
 

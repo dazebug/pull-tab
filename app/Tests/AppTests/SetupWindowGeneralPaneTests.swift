@@ -21,12 +21,15 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         super.tearDown()
     }
 
-    func testRequestRecordControlsStatusSentenceAndGitHubButtonVisibility() throws {
+    func testRequestRecordIsTheSameInFooterAndHelp() throws {
         let waiting = makePane(state: makeState())
         let waitingWindow = makeWindow(for: waiting.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(waitingWindow))
         XCTAssertEqual(waiting.pane.requestStatusTextForTesting, localized("app.setup.general.request.waiting"))
-        XCTAssertTrue(waiting.pane.optionsButton.isHidden)
+
+        XCTAssertEqual(waiting.pane.requestStatusTextForTesting, waiting.pane.helpRequestTextForTesting)
+        XCTAssertEqual(waiting.pane.helpVersionForTesting, "Pull Tab v1.2.3")
+        XCTAssertTrue(waiting.pane.guideButton.isHidden)
 
         let recorded = makePane(state: makeState(requestRecorded: true))
         let recordedWindow = makeWindow(for: recorded.pane)
@@ -35,7 +38,26 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             recorded.pane.requestStatusTextForTesting,
             localized("app.setup.general.request.recorded", "3 hours ago")
         )
-        XCTAssertFalse(recorded.pane.optionsButton.isHidden)
+        XCTAssertEqual(recorded.pane.requestStatusTextForTesting, recorded.pane.helpRequestTextForTesting)
+        XCTAssertFalse(recorded.pane.guideButton.isHidden)
+    }
+
+    func testGeneralUsesHelpAndTerminalSpecificTestLabels() {
+        for terminal in Terminal.allCases {
+            for activation in [TabActivation.foreground, .background] {
+                let pane = makePane(state: makeState(terminal: terminal, tabActivation: activation)).pane
+                XCTAssertEqual(pane.helpButton.title, "Help")
+                XCTAssertFalse(pane.helpButton.isBordered)
+                let workspace = terminal.cmuxChannel != nil
+                let foreground = activation == .foreground || terminal == .warp
+                XCTAssertEqual(pane.terminalTestButton.title, workspace ? "Open test workspace" : "Open test tab")
+                let destination = workspace ? "workspace" : "terminal tab"
+                let effect = foreground ? "and comes to the front." : "while you stay on the current screen."
+                XCTAssertEqual(pane.previewCaptionForTesting, "A new \(destination) opens \(effect)")
+                XCTAssertEqual(pane.warpHintIsHiddenForTesting, terminal != .warp)
+                XCTAssertEqual(pane.activationSegment.isEnabled, terminal != .warp)
+            }
+        }
     }
 
     func testRefreshUpdatesTheSameControlsAndPopover() throws {
@@ -43,13 +65,13 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let identities = controlIdentities(fixture.pane)
-        let popoverIdentity = ObjectIdentifier(fixture.pane.connectionDetailsPopover)
+        let popoverIdentity = ObjectIdentifier(fixture.pane.generalHelpPopover)
         let menuItemIdentities = fixture.pane.terminalPopup.itemArray.map(ObjectIdentifier.init)
 
         fixture.pane.update(makeState(terminal: .warp, tabActivation: .background))
 
         XCTAssertEqual(controlIdentities(fixture.pane), identities)
-        XCTAssertEqual(ObjectIdentifier(fixture.pane.connectionDetailsPopover), popoverIdentity)
+        XCTAssertEqual(ObjectIdentifier(fixture.pane.generalHelpPopover), popoverIdentity)
         XCTAssertEqual(fixture.pane.terminalPopup.itemArray.map(ObjectIdentifier.init), menuItemIdentities)
     }
 
@@ -116,7 +138,6 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             (fixture.pane.terminalTestButton, .testTerminal),
             (fixture.pane.languagePopup, .languageChanged),
             (fixture.pane.languageRestartButton, .restartForLanguage),
-            (fixture.pane.optionsButton, .openOptionsPage),
             (fixture.pane.guideButton, .reshowInstall),
         ]
 
@@ -186,7 +207,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        XCTAssertEqual(fixture.pane.connectionDetailsPopover.behavior, .transient)
+        XCTAssertEqual(fixture.pane.generalHelpPopover.behavior, .transient)
         XCTAssertEqual(fixture.pane.cmuxActionButtonRolesForTesting.count, 2)
         XCTAssertEqual(
             fixture.pane.cmuxActionButtonRolesForTesting,
@@ -206,14 +227,14 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let pane = fixture.pane
-        let popover = pane.connectionDetailsPopover
+        let popover = pane.generalHelpPopover
 
         pane.update(makeState(
             terminal: .cmux,
             cmuxFeedback: .fileOpened
         ))
 
-        XCTAssertTrue(popover === pane.connectionDetailsPopover)
+        XCTAssertTrue(popover === pane.generalHelpPopover)
         XCTAssertFalse(pane.cmuxFeedbackIsHiddenForTesting)
         XCTAssertEqual(pane.cmuxFeedbackTextForTesting, localized("app.status.cmux.configOpened"))
 
@@ -289,12 +310,12 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let fixture = makePane(state: makeState(terminal: .iterm))
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        let tabsHint = fixture.pane.hintTextForTesting
+        let tabsHint = fixture.pane.helpInputHintForTesting
 
         fixture.pane.update(makeState(terminal: .cmux))
 
         XCTAssertEqual(tabsHint, localized("app.setup.general.hint.tabs"))
-        XCTAssertEqual(fixture.pane.hintTextForTesting, localized("app.setup.general.hint.workspace"))
+        XCTAssertEqual(fixture.pane.helpInputHintForTesting, localized("app.setup.general.hint.workspace"))
     }
 
     private func makePane(state: SetupWindowGeneralPaneState) -> (
@@ -309,7 +330,6 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             .testTerminal: #selector(GeneralPaneActionTarget.testTerminal),
             .languageChanged: #selector(GeneralPaneActionTarget.languageChanged),
             .restartForLanguage: #selector(GeneralPaneActionTarget.restartForLanguage),
-            .openOptionsPage: #selector(GeneralPaneActionTarget.openOptionsPage),
             .reshowInstall: #selector(GeneralPaneActionTarget.reshowInstall),
             .openCmuxConfig: #selector(GeneralPaneActionTarget.openCmuxConfig),
             .refreshCmuxStatus: #selector(GeneralPaneActionTarget.refreshCmuxStatus),
@@ -386,13 +406,12 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
     private func controlIdentities(_ pane: SetupWindowGeneralPane) -> [ObjectIdentifier] {
         [
-            ObjectIdentifier(pane.connectionDetailsButton),
+            ObjectIdentifier(pane.helpButton),
             ObjectIdentifier(pane.terminalPopup),
             ObjectIdentifier(pane.activationSegment),
             ObjectIdentifier(pane.terminalTestButton),
             ObjectIdentifier(pane.languagePopup),
             ObjectIdentifier(pane.languageRestartButton),
-            ObjectIdentifier(pane.optionsButton),
             ObjectIdentifier(pane.guideButton),
             ObjectIdentifier(pane.previewView),
         ]
@@ -405,7 +424,6 @@ private final class GeneralPaneActionTarget: NSObject {
     @objc func testTerminal() {}
     @objc func languageChanged() {}
     @objc func restartForLanguage() {}
-    @objc func openOptionsPage() {}
     @objc func reshowInstall() {}
     @objc func openCmuxConfig() {}
     @objc func refreshCmuxStatus() {}
