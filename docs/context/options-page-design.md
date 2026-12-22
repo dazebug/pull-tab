@@ -77,7 +77,7 @@ The app palette describes the extension's own surfaces. The replica uses GitHub 
 **Type:** decision
 **Status:** active
 
-Save uses orange only while there are pending edits or review changes and the action is available. A confirmation makes the underlying Save inert, so it also removes that emphasis. Confirmation controls and migration actions stay neutral because they stage or resolve work without taking over the page's save action. The edited button keeps its orange edge by runtime identity across replica redraws. Other selections combine a neutral outline and selected fill because the fill alone has too little contrast against the page and panel.
+Save uses orange only while there are pending edits or review changes and the action is available. Save stays neutral while newer stored settings cause saves from this page to be rejected. A modal confirmation makes the underlying Save inert, so it also removes that emphasis. The editor's preset replacement prompt leaves Save available, and saving while it is open writes the current command without applying the selected preset. Confirmation controls and migration actions stay neutral because they stage or resolve work without taking over the page's save action. The edited button keeps its orange edge by runtime identity across replica redraws. Other selections combine a neutral outline and selected fill because the fill alone has too little contrast against the page and panel.
 
 ## Status glyphs preserve severity without relying on color
 

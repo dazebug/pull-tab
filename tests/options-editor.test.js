@@ -677,3 +677,46 @@ test('the editor locale block follows its anchor in the same order in all five c
     }
   }
 });
+
+test('saving with a pending preset replacement writes the current command', async () => {
+  const { context } = loadEditor();
+  const command = 'echo keep the custom command';
+  const stored = { buttons: [{ face: 'PR', label: 'Custom PR', command: 'echo previously saved' }] };
+  let written;
+  Object.assign(context, {
+    TextEncoder,
+    applyDocumentLanguage() {},
+    document: { getElementById: () => null },
+    chrome: { storage: {
+      sync: { get: async () => stored, set: async payload => { written = payload; } },
+      onChanged: { addListener() {} },
+    } },
+    queueMicrotask,
+    setTimeout() {},
+    clearTimeout() {},
+  });
+  context.window.optionsShell = { mount() {} };
+  context.window.optionsReplica = { mount() {} };
+  context.window.addEventListener = () => {};
+  context.window.optionsEditor = { mount() {} };
+  vm.runInContext(read('migrations.js'), context);
+  vm.runInContext(read('options.js'), context);
+  await new Promise(setImmediate);
+
+  const engine = context.window.optionsEngine;
+  const button = engine.getSnapshot().buttons.pr[0];
+  const edit = await engine.dispatch({ type: 'button-patch', kind: 'pr', uid: button.uid, patch: { command } });
+  assert.equal(edit.ok, true);
+  vm.runInContext(`
+    snapshot = window.optionsEngine.getSnapshot();
+    active = { mode: 'edit', kind: 'pr', uid: snapshot.buttons.pr[0].uid };
+    renderPresetConfirmation = () => {};
+    positionPopover = () => {};
+    choosePreset('pr.checkout');
+  `, context);
+  assert.equal(vm.runInContext('pendingPresetId', context), 'pr.checkout');
+
+  const saved = await engine.dispatch({ type: 'save' });
+  assert.equal(saved.ok, true, saved.snapshot.status.message);
+  assert.equal(written.buttons[0].command, command);
+});

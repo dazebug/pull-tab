@@ -22,8 +22,9 @@ function setOptionsStatus(element, tone, message) {
   if (message) element.insertAdjacentHTML('afterbegin', optionsStatusGlyph(tone));
 }
 
-function updateOptionsSaveAccent(save, confirmationOpen, hasUnsavedWork) {
-  save.classList.toggle('is-primary', !save.disabled && !confirmationOpen && hasUnsavedWork);
+function updateOptionsSaveAccent(save, confirmationOpen, snapshot) {
+  save.classList.toggle('is-primary', !save.disabled && !confirmationOpen
+    && snapshot.save.hasUnsavedWork && !snapshot.sync.staleSinceLoad);
 }
 
 /**
@@ -236,6 +237,7 @@ window.optionsShell = Object.freeze({
     settingsRegion.append(mainSettings, backup);
     settingsRoot.replaceChildren(settingsRegion);
 
+    let lastSnapshot;
     let pendingConfirmation = null;
     let confirmationReturnFocus = null;
     let localStaleMessage = '';
@@ -248,9 +250,13 @@ window.optionsShell = Object.freeze({
       appRoot, settingsRoot, saveBar, stale, migrationBadge, migrationPanel, loadError, status,
     ].filter(Boolean);
 
+    function refreshSaveAccent() {
+      updateOptionsSaveAccent(save, !confirmation.hidden, lastSnapshot);
+    }
+
     function setConfirmationBackgroundInert(inert) {
       engine.setInertReason('confirmation', confirmationBackground, inert);
-      updateOptionsSaveAccent(save, inert, saveState.dataset.state === 'dirty');
+      refreshSaveAccent();
     }
 
     function canRestoreFocus(element) {
@@ -465,6 +471,7 @@ window.optionsShell = Object.freeze({
     }
 
     function render(snapshot) {
+      lastSnapshot = snapshot;
       const viewState = optionsShellViewState(snapshot);
       const saveLabels = {
         blocked: tr('ext.d.shell.waiting'),
@@ -477,7 +484,7 @@ window.optionsShell = Object.freeze({
       setOptionsStatus(saveState, saveTone, saveLabels[viewState.saveState]);
       saveState.dataset.state = viewState.saveState;
       save.disabled = viewState.saveDisabled;
-      updateOptionsSaveAccent(save, !confirmation.hidden, viewState.saveState === 'dirty');
+      refreshSaveAccent();
       discard.disabled = viewState.discardDisabled;
 
       stale.hidden = !viewState.showStaleBanner;

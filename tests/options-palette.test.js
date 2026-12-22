@@ -33,18 +33,23 @@ test('only an enabled and unobscured Save receives the accent class', () => {
   const context = vm.createContext({ window: {} });
   vm.runInContext(shell, context);
   const update = vm.runInContext('updateOptionsSaveAccent', context);
-  for (const disabled of [false, true]) {
-    for (const confirmationOpen of [false, true]) {
-      for (const hasUnsavedWork of [false, true]) {
-        const classes = new Set(['is-primary']);
-        update({ disabled, classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } }, confirmationOpen, hasUnsavedWork);
-        assert.equal(classes.has('is-primary'), !disabled && !confirmationOpen && hasUnsavedWork);
-      }
-    }
-  }
+  let accented;
+  const save = { disabled: false, classList: { toggle: (_, on) => { accented = on; } } };
+  const render = (hasUnsavedWork, staleSinceLoad, confirmationOpen = false) => {
+    update(save, confirmationOpen, { save: { hasUnsavedWork }, sync: { staleSinceLoad } });
+    return accented;
+  };
+  assert.equal(render(true, false), true);
+  assert.equal(render(true, true), false, 'a sync conflict removes the accent');
+  assert.equal(render(true, true), false, 'another edit while stale keeps it neutral');
+  assert.equal(render(true, true, true), false);
+  assert.equal(render(true, true), false, 'closing a confirmation while stale keeps it neutral');
+  assert.equal(render(false, false), false, 'accepting latest leaves a clean draft');
+  assert.equal(render(true, false), true, 'editing the accepted draft restores the accent');
+  assert.equal(render(true, false, true), false);
+  save.disabled = true;
+  assert.equal(render(true, false), false);
   assert.doesNotMatch(shell + read('options-editor.js'), /btn-primary/);
-  assert.match(shell, /updateOptionsSaveAccent\(save, !confirmation.hidden, viewState.saveState === 'dirty'\)/);
-  assert.match(shell, /updateOptionsSaveAccent\(save, inert, saveState.dataset.state === 'dirty'\)/);
 });
 
 test('locale messages leave leading status glyphs to the options renderer', () => {
