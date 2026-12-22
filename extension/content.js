@@ -753,7 +753,7 @@ function finishPointerPress(press) {
 }
 
 listenOnPage(document, 'pointerdown', event => {
-  if (pendingFailureNotice) pendingFailureNotice.keyboard = false;
+  for (const notice of waitingNotices.values()) notice.keyboard = false;
   if (!event.isPrimary) return;
   pointerPress = { pointerId: event.pointerId };
 }, true);
@@ -1126,7 +1126,6 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
     return;
   }
-  dismissFailureNotice();
   if (bodyPress && shownPhase(view, target)) return;
   const href = location.href;
   const page = pageGeneration;
@@ -1139,7 +1138,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   if (revealUnknownOutcome(waiting, view, keyboard)) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  if (waiting) pendingFailureNotice = null;
+  if (waiting) waitingNotices.delete(run.identity);
+  if (failureNotice?.identity === run.identity) dismissFailureNotice();
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -1508,8 +1508,8 @@ function noteRefusalText(notice) {
 }
 
 function showNoteFailure(popover, failure) {
-  popover.failure = failure;
   showNoteStatus(popover, '', true);
+  popover.failure = failure;
   popover.status.hidden = false;
   const { announcement } = renderFailure(popover.status, failure, { inline: true });
   announceFailure(announcement);
@@ -1524,6 +1524,7 @@ function clearNoteAnnouncement(popover) {
 }
 
 function showNoteStatus(popover, message, problem) {
+  popover.failure = null;
   clearNoteAnnouncement(popover);
   popover.status.textContent = message;
   popover.status.hidden = !message;
@@ -1552,7 +1553,6 @@ function startNoteSend(popover, typed) {
   }
   popover.offered.sending = true;
   popover.sending = true;
-  popover.failure = null;
   popover.input.readOnly = true;
   if (document.activeElement === popover.send) popover.input.focus();
   popover.send.textContent = '⏳';
@@ -1751,11 +1751,8 @@ async function insertButtons() {
   }
 
   if (!pageChangedSince(generation)) {
-    flushPendingFailureNotice(true);
-    if (!failureNotice && !pendingFailureNotice && !notePopover && inheritedNotices.length) {
-      publishFailureNotice(inheritedNotices.shift());
-    }
     placeFailureNotice({ discardMissing: true });
+    flushPendingFailureNotice(true);
   }
   return result;
 }
@@ -1798,8 +1795,7 @@ function onUrlChange() {
     const departing = pageURLIdentity(lastUrl);
     if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
     dismissFailureNotice();
-    pendingFailureNotice = null;
-    inheritedNotices.length = 0;
+    waitingNotices.clear();
   }
   lastUrl = location.href;
 
@@ -1886,7 +1882,7 @@ for (const failure of [
 ]) listResultCopy(failurePresentation(failure));
 
 let failureNotice = null;
-let pendingFailureNotice = null;
+const waitingNotices = new Map();
 let failureAnnouncement = null;
 
 function failureAnchor(identity, kind, pressed) {
@@ -1908,6 +1904,7 @@ function dismissFailureNotice(restoreFocus = false) {
   root.remove();
   if (failureAnnouncement) failureAnnouncement.replaceChildren();
   if (restoreFocus && keyboard) failureAnchor(identity, kind, view)?.focus();
+  if (restoreFocus) flushPendingFailureNotice();
 }
 
 function placeFailureNotice({ discardMissing = false } = {}) {
@@ -2013,40 +2010,40 @@ function createFailureSettingsButton(failure) {
 }
 
 function pendingFailureFor(view, identity) {
-  const waiting = pendingFailureNotice;
-  if (waiting?.identity === identity
-    && (failurePresentation(waiting.failure).glyph === 'warning'
-      || failureAnchor(identity, waiting.kind, waiting.view) === view.body)) return waiting;
+  const waiting = waitingNotices.get(identity);
+  if (waiting && (isUnknown(waiting.failure) || failureAnchor(identity, waiting.kind, waiting.view) === view.body)) return waiting;
 }
 
 function revealUnknownOutcome(waiting, view, keyboard) {
-  if (!waiting || failurePresentation(waiting.failure).glyph !== 'warning') return false;
-  pendingFailureNotice = null;
+  if (!waiting || !isUnknown(waiting.failure)) return false;
+  waitingNotices.delete(waiting.identity);
   closeNotePopover({ restoreFocus: false, showPending: false });
-  publishFailureNotice({ ...waiting, view, keyboard });
+  showFailureNotice(waiting.identity, waiting.failure, keyboard, waiting.kind, view);
   return true;
 }
 
 function flushPendingFailureNotice(discardMissing = false) {
-  if (pointerPress || notePopover || !pendingFailureNotice) return;
-  const pending = pendingFailureNotice;
-  if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
-    pendingFailureNotice = null;
-  } else if (failureAnchor(pending.identity, pending.kind, pending.view)) {
-    pendingFailureNotice = null;
-    publishFailureNotice(pending);
-  } else if (discardMissing) {
-    pendingFailureNotice = null;
+  if (pointerPress || notePopover) return;
+  for (const [identity, notice] of waitingNotices) {
+    if (pageURLIdentity(notice.href) !== pageURLIdentity(location.href)) {
+      waitingNotices.delete(identity);
+    } else if (failureAnchor(identity, notice.kind, notice.view)) {
+      if (failureNotice) continue;
+      waitingNotices.delete(identity);
+      showFailureNotice(identity, notice.failure, notice.keyboard, notice.kind, notice.view);
+      return;
+    } else if (discardMissing && (notice.view || findButtonGroup(notice.kind))) waitingNotices.delete(identity);
+    else return;
   }
 }
 
+function queueFailureNotice(notice) {
+  waitingNotices.set(notice.identity, { ...notice, keyboard: !pointerPress && notice.keyboard, href: location.href });
+}
+
 function publishFailureNotice(notice) {
-  if (pointerPress || notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
-    pendingFailureNotice = { ...notice, keyboard: !pointerPress && notice.keyboard, href: location.href };
-    return;
-  }
-  pendingFailureNotice = null;
-  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view);
+  queueFailureNotice(notice);
+  flushPendingFailureNotice();
 }
 
 function showFailureNotice(identity, failure, keyboard, kind, view) {
@@ -2147,7 +2144,6 @@ listenOnPage(document, 'turbo:render', tryInsertButton);
 listenOnPage(document, 'pjax:end', tryInsertButton);
 
 const handoverEvent = 'pull-tab-content-handover';
-const inheritedNotices = [];
 const unknownOutcome = { failure_code: 'app_reply_lost' };
 const isUnknown = failure => failure && failurePresentation(failure).glyph === 'warning';
 
@@ -2164,7 +2160,7 @@ listenOnPage(document, handoverEvent, () => {
   const pagePrefix = JSON.stringify(JSON.parse(splitButtonIdentity(target)).slice(0, 4)).slice(0, -1) + ',';
   const unknown = splitButtonRuns.busyIdentities().filter(identity => identity.startsWith(pagePrefix))
     .map(identity => JSON.parse(identity).slice(4));
-  for (const notice of [failureNotice, pendingFailureNotice, ...inheritedNotices]) {
+  for (const notice of [failureNotice, ...waitingNotices.values()]) {
     if (isUnknown(notice?.failure) && notice.identity.startsWith(pagePrefix)) unknown.push(JSON.parse(notice.identity).slice(4));
   }
   if (notePopover && sameTarget(notePopover.target, target) && isUnknown(notePopover.failure)) unknown.push([notePopover.view.kind, notePopover.view.shown]);
@@ -2205,7 +2201,7 @@ function acceptHandover() {
   const target = pageTargetOfUrl(location.href);
   if (!target) return;
   for (const [kind, shown] of state.unknown) {
-    if (!kind.endsWith('-list')) inheritedNotices.push({
+    if (!kind.endsWith('-list')) queueFailureNotice({
       kind, identity: splitButtonIdentity(target, kind, shown), failure: unknownOutcome,
     });
   }

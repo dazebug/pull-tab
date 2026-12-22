@@ -2001,6 +2001,8 @@ test('two failed sends retain both texts and consuming B reveals A', async () =>
       replies.shift()({ success: false, error: 'rejected' });
       await started.pending;
     }
+    mount.views()[0].children[1].events.click(realClick);
+    assert.match(run('failureNotice.root.textContent'), /Could not confirm/i);
     assert.equal(await readDraft(harness, mount, 0), 'newer');
     if (consume === 'clear') await readDraft(harness, mount, 0, '');
     else {
@@ -2930,7 +2932,7 @@ for (const replacement of ['duplicate', 'rename', 'known duplicate']) {
       assert.equal(run('failureNotice'), null);
       if (replacement === 'rename') await mount.change([alias]);
       // Let the original outcome marker expire before pressing the body.
-      run('splitButtonRuns.clear(pendingFailureNotice.identity, splitButtonRuns.tokenOf(pendingFailureNotice.identity)); repaintSplitButtons()');
+      run('const [identity] = waitingNotices.keys(); splitButtonRuns.clear(identity, splitButtonRuns.tokenOf(identity)); repaintSplitButtons()');
       const [body, caret] = mount.views().at(-1).children;
       const pressed = control === 'body' ? body : caret;
       await pressed.events.click(realClick);
@@ -3034,7 +3036,7 @@ test('handover keeps pending detail, note and list outcomes without resending or
       assert.equal(next.run('currentListRun().refusal.failure_code'), 'app_reply_lost');
       assert.match(old.summaryAnchor.summary.textContent, /Could not confirm/i);
     } else {
-      assert.equal(next.run('inheritedNotices[0].failure.failure_code'), 'app_reply_lost');
+      assert.equal(next.run('[...waitingNotices.values()][0].failure.failure_code'), 'app_reply_lost');
       if (kind === 'note') assert.equal(next.run('[...noteDrafts.values()].flat()[0].text'), 'sending draft');
       await next.run('tryInsertButton()');
       assert.equal(next.run('failureNotice.failure.failure_code'), 'app_reply_lost');
@@ -3062,7 +3064,7 @@ test('handover ignores malformed payloads and only removes legacy controls', () 
   });
   const next = page(() => assert.fail('handover must not send'), doc);
   assert.equal(next.run('noteDrafts.size'), 0);
-  assert.equal(next.run('inheritedNotices.length'), 0);
+  assert.equal(next.run('waitingNotices.size'), 0);
   assert.deepEqual(nodes.map(node => node.isConnected), [false, false, false, false, true, true]);
 });
 
@@ -3095,3 +3097,58 @@ test('handover preserves a long unsent draft and the drafts beside it', () => {
   assert.equal(next.run("noteDrafts.get('page')?.[0].text.length"), 4097);
   assert.equal(next.run("noteDrafts.get('page')?.[1].text"), 'kept');
 });
+
+for (const nextAction of ['close', 'body', 'caret']) {
+  test(`waiting notices survive a note and a repaint before ${nextAction}`, async () => {
+    let requests = 0;
+    const harness = page(async () => { requests++; return { success: true }; });
+    const { run } = harness;
+    mountSavedGroup(harness, 'pr', ['alpha', 'beta', 'note'].map(name => savedButton(name)));
+    run(`
+      const [a, b, writer] = buttonDrawings.get(findButtonGroup('pr')).views;
+      const identityOf = view => drawingIdentityOn(view, pageTargetOfUrl(location.href));
+      openNotePopover(writer);
+      for (const view of [a, b]) publishFailureNotice({
+        view, kind: 'pr', identity: identityOf(view), failure: { failure_code: 'app_reply_lost' },
+      });
+      closeNotePopover();
+    `);
+    assert.equal(run('failureNotice?.identity'), run('identityOf(a)'));
+    await run('tryInsertButton()');
+    assert.equal(run('failureNotice?.identity'), run('identityOf(a)'));
+    if (nextAction === 'close') run("failureNotice.root.children[2]").events.click(realClick);
+    else if (nextAction === 'caret') run('toggleNotePopover(b, false)');
+    else await run('runSplitButton(b, { target: pageTargetOfUrl(location.href), bodyPress: true })');
+    assert.equal(run('failureNotice?.identity'), run('identityOf(b)'));
+    assert.equal(requests, 0);
+  });
+}
+
+for (const viaCaret of [false, true]) {
+  test(`a handed-over second unknown outcome blocks the first ${viaCaret ? 'caret' : 'body'} press`, async () => {
+    const old = page();
+    const configs = ['alpha', 'beta'].map(name => savedButton(name));
+    old.context.configs = configs;
+    old.run(`
+      for (const config of configs) splitButtonRuns.start(splitButtonIdentity(
+        pageTargetOfUrl(location.href), 'pr', buttonFingerprint(config)));
+    `);
+    delete old.context.chrome.runtime.id;
+    let requests = 0;
+    const next = page(async () => { requests++; return { success: true }; }, old.context.document);
+    mountSavedGroup(next, 'pr', configs);
+    const { run } = next;
+    run("const [a,b] = buttonDrawings.get(findButtonGroup('pr')).views;");
+    await run('tryInsertButton()');
+    assert.match(run('failureNotice.identity'), /alpha/);
+    if (viaCaret) run('toggleNotePopover(b, false)');
+    else await run('runSplitButton(b, { target: pageTargetOfUrl(location.href), bodyPress: true })');
+    assert.match(run('failureNotice.identity'), /beta/);
+    assert.equal(requests, 0);
+    if (viaCaret) {
+      run("toggleNotePopover(b, false); notePopover.input.value = 'new note';");
+      await run('submitNote(notePopover, false)');
+    } else await run('runSplitButton(b, { target: pageTargetOfUrl(location.href), bodyPress: true })');
+    assert.equal(requests, 1);
+  });
+}
