@@ -245,11 +245,16 @@ test('an editor location focuses its first edit control and repeating it leaves 
   });
   replica.showPage('pr');
   assert.equal(focused, 'pr-first');
-  target = { mode: 'edit', kind: 'repo', uid: 'repo-first' };
-  focused = 'editor';
-  replica.showPage('pr');
-  assert.deepEqual(target, { mode: 'add', kind: 'pr' });
-  assert.equal(focused, 'pr-first');
+  for (const otherTarget of [
+    { mode: 'edit', kind: 'repo', uid: 'repo-first' },
+    { mode: 'add', kind: 'repo' },
+  ]) {
+    target = otherTarget;
+    focused = 'editor';
+    replica.showPage('pr');
+    assert.deepEqual(target, { mode: 'add', kind: 'pr' });
+    assert.equal(focused, 'pr-first');
+  }
   for (const mode of ['edit', 'replace']) {
     target = { mode, kind: 'pr', uid: 'pr-second' };
     focused = 'editor';
