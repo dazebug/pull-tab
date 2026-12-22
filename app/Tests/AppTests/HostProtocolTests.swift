@@ -108,9 +108,14 @@ final class HostProtocolTests: XCTestCase {
     /// before parsing, so malformed input counts too (CLAUDE.md:45).
     func testServeUsesHandleRequestOutputAndRecordsBeforeParsing() throws {
         let source = try auditSource(hostServerSourcePath, claim: .sourceStructure).text
-        let requestPathStart = try XCTUnwrap(source.range(of: "let response = execQueue.sync {")).lowerBound
-        let responseEncoding = try XCTUnwrap(source.range(of: "let payload =")).lowerBound
-        let requestPath = String(source[requestPathStart..<responseEncoding])
+        let serveStart = try XCTUnwrap(source.range(of: "private func serve(fd: Int32)")).upperBound
+        let serve = source[serveStart...]
+        let requestPathStart = try XCTUnwrap(serve.range(of: "let (response, terminalName) = execQueue.sync {")).lowerBound
+        let responseEncoding = try XCTUnwrap(
+            serve.range(of: "let payload = (try? JSONSerialization.data(withJSONObject: response))")
+        ).lowerBound
+        XCTAssertLessThan(requestPathStart, responseEncoding)
+        let requestPath = String(serve[requestPathStart..<responseEncoding])
         XCTAssertTrue(
             requestPath.contains("handleRequest(json: json, baseDirectory: Settings.baseDirectory"),
             "the socket path no longer returns handleRequest's response directly"
@@ -134,7 +139,7 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertLessThan(recordOffset, parseOffset, "the install record moved after JSON parsing")
 
         let expected = handleRequest(
-            json: rejectedCommandProbe, baseDirectory: Settings.baseDirectory
+            json: rejectedCommandProbe, baseDirectory: Settings.baseDirectory, terminalName: Settings.terminal.displayName
         ) { _ in }
         let directory = "/tmp/tc-protocol-\(UUID().uuidString.prefix(8))"
         let path = directory + "/s.sock"
@@ -162,28 +167,10 @@ final class HostProtocolTests: XCTestCase {
         )
     }
 
-    /// **The internal-error literal is the one response that stays bare, and not by omission.**
-    ///
-    /// `serve` builds it when `JSONSerialization` could not turn the Core response into bytes. The
-    /// app emits it as a transport fallback, not as a second protocol response to decorate.
-    ///
-    /// The fallback has no locale claim — a response that could not be composed says nothing about
-    /// the language.
-    func testTheInternalErrorLiteralIsNotComposedAndCarriesNothing() throws {
-        let literal = #"{"success":false,"error":"internal error"}"#
-        let parsed = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(literal.utf8)) as? [String: Any]
-        )
-        XCTAssertEqual(parsed.count, 2, "the internal-error literal grew a protocol field")
-        XCTAssertEqual(parsed["success"] as? Bool, false)
-        XCTAssertEqual(parsed["error"] as? String, "internal error")
-        // and the source still emits exactly that literal — a lint, because the branch needs a
-        // failed serialisation to reach
+    func testSerializationFallbackCarriesUnknownTerminalFailure() throws {
         let source = try auditSource(hostServerSourcePath, claim: .sourceLiteral).text
-        XCTAssertTrue(
-            source.contains(#"Data(#"{"success":false,"error":"internal error"}"#),
-            "the fallback literal moved; decide again whether it may claim a locale"
-        )
+        let prefix = #"{"success":false,"error":"internal error","failure_code":"terminal_error","terminal_name":"\(terminalName)"}"#
+        XCTAssertTrue(source.contains(prefix))
     }
 
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.
@@ -697,7 +684,7 @@ final class HostProtocolTests: XCTestCase {
                 ["variables": ["repo": "two"]],
             ],
         ]
-        let expected = handleRequest(json: request) { _ in }
+        let expected = handleRequest(json: request, terminalName: Settings.terminal.displayName) { _ in }
         let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
 
         let directory = "/tmp/tc-batch-protocol-\(UUID().uuidString.prefix(8))"
@@ -774,7 +761,7 @@ final class HostProtocolTests: XCTestCase {
                 ["variables": [:]],
             ],
         ]
-        let expected = handleRequest(json: request) { _ in }
+        let expected = handleRequest(json: request, terminalName: Terminal.iterm.displayName) { _ in }
         let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
 
         let directory = "/tmp/tc-batch-protocol-\(UUID().uuidString.prefix(8))"
@@ -1013,7 +1000,7 @@ final class HostProtocolTests: XCTestCase {
                 ["variables": ["number": "plain"]],
             ],
         ]
-        let expected = handleRequest(json: request) { _ in }
+        let expected = handleRequest(json: request, terminalName: Settings.terminal.displayName) { _ in }
         let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
         let warningNeedle =
             "a Warp batch of 2 item(s) schedules typed claude input (first at item 1) — delivery needs the Accessibility permission and each tab watched"
@@ -1089,7 +1076,7 @@ final class HostProtocolTests: XCTestCase {
             "command": "echo bad",
             "items": ["not an item"],
         ]
-        let expected = handleRequest(json: request) { _ in
+        let expected = handleRequest(json: request, terminalName: Settings.terminal.displayName) { _ in
             XCTFail("run must not be called on validation failure")
         }
         let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
@@ -1144,7 +1131,7 @@ final class HostProtocolTests: XCTestCase {
             "command": "echo cap",
             "items": (0...batchItemLimit).map { ["variables": ["repo": "repo\($0)"]] },
         ]
-        let expected = handleRequest(json: request) { _ in
+        let expected = handleRequest(json: request, terminalName: Settings.terminal.displayName) { _ in
             XCTFail("run must not be called on cap failure")
         }
         let expectedBytes = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])

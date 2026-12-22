@@ -71,17 +71,28 @@ expected_errors = {
     "empty": "items must not be empty",
     "ambiguous": "ambiguous batch request: items cannot be combined with command_template",
 }
+terminal = response.get("terminal_name")
+if terminal not in {"iTerm2", "WezTerm", "Warp", "cmux", "cmux NIGHTLY", "Rex"}:
+    fail(f"missing selected terminal: {response!r}")
+if response.get("command_not_sent") is not True:
+    fail(f"missing non-send proof: {response!r}")
 if kind in expected_errors:
+    if response.get("failure_code") != "invalid_request":
+        fail(f"unexpected structural failure code: {response!r}")
     if response.get("error") != expected_errors[kind]:
         fail(f"unexpected error: {response!r}")
     if "items" in response:
         fail(f"structural failure unexpectedly carried items: {response!r}")
 elif kind == "content":
     expected_items = [
-        {"success": False, "error": "Variable {repo} not provided"},
-        {"success": False, "error": "not launched — batch rejected during validation"},
+        {"success": False, "error": "Variable {repo} not provided",
+         "failure_code": "variable_missing", "command_not_sent": True,
+         "terminal_name": terminal, "variable_name": "repo"},
+        {"success": False, "error": "not launched — batch rejected during validation",
+         "failure_code": "batch_rejected", "command_not_sent": True, "terminal_name": terminal},
     ]
-    if response.get("error") != expected_items[0]["error"]:
+    if (response.get("error") != expected_items[0]["error"]
+            or response.get("failure_code") != expected_items[0]["failure_code"]):
         fail(f"unexpected validation summary: {response!r}")
     if response.get("items") != expected_items:
         fail(f"unexpected per-item validation results: {response!r}")

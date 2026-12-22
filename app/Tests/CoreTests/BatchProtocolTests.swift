@@ -51,7 +51,7 @@ final class LegacyRequestByteCorpusTests: XCTestCase {
                 fixture.name
             )
             let response = handleRequest(json: request) { _ in }
-            let actual = try JSONSerialization.data(withJSONObject: response, options: [.sortedKeys])
+            let actual = try JSONSerialization.data(withJSONObject: response.filter { ["success", "error"].contains($0.key) }, options: [.sortedKeys])
             XCTAssertEqual(
                 actual,
                 Data(fixture.responseJSON.utf8),

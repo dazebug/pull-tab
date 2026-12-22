@@ -20,6 +20,12 @@ public enum CmuxSocketStatus: Equatable {
     case failed(String)
 }
 
+/// cmux writes a plain-text denial and closes the connection before dispatch. The CLI
+/// prefixes that line with "Error: "; dispatched v2 replies are JSON even on failure.
+private func cmuxRejectedBeforeDispatch(_ output: String) -> Bool {
+    output.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("Error: ERROR: ")
+}
+
 /// Classifies one live `cmux ping` observation. A successful PONG or an access denial wins over
 /// the socket-existence hint because a CLI may still reach a server through discovery; only a
 /// missing resolved socket with neither result means stopped.
@@ -28,7 +34,9 @@ public func classifyCmuxSocketStatus(
 ) -> CmuxSocketStatus {
     let output = [stdout, stderr].filter { !$0.isEmpty }.joined(separator: "\n")
     if pingStatus == 0, output.contains("PONG") { return .reachable }
-    if output.localizedCaseInsensitiveContains("access denied") { return .denied }
+    if cmuxRejectedBeforeDispatch(output) || output.localizedCaseInsensitiveContains("access denied") {
+        return .denied
+    }
     if !socketExists { return .notRunning }
 
     let summary = output.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -428,7 +436,7 @@ public func cmuxScreenText(from response: [String: Any]) -> String? {
 
 public func cmuxRPCFailure(method: String, status: Int32, stderr: String) -> TerminalError {
     let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-    if status != 0 && detail.localizedCaseInsensitiveContains("access denied") {
+    if status != 0, cmuxRejectedBeforeDispatch(detail) || detail.localizedCaseInsensitiveContains("access denied") {
         return .cmuxSocketDenied
     }
     let message = detail.isEmpty ? "exit status " + String(status) : detail
@@ -442,20 +450,25 @@ public func cmuxRPCFailure(method: String, status: Int32, stderr: String) -> Ter
 @discardableResult
 public func cmuxRPC(
     cli: String, method: String, params: [String: Any] = [:], timeout: TimeInterval = 10,
-    socketPath: String? = nil
+    socketPath: String? = nil, proveCommandUnsent: Bool = false
 ) throws -> [String: Any] {
     let arguments: [String]
     do {
         arguments = try cmuxRPCArguments(method: method, params: params)
     } catch let error as CmuxRPCError {
-        throw TerminalError.cmuxRPCFailed("\(method): \(error.description)")
+        let failure = TerminalError.cmuxRPCFailed("\(method): \(error.description)")
+        if proveCommandUnsent { throw CommandNotSent(failure) }
+        throw failure
     }
 
     let result: (status: Int32, stdout: String, stderr: String)
     do {
         result = try runProcess(
-            cli, arguments, env: cmuxRPCEnvironment(socketPath: socketPath), timeout: timeout
+            cli, arguments, env: cmuxRPCEnvironment(socketPath: socketPath), timeout: timeout,
+            proveCommandUnsentOnStartFailure: proveCommandUnsent
         )
+    } catch let proof as CommandNotSent {
+        throw CommandNotSent(TerminalError.cmuxRPCFailed("\(method): \(proof.underlying.localizedDescription)"))
     } catch let error as TerminalError {
         throw error
     } catch {
@@ -463,9 +476,16 @@ public func cmuxRPC(
     }
 
     guard result.status == 0 else {
-        throw cmuxRPCFailure(
-            method: method, status: result.status, stderr: result.stderr + result.stdout
-        )
+        let output = result.stderr + result.stdout
+        let failure = cmuxRPCFailure(method: method, status: result.status, stderr: output)
+        if proveCommandUnsent, cmuxRejectedBeforeDispatch(output) {
+            throw CommandNotSent(failure)
+        }
+        // Use only the anchored connection diagnostics, never the broad access-denied match.
+        if proveCommandUnsent, case .cmuxNotReachable = failure {
+            throw CommandNotSent(failure)
+        }
+        throw failure
     }
 
     do {

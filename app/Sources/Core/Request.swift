@@ -189,7 +189,7 @@ private func resolveRequestItem(
 /// request — the extension surfaces this string as the failure.
 private func rejectNUL(in text: String, what: String) throws {
     guard text.utf8.contains(0) else { return }
-    throw CommandError.badRequest("\(what) must not contain NUL")
+    throw CommandError.invalidCommand("\(what) must not contain NUL")
 }
 
 /// `claude_inputs` are typed only after a marker/reflection check, so a line break would submit
@@ -199,7 +199,7 @@ private func rejectLineBreaks(in text: String, what: String) throws {
     // Character comparison lets the single CRLF Character through; its two Unicode scalars must
     // be inspected separately.
     guard !text.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" }) else {
-        throw CommandError.badRequest(
+        throw CommandError.invalidCommand(
             "\(what) must not contain line breaks: they are submitted before screen reflection can be confirmed"
         )
     }
@@ -213,7 +213,7 @@ private func rejectControlCharacters(in text: String, what: String) throws {
     guard !text.unicodeScalars.contains(where: { scalar in
         scalar.value <= 0x1F || scalar.value == 0x7F
     }) else {
-        throw CommandError.badRequest(
+        throw CommandError.invalidCommand(
             "\(what) must not contain control characters: typed bytes can act as keys (DEL is Backspace), and screen reflection samples only 24-character boundary fragments before CR"
         )
     }
@@ -276,7 +276,7 @@ public typealias BatchRun = ([ResolvedRequest]) throws -> [Result<Void, Error>]
 /// so the per-item observability contract (one timeline per item) holds on the one path where
 /// `run` is never reached; a deadline-cut item does not need it because its cut happens inside `run`.
 public func handleRequest(
-    json: [String: Any], baseDirectory: String = "",
+    json: [String: Any], baseDirectory: String = "", terminalName: String? = nil,
     run: (ResolvedRequest, BatchItemPosition?) throws -> Void,
     notLaunched: ((BatchItemPosition, String) -> Void)? = nil,
     runBatch: BatchRun? = nil,
@@ -286,6 +286,7 @@ public func handleRequest(
         return handleBatchRequest(
             json: json,
             baseDirectory: baseDirectory,
+            terminalName: terminalName,
             run: run,
             notLaunched: notLaunched,
             runBatch: runBatch,
@@ -293,20 +294,22 @@ public func handleRequest(
         )
     }
     do {
-        try run(try resolveRequest(json, baseDirectory: baseDirectory), nil)
+        let resolved = try withCommandUnsent { try resolveRequest(json, baseDirectory: baseDirectory) }
+        try run(resolved, nil)
         return ["success": true]
     } catch {
-        return ["success": false, "error": message(error)]
+        return failureResponse(error, terminalName: terminalName, message: message)
     }
 }
 
 /// Handles a request: resolve → run → a success/failure response JSON. The run function is injected, which is what makes this testable.
 public func handleRequest(
-    json: [String: Any], baseDirectory: String = "", run: (ResolvedRequest) throws -> Void,
+    json: [String: Any], baseDirectory: String = "", terminalName: String? = nil,
+    run: (ResolvedRequest) throws -> Void,
     message: (Error) -> String = errorMessage
 ) -> [String: Any] {
     return handleRequest(
-        json: json, baseDirectory: baseDirectory,
+        json: json, baseDirectory: baseDirectory, terminalName: terminalName,
         run: { resolved, _ in try run(resolved) }, message: message
     )
 }
@@ -314,6 +317,7 @@ public func handleRequest(
 private func handleBatchRequest(
     json: [String: Any],
     baseDirectory: String,
+    terminalName: String?,
     run: (ResolvedRequest, BatchItemPosition?) throws -> Void,
     notLaunched: ((BatchItemPosition, String) -> Void)?,
     runBatch: BatchRun?,
@@ -324,7 +328,7 @@ private func handleBatchRequest(
         var resolvedItems = Array<ResolvedRequest?>(
             repeating: nil, count: batch.itemVariables.count
         )
-        var validationErrors = Array<String?>(repeating: nil, count: batch.itemVariables.count)
+        var validationErrors = Array<Error?>(repeating: nil, count: batch.itemVariables.count)
 
         for index in batch.itemVariables.indices {
             do {
@@ -336,25 +340,29 @@ private func handleBatchRequest(
                     templateWireKey: "command"
                 )
             } catch {
-                validationErrors[index] = message(error)
+                validationErrors[index] = CommandNotSent(error)
             }
         }
 
-        if let firstValidationError = validationErrors.compactMap({ $0 }).first {
+        if let firstInvalidIndex = validationErrors.firstIndex(where: { $0 != nil }) {
             var results: [[String: Any]] = []
             results.reserveCapacity(validationErrors.count)
             for index in validationErrors.indices {
-                let reason = validationErrors[index] ?? batchValidationNotLaunched
-                notLaunched?(
-                    BatchItemPosition(index: index + 1, total: validationErrors.count), reason
+                let error = validationErrors[index] ?? CommandNotSent(
+                    CommandError.badRequest(batchValidationNotLaunched), code: .batchRejected
                 )
-                results.append(["success": false, "error": reason])
+                let item = failureResponse(error, terminalName: terminalName) { underlying in
+                    validationErrors[index] == nil ? batchValidationNotLaunched : message(underlying)
+                }
+                notLaunched?(
+                    BatchItemPosition(index: index + 1, total: validationErrors.count),
+                    item["error"] as? String ?? batchValidationNotLaunched
+                )
+                results.append(item)
             }
-            return [
-                "success": false,
-                "error": firstValidationError,
-                "items": results,
-            ]
+            var response = results[firstInvalidIndex]
+            response["items"] = results
+            return response
         }
 
         if let runBatch {
@@ -371,10 +379,11 @@ private func handleBatchRequest(
                     )
                     return batchResponse(
                         results: failures,
+                        terminalName: terminalName,
                         message: message
                     )
                 }
-                return batchResponse(results: executionResults, message: message)
+                return batchResponse(results: executionResults, terminalName: terminalName, message: message)
             } catch {
                 let failures: [Result<Void, Error>] = Array(
                     repeating: .failure(error),
@@ -382,6 +391,7 @@ private func handleBatchRequest(
                 )
                 return batchResponse(
                     results: failures,
+                    terminalName: terminalName,
                     message: message
                 )
             }
@@ -399,14 +409,15 @@ private func handleBatchRequest(
                 executionResults.append(.failure(error))
             }
         }
-        return batchResponse(results: executionResults, message: message)
+        return batchResponse(results: executionResults, terminalName: terminalName, message: message)
     } catch {
-        return ["success": false, "error": message(error)]
+        return failureResponse(CommandNotSent(error), terminalName: terminalName, message: message)
     }
 }
 
 private func batchResponse(
     results: [Result<Void, Error>],
+    terminalName: String?,
     message: (Error) -> String
 ) -> [String: Any] {
     var itemResults: [[String: Any]] = []
@@ -418,15 +429,17 @@ private func batchResponse(
             itemResults.append(["success": true])
         case .failure(let error):
             failedCount += 1
-            itemResults.append(["success": false, "error": message(error)])
+            itemResults.append(failureResponse(error, terminalName: terminalName, message: message))
         }
     }
     guard failedCount > 0 else {
         return ["success": true, "items": itemResults]
     }
-    return [
+    var response: [String: Any] = [
         "success": false,
         "error": "\(failedCount) of \(itemResults.count) items failed",
         "items": itemResults,
     ]
+    if let terminalName { response["terminal_name"] = terminalName }
+    return response
 }

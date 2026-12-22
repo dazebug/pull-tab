@@ -225,7 +225,7 @@ func slackThreadRequestErrorMessage(_ failure: Error) -> String {
                 case .invalidCharacters:
                     return localized("app.slack.error.workDirectoryInvalidCharacters")
                 }
-            case .invalidCharacters, .unknownVariable, .variableNotProvided, .badRequest:
+            case .invalidCharacters, .unknownVariable, .variableNotProvided, .badRequest, .invalidCommand:
                 return localized("app.slack.error.workDirectoryInvalid")
             }
         case .workDirectoryUnavailable:
@@ -261,6 +261,7 @@ func slackLoginItemFailureMessage(_ error: Error) -> String {
 /// app bundle. The socket response and config action are user-facing, so the App boundary localizes
 /// terminal failures that have catalogue entries.
 func localizedErrorMessage(_ error: Error) -> String {
+    if let proof = error as? CommandNotSent { return localizedErrorMessage(proof.underlying) }
     guard let terminalError = error as? TerminalError else { return errorMessage(error) }
     switch terminalError {
     case .cmuxNotFound:

@@ -898,6 +898,58 @@ final class CmuxGroupedExecutionTests: XCTestCase {
         XCTAssertEqual(String(describing: error), batchResponseDeadlineExceededMessage)
     }
 
+    func testLostInlineCreateReplyLeavesOnlyGuardedSiblingUnsent() {
+        let arrangements: [(CmuxPlacementArrangement, CmuxPlacementExecutionPath, Int)] = [
+            (.panePerItem, .layoutCreate, 1),
+            (.tabPerItem, .tabCreate, 1),
+            (.workspacePerItem, .workspacePerItem, 2),
+        ]
+        let guardedCommand = String(repeating: "x", count: 1024)
+        for (arrangement, expectedPath, expectedCreateCount) in arrangements {
+            for firstCommandIsInline in [true, false] {
+                let firstCommand = firstCommandIsInline ? "echo inline" : guardedCommand
+                let commands = [firstCommand, guardedCommand]
+                let createCarriesFirstCommand = firstCommandIsInline && arrangement != .tabPerItem
+                let scenario = "\(arrangement), inline first command: \(firstCommandIsInline)"
+                let plan = cmuxPlacementPlan(
+                    preset: CmuxPlacementPreset(identityMode: .alwaysNew, arrangement: arrangement),
+                    commandByteCounts: commands.map(\.utf8.count),
+                    batchOperationID: cmuxGroupedTestBatchID,
+                    itemOperationIDs: cmuxGroupedTestItemIDs(count: commands.count)
+                )
+                var inlineCommandsByCreate: [[String]] = []
+                let dependencies = CmuxPlacementExecutionDependencies(
+                    cliPath: "/cmux", currentSocketPath: { nil },
+                    rpc: { _, _ in XCTFail("Unexpected RPC: \(scenario)"); return [:] },
+                    createWorkspace: { params in
+                        let layout = try XCTUnwrap(params["layout"] as? [String: Any], scenario)
+                        inlineCommandsByCreate.append(inlineLeafCommands(in: layout))
+                        throw TerminalError.cmuxRPCFailed("lost reply")
+                    },
+                    shellGate: { _, _ in XCTFail("Unexpected shell gate: \(scenario)"); return .send }
+                )
+                let execution = executeCmuxPlacementPlan(plan, commands: commands, using: dependencies)
+                XCTAssertEqual(execution.path, expectedPath, scenario)
+                var expectedInlineCommands = Array(repeating: [String](), count: expectedCreateCount)
+                if createCarriesFirstCommand { expectedInlineCommands[0] = [firstCommand] }
+                XCTAssertEqual(inlineCommandsByCreate, expectedInlineCommands, scenario)
+                XCTAssertEqual(execution.results.count, commands.count, scenario)
+                for (index, result) in execution.results.enumerated() {
+                    guard case .failure(let error) = result else {
+                        return XCTFail("Expected failure: \(scenario), item \(index)")
+                    }
+                    let response = failureResponse(error)
+                    XCTAssertEqual(response["error"] as? String, "cmux RPC error: lost reply", scenario)
+                    if createCarriesFirstCommand, index == 0 {
+                        XCTAssertNil(response["command_not_sent"], "\(scenario), item \(index)")
+                    } else {
+                        XCTAssertEqual(response["command_not_sent"] as? Bool, true, "\(scenario), item \(index)")
+                    }
+                }
+            }
+        }
+    }
+
     func testDeadlineDoesNotRelabelInlineCommandsAlreadyRunByLayoutCreate() throws {
         let commands = ["echo inline-one", "echo inline-two"]
         let plan = cmuxPlacementPlan(

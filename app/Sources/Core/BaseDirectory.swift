@@ -71,7 +71,7 @@ public func normalizedBaseDirectory(_ raw: String) throws -> String? {
 /// assembly site checks again. The result of this function is the only thing exempt from
 /// `sanitizeValue`, and re-checking the ingredients right here is what earns that exemption.
 public func repoEntryCommand(repo: String, owner: String?, baseDirectory: String) throws -> String {
-    let repo = try sanitizeValue(repo)
+    let repo = try sanitizeValue(repo, variable: "repo")
     let jump = zoxideExactJump(repo: repo)
     guard let base = try normalizedBaseDirectory(baseDirectory) else { return jump }
 
@@ -81,7 +81,7 @@ public func repoEntryCommand(repo: String, owner: String?, baseDirectory: String
     // `gh` defers protocol (SSH/HTTPS) and auth to the user's gh config, which covers private
     // repositories too.
     if let owner, !owner.isEmpty {
-        let cloneOwner = try sanitizeValue(owner)
+        let cloneOwner = try sanitizeValue(owner, variable: "owner")
         clauses.append("{ gh repo clone \(cloneOwner)/\(repo) \(dir) && cd \(dir); }")
     }
     return "{ \(clauses.joined(separator: " || ")); }"

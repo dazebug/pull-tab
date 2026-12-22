@@ -4,6 +4,41 @@ import XCTest
 @testable import Core
 
 final class CmuxTests: XCTestCase {
+    func testLocalizedCmuxRPCDenialProvesCommandWasNotSent() throws {
+        let denial = "Error: ERROR: 액세스 거부됨 - cmux 내부에서 시작된 프로세스만 연결할 수 있습니다"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cli = directory.appendingPathComponent("cmux")
+        for (diagnostic, code, unsent) in [
+            (denial, "terminal_control_denied", true),
+            ("Error: Access denied", "terminal_control_denied", false),
+            ("Error: Socket closed before reply", "terminal_error", false),
+            ("Error: hook: ERROR: 거부됨", "terminal_error", false),
+        ] {
+            let script = "#!/bin/sh\nprintf '%s\\n' '\(diagnostic)' >&2\nexit 1\n"
+            try script.write(to: cli, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+            XCTAssertThrowsError(try cmuxRPC(
+                cli: cli.path, method: cmuxSurfaceSendTextMethod, proveCommandUnsent: true
+            )) { error in
+                let response = failureResponse(error)
+                XCTAssertEqual(response["failure_code"] as? String, code)
+                XCTAssertEqual(response["command_not_sent"] as? Bool, unsent ? true : nil)
+            }
+        }
+    }
+
+    func testLocalizedCmuxPingDenialAndPongPriority() {
+        let denial = "  Error: ERROR: 액세스 거부됨\n"
+        XCTAssertEqual(classifyCmuxSocketStatus(
+            socketExists: false, pingStatus: 1, stdout: "", stderr: denial
+        ), .denied)
+        XCTAssertEqual(classifyCmuxSocketStatus(
+            socketExists: false, pingStatus: 0, stdout: "PONG", stderr: denial
+        ), .reachable)
+    }
+
     func testCmuxCLICandidatePathsUseBundleLocationsBeforePATH() {
         let candidates = cmuxCLICandidatePaths(
             homeDirectory: "/Users/tester",

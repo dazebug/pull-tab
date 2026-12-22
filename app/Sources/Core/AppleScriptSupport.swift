@@ -32,9 +32,10 @@ public let iTermBundleID = "com.googlecode.iterm2"
 /// There is no default timeout on purpose: the four call sites want 10s (twice), 180s and 300s, and
 /// a default none of them used would be a value no test ever exercises.
 public func runAppleScript(
-    _ script: String, timeout: TimeInterval
+    _ script: String, timeout: TimeInterval, proveCommandUnsentOnStartFailure: Bool = false
 ) throws -> (status: Int32, stdout: String, stderr: String) {
-    try runProcess("/usr/bin/osascript", ["-"], input: script, timeout: timeout)
+    try runProcess("/usr/bin/osascript", ["-"], input: script, timeout: timeout,
+                   proveCommandUnsentOnStartFailure: proveCommandUnsentOnStartFailure)
 }
 
 /// Escapes text so it can sit safely inside an AppleScript string literal.
