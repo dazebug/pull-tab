@@ -12,38 +12,32 @@ final class SetupWindowPresentationTests: XCTestCase {
         return values.makeSnapshot()
     }
 
-    func testGitHubSelectedRowsFollowActivation() {
-        for terminal in Terminal.allCases {
+    func testGeneralAndGitHubPreviewsFollowTerminalAndActivation() {
+        let cases: [(Terminal, SetupWindowPreviewDestination, Int, Int?)] = [
+            (.iterm, .newTab, 1, 3),
+            (.wezterm, .newTab, 1, 3),
+            (.warp, .newTab, 1, 3),
+            (.rex, .newTab, 1, 1),
+            (.cmux, .newWorkspace, 2, nil),
+            (.cmuxNightly, .newWorkspace, 2, nil),
+        ]
+        for (terminal, destination, generalNewRow, githubNewTab) in cases {
             for activation in [TabActivation.foreground, .background] {
-                let model = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
+                let previews = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
                     selectedTerminal: terminal, tabActivation: activation
-                )).previews.github
+                )).previews
                 let foreground = activation == .foreground || terminal == .warp
-                switch terminal {
-                case .cmux, .cmuxNightly:
-                    XCTAssertNil(model.selectedTab)
-                    XCTAssertEqual(model.workspaceRows, [nil, nil, 118, 115, 114])
-                    XCTAssertEqual(model.selectedWorkspace, foreground ? 4 : 0)
-                case .rex: XCTAssertEqual(model.selectedTab, foreground ? 1 : 0)
-                default: XCTAssertEqual(model.selectedTab, foreground ? 3 : 0)
+                let context = "\(terminal)/\(activation)"
+                XCTAssertEqual(previews.general.destination, destination, context)
+                XCTAssertEqual(previews.general.selectedRow, foreground ? generalNewRow : 0, context)
+                XCTAssertEqual(previews.general.visibleCommands, foreground
+                    ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : [], context)
+                XCTAssertEqual(previews.github.frontmostScreen, foreground ? .newTerminalSession : .existingScreen, context)
+                XCTAssertEqual(previews.github.selectedTab, githubNewTab.map { foreground ? $0 : 0 }, context)
+                if destination == .newWorkspace {
+                    XCTAssertEqual(previews.github.workspaceRows, [nil, nil, 118, 115, 114], context)
+                    XCTAssertEqual(previews.github.selectedWorkspace, foreground ? 4 : 0, context)
                 }
-                XCTAssertEqual(model.frontmostScreen, foreground ? .newTerminalSession : .existingScreen)
-            }
-        }
-    }
-
-    func testGeneralPreviewSelectsTheFrontRowAndOnlyShowsItsCommands() {
-        for (terminal, destination, newRow) in [
-            (Terminal.iterm, SetupWindowPreviewDestination.newTab, 1),
-            (.cmux, .newWorkspace, 2),
-        ] {
-            for activation in [TabActivation.foreground, .background] {
-                let snapshot = SetupWindowSnapshot(selectedTerminal: terminal, tabActivation: activation)
-                let preview = SetupWindowPresentationModel.make(from: snapshot).previews.general
-                XCTAssertEqual(preview.destination, destination)
-                XCTAssertEqual(preview.selectedRow, activation == .foreground ? newRow : 0)
-                XCTAssertEqual(preview.visibleCommands, activation == .foreground
-                    ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : [])
             }
         }
     }

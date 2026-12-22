@@ -316,6 +316,9 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
         XCTAssertEqual(tabsHint, localized("app.setup.general.hint.tabs"))
         XCTAssertEqual(fixture.pane.helpInputHintForTesting, localized("app.setup.general.hint.workspace"))
+        fixture.pane.update(makeState(terminal: .warp))
+        XCTAssertFalse(fixture.pane.warpHintIsHiddenForTesting)
+        XCTAssertEqual(fixture.pane.hintTextForTesting, localized("app.setup.general.hint.warp"))
     }
 
     private func makePane(state: SetupWindowGeneralPaneState) -> (

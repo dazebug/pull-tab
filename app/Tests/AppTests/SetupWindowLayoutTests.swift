@@ -117,6 +117,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             XCTAssertEqual(pane.baseDirectoryField.stringValue, path)
             XCTAssertTrue(pane.previewCaptionForTesting.contains(name), tag)
             let caption = try XCTUnwrap(pane.wrappingStatusLabelsForTesting.last)
+            XCTAssertEqual(caption.maximumNumberOfLines, 0, tag)
             let requiredHeight = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(caption))
             XCTAssertGreaterThanOrEqual(caption.frame.height + 0.75, requiredHeight, tag)
         }
@@ -556,6 +557,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             XCTAssertTrue(pane.previewFolder.stringValue.contains(folder))
             XCTAssertEqual(pane.previewInstruction.stringValue, message)
             for label in [pane.previewFolder, pane.previewLink, pane.previewInstruction] {
+                XCTAssertEqual(label.maximumNumberOfLines, 0, tag)
                 let height = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
                 XCTAssertGreaterThanOrEqual(label.frame.height + 0.75, height, tag)
                 let parent = try XCTUnwrap(label.superview)
