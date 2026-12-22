@@ -235,35 +235,50 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-for (const dismissWith of ['pointer', 'Escape']) {
+for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'other']) {
   test(`a deferred keyboard failure respects note dismissal by ${dismissWith}`, async () => {
     let reply;
     const { run, context, body, Element, documentEvents, focused } =
-      page(() => new Promise(resolve => { reply = resolve; }));
+      page(() => reply ? Promise.resolve({ success: true }) : new Promise(resolve => { reply = resolve; }));
     const tasks = [];
     context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
     const pending = press(run, true);
-    const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
+    const [other, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
     caret.events.click(trustedClick);
     const note = run('notePopover');
     reply({ success: false, error: 'legacy' });
     await pending;
     assert.equal(run('failureNotice'), null);
 
-    if (dismissWith === 'pointer') {
+    if (['pointer', 'right', 'control', 'middle'].includes(dismissWith)) {
       const target = body.appendChild(new Element('a'));
-      const pointer = { target, pointerId: 1, button: 0, buttons: 1, isPrimary: true };
+      const button = dismissWith === 'right' ? 2 : dismissWith === 'middle' ? 1 : 0;
+      const pointer = { target, pointerId: 1, button, buttons: [1, 4, 2][button],
+        ctrlKey: dismissWith === 'control', isPrimary: true };
       documentEvents.pointerdown.forEach(listener => listener(pointer));
       assert.equal(run('notePopover'), null);
       assert.ok(!body.children.some(node => node.className === 'terminal-failure-notice'));
       assert.ok(focused() === note.input);
       body.focus();
-      documentEvents.pointerup?.forEach(listener => listener({ ...pointer, buttons: 0 }));
+      const end = ['right', 'control'].includes(dismissWith) ? 'contextmenu' : 'pointerup';
+      documentEvents[end]?.forEach(listener => listener({ ...pointer, buttons: end === 'pointerup' ? 0 : pointer.buttons }));
+      assert.equal(run('failureNotice'), null);
       for (const task of tasks) await task();
       assert.ok(focused() === body);
+    } else if (dismissWith === 'rerun' || dismissWith === 'other') {
+      if (dismissWith === 'rerun') await press(run);
+      else await other.events.click(trustedClick);
+      await run('tryInsertButton()');
+      if (dismissWith === 'rerun') {
+        assert.equal(run('failureNotice'), null);
+        return;
+      }
     } else {
-      note.root.events.keydown({ ...realClick, key: 'Escape' });
-      assert.ok(focused() === run('failureNotice.root').children[2]);
+      if (dismissWith === 'send') {
+        note.input.value = 'note';
+        await run('submitNote(notePopover)');
+      } else note.root.events.keydown({ ...realClick, key: 'Escape' });
+      assert.ok(focused() === caret);
     }
     assert.ok(body.contains(run('failureNotice.root')));
     assert.ok(run('failureAnnouncement.textContent'));

@@ -721,14 +721,14 @@ function drawCommandButtons(group, entries, revision) {
   if (focused) focusReplacement(focused, active === focused.caret, views);
 }
 
-let primaryPress;
+let pointerPress;
 let redrawDeferred = false;
 
-function finishPrimaryPress(press) {
+function finishPointerPress(press) {
   // The browser delivers click after pointerup. Keep the original control in place for both.
   setTimeout(() => {
-    if (primaryPress !== press) return;
-    primaryPress = undefined;
+    if (pointerPress !== press) return;
+    pointerPress = undefined;
     flushPendingFailureNotice();
     if (!redrawDeferred) return;
     redrawDeferred = false;
@@ -739,21 +739,23 @@ function finishPrimaryPress(press) {
 document.addEventListener('pointerdown', event => {
   if (pendingFailureNotice) pendingFailureNotice.keyboard = false;
   if (!event.isPrimary) return;
-  if (primaryPress) finishPrimaryPress(primaryPress);
-  if (event.button !== 0 || event.ctrlKey) return;
-  primaryPress = { pointerId: event.pointerId };
+  pointerPress = { pointerId: event.pointerId };
 }, true);
 
 for (const type of ['pointerup', 'pointercancel', 'pointermove']) {
   document.addEventListener(type, event => {
-    if (primaryPress && primaryPress.pointerId === event.pointerId
-      && (type === 'pointercancel' || !(event.buttons & 1))) finishPrimaryPress(primaryPress);
+    if (pointerPress && pointerPress.pointerId === event.pointerId
+      && (type === 'pointercancel' || !event.buttons)) finishPointerPress(pointerPress);
   }, true);
 }
 
+document.addEventListener('contextmenu', () => {
+  if (pointerPress) finishPointerPress(pointerPress);
+}, true);
+
 function buttonRedrawBlocked(kind) {
   if (notePopover?.view.kind === kind) return true;
-  if (!primaryPress) return false;
+  if (!pointerPress) return false;
   redrawDeferred = true;
   return true;
 }
@@ -1119,6 +1121,9 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
+  const waiting = pendingFailureNotice;
+  if (waiting?.identity === run.identity
+    && failureAnchor(waiting.identity, waiting.kind, waiting.view) === view.body) pendingFailureNotice = null;
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -1548,7 +1553,7 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   window.removeEventListener('resize', popover.onResize);
   popover.caret.setAttribute('aria-expanded', 'false');
   if (restoreFocus && popover.caret.isConnected && !popover.caret.disabled) popover.caret.focus();
-  if (showPending) flushPendingFailureNotice(false, restoreFocus ? popover.caret : undefined);
+  if (showPending) flushPendingFailureNotice();
   const group = findButtonGroup(popover.view.kind);
   if (group && sameTarget(popover.target, pageTargetOfUrl(location.href))
     && buttonDrawings.get(group)?.revision !== buttonRevision(popover.view.kind)) return tryInsertButton();
@@ -1963,29 +1968,29 @@ function createFailureSettingsButton(failure) {
   return settings;
 }
 
-function flushPendingFailureNotice(discardMissing = false, closingCaret) {
-  if (primaryPress || notePopover || !pendingFailureNotice) return;
+function flushPendingFailureNotice(discardMissing = false) {
+  if (pointerPress || notePopover || !pendingFailureNotice) return;
   const pending = pendingFailureNotice;
   if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
     pendingFailureNotice = null;
   } else if (failureAnchor(pending.identity, pending.kind, pending.view)) {
     pendingFailureNotice = null;
-    publishFailureNotice(pending, closingCaret);
+    publishFailureNotice(pending);
   } else if (discardMissing) {
     pendingFailureNotice = null;
   }
 }
 
-function publishFailureNotice(notice, closingCaret) {
-  if (primaryPress || notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
-    pendingFailureNotice = { ...notice, keyboard: !primaryPress && notice.keyboard, href: location.href };
+function publishFailureNotice(notice) {
+  if (pointerPress || notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
+    pendingFailureNotice = { ...notice, keyboard: !pointerPress && notice.keyboard, href: location.href };
     return;
   }
   pendingFailureNotice = null;
-  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view, closingCaret);
+  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view);
 }
 
-function showFailureNotice(identity, failure, keyboard, kind, view, closingCaret) {
+function showFailureNotice(identity, failure, keyboard, kind, view) {
   dismissFailureNotice();
   const root = document.createElement('div');
   applyElementLanguage(root);
@@ -2008,7 +2013,7 @@ function showFailureNotice(identity, failure, keyboard, kind, view, closingCaret
   root.append(icon, content, close);
   document.body.append(root);
   const active = document.activeElement;
-  const moveFocus = keyboard && (!active || active === document.body || active === closingCaret || active === failureAnchor(identity, kind, view));
+  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity, kind, view));
   failureNotice = { root, identity, kind, view, keyboard: moveFocus };
   placeFailureNotice();
   // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
