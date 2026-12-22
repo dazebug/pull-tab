@@ -196,7 +196,7 @@ A button whose command has the word `claude` in it gets a ▾ caret, on page hea
 
 The note is one line of plain text, at most 4096 bytes of UTF-8. It may not start with `!`, `/`, `#` or another kind of space or invisible character, contain a `{…}` span, or hold line breaks, tabs or other control characters.
 
-Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ if the result could not be confirmed. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box closes. Each row says whether it opened. If not every row did, the reason and the next step appear above the list, and your note is there when you open the box again.
+Send with Enter or the Send button. ⏳ shows progress, ✅ opened, ❌ failed, and ⚠️ unconfirmed. The app log reports delivery to Claude. On detail and repository pages, failure keeps the note open with the reason and next step. For a list run, the box closes. A rejected request or lost reply shows only a summary. Otherwise each row shows its result. Failures add a summary and next steps above the list, with differing causes on their rows. The draft stays unless all opened.
 
 <details>
 <summary>More on notes</summary>

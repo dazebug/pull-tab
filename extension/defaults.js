@@ -375,8 +375,7 @@ function buttonFace(config) {
   return (config.face ?? config.emoji ?? '').trim() || '⏏️';
 }
 
-// Draw as a text pill when letters or digits are mixed in, as an icon when it is emoji only.
-// content.js (rendering on GitHub) and options.js (preview) share this decision.
+// A face with letters or digits supplies visible text for its accessible name.
 function isTextFace(face) {
   return /[\p{L}\p{N}]/u.test(face);
 }

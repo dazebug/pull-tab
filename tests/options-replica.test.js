@@ -505,3 +505,14 @@ test('narrow GitHub placements wrap below branch labels', () => {
   assert.match(narrow, /\.gh-repo-header\s*>\s*\.replica-slot\s*\{[^}]*flex:\s*0\s+0\s+100%/);
   assert.match(narrow, /\.gh-repo-header\s*\{[^}]*flex-wrap:\s*wrap/);
 });
+
+test('same-face buttons have distinct names that start with their visible text', () => {
+  const fixture = vm.createContext({ window: {}, tr: key => key });
+  vm.runInContext(read('defaults.js'), fixture);
+  vm.runInContext(source.replace(/\}\)\(\);\s*$/, 'window.render = renderEditButton; })();'), fixture);
+  const render = fixture.window.render;
+  for (const [label, name] of [['Run tests', 'Run, Run tests'], ['Run tests (1)', 'Run, Run tests (1)'], ['', 'Run'], ['Run', 'Run']]) {
+    const html = render('pr', { uid: 'test', face: 'Run', label }, true);
+    assert.equal(html.match(/class="replica-sr-only">([^<]+)/)?.[1], name);
+  }
+});

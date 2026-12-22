@@ -197,7 +197,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 
 **Claude note on list pages — the same caret and popover on the list batch buttons**
 
-- [ ] On `/owner/repo/pulls` and `/owner/repo/issues`, the ▾ caret appears on the claude batch buttons (`pr-list.checkoutClaude`, `issue-list.triageClaude`) as the rest of their pill outline, and on no list button that does not start claude
+- [ ] On `/owner/repo/pulls` and `/owner/repo/issues`, the ▾ caret appears on the claude batch buttons (`pr-list.checkoutClaude`, `issue-list.triageClaude`) as part of the neutral button, behind its divider, and on no list button that does not start claude
 - [ ] The list buttons' popover lists the inputs a click sends before the note the same way: `issue-list.triageClaude` shows the label over its stored `!` input, `{number}` as written; `pr-list.checkoutClaude`, which stores no inputs, shows no list. A long input wraps inside the popover, and after the button's inputs are changed and saved in the options page, a note sent with a row selected and without reloading GitHub is refused — no batch in the app log, ❌ on the body — until the page is reloaded and lists the new inputs
 - [ ] Send a note with zero selected rows, then with 26 selected rows → the popover closes, the list summary explains the refusal, and reopening the popover restores the note, and no batch reaches the app. Press the body instead → the reason is in the list summary. Start another run and confirm the old refusal does not return when the earlier marker clears
 - [ ] Change the selection after opening the popover (select other rows, or add one), then send — the batch carries the rows selected at the moment of sending, not the ones selected when the popover opened

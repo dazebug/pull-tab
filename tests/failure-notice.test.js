@@ -517,7 +517,7 @@ test('raw app errors go last in row tooltips and appear in request-wide summarie
   assert.ok(descendants(summaryAnchor.summary).some(node => node.tag === 'small' && node.textContent === raw));
 });
 
-test('a fragment change keeps the list run and a query change leaves its note and selection alone', async () => {
+test('a fragment keeps the list run and a query change closes the note without changing selection', async () => {
   const { context, run, finish } = listPage();
   context.location.href += '#anchor';
   assert.ok(await finish());
@@ -526,7 +526,7 @@ test('a fragment change keeps the list run and a query change leaves its note an
   run("view.action = LIST_BATCH_ACTION; view.list = true; view.kind = 'pr-list'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view); listSelectionState = { rows: [] };");
   context.location.href = 'https://github.com/o/r/pulls?page=2';
   run('onUrlChange()');
-  assert.ok(run('notePopover'));
+  assert.equal(run('notePopover'), null);
   assert.ok(run('listSelectionState'));
   assert.equal(run('listRuns.has(sendingSearch)'), false);
 });
@@ -1598,4 +1598,112 @@ test('a refusal marker belongs to its own execution, not the previous search res
   assert.equal(button.dataset.phase, '');
   assert.ok(!summaryAnchor.summary?.isConnected);
   assert.equal(run("shownPhase({ list: true, kind: 'pr-list', index: 99 })"), null);
+});
+
+test('all-opened rows absent on return get a visible success summary', async () => {
+  const { run, context, row, summaryAnchor } = listPage();
+  const search = context.location.href;
+  context.rows[1].control.checked = false;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  const pending = button.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: true, itemKeys: [context.rows[0].key], batch: { success: true, items: [{ success: true }] } });
+  await pending;
+  context.rows = [row('o/r/pr/9', '9')];
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(summaryAnchor.summary?.textContent, '1 opened×');
+  assert.equal(summaryAnchor.summary.children[0].dataset.glyph, 'success');
+  assert.equal(run('failureAnnouncement.textContent'), '1 opened');
+});
+
+test('a result with no attached rows or summary is retained without announcing', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const search = context.location.href;
+  const query = context.document.querySelectorAll;
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  context.rows = [];
+  context.document.querySelectorAll = () => [];
+  await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { failure_code: 'app_reply_lost' })");
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('failureAnnouncement.textContent'), '');
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  context.location.href = search;
+  context.document.querySelectorAll = query;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.match(summaryAnchor.summary?.textContent ?? '', /Check the terminal first/);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('returning to a sending search closes the note without discarding its draft', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const search = context.location.href;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const group = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')");
+  const [button, caret] = group.children;
+  const pending = button.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await pending;
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  context.location.href += '#row';
+  run('onUrlChange()');
+  assert.ok(run('notePopover'));
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('notePopover'), null);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  caret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
+});
+
+test('every Pull Tab root mounted in the page declares the catalogue language', async () => {
+  const { run, context, body, summaryAnchor, finish, Element } = listPage();
+  const host = new Element('main');
+  const group = run("createButtonGroup('pr-list', [{config:{face:'Run',command:'claude'},index:0}])");
+  host.append(group);
+  const row = context.rows[0];
+  row.element.insertBefore = node => row.element.append(node);
+  run('createOwnedListCheckbox(rows[0], false)');
+  await finish();
+  host.append(summaryAnchor.summary);
+  for (const entry of context.rows) {
+    entry.element.append(entry.anchor.badge);
+    host.append(entry.element);
+  }
+  const [can, split] = group.children;
+  can.events.focus();
+  split.children[1].events.click(trustedClick);
+  // Keep the notice and note as independent roots in the fixture.
+  run("showFailureNotice('options:pr-list', { failure_code:'options_unavailable' }, false)");
+  const roots = [...new Set([...body.children, ...host.children.flatMap(node => node.tag === 'li' ? node.children : [node])])].filter(node => node?.isConnected);
+  assert.equal(roots.length, 10);
+  for (const root of roots) assert.equal(root.lang, 'en', root.className);
+});
+
+test('an insertion resumed after a page move does not draw into the old header', async () => {
+  const { run, context, Element } = page();
+  const crumb = new Element('li');
+  const anchor = new Element('a');
+  anchor.closest = () => crumb;
+  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => anchor } : null;
+  let resolveRead;
+  context.readConfig = () => new Promise(resolve => { resolveRead = resolve; });
+  run('loadButtonConfigs = readConfig');
+  const pending = run('insertButtons()');
+  assert.equal(typeof resolveRead, 'function');
+  context.location.href = 'https://github.com/';
+  resolveRead([{ face: 'Old page', label: 'Old page', command: 'echo old' }]);
+  await pending;
+  assert.equal(crumb.children.length, 0);
+  assert.equal(run('findButtonGroup("repo")'), null);
 });

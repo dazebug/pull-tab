@@ -117,10 +117,14 @@ function tr(key, ...args) {
 // catalogue carries whose value is its own tag**: whichever catalogue answered is the one that
 // names itself. Reimplementing Chrome's fallback here would create a second fallback algorithm.
 function applyDocumentLanguage(documentRef = globalThis.document) {
-  if (!documentRef || !documentRef.documentElement) return null;
+  return applyElementLanguage(documentRef?.documentElement);
+}
+
+function applyElementLanguage(element) {
+  if (!element) return null;
   const tag = tr(TC_I18N_CATALOGUE_TAG_KEY);
   if (!tag) return null;
-  documentRef.documentElement.lang = tag;
+  element.lang = tag;
   return tag;
 }
 

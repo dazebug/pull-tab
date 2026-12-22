@@ -443,7 +443,10 @@ function renderDecorativeButton(button, { decorative = true } = {}) {
 /** @param {string} kind @param {OptionsButtonSnapshot} button @param {boolean} loaded @param {string} describedBy */
 function renderEditButton(kind, button, loaded, describedBy = '') {
   const face = buttonFace(button);
-  const label = isTextFace(face) ? face : button.label || face;
+  const description = button.label;
+  const label = isTextFace(face)
+    ? description && description !== face ? `${face}, ${description}` : face
+    : description || face;
   const hasCaret = replicaButtonHasCaret(button);
   const caret = hasCaret ? '<span class="gh-button-caret" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 6h10l-5 5z"/></svg></span>' : '';
   const describedByIds = ['replica-reorder-instructions', describedBy].filter(Boolean).join(' ');

@@ -252,6 +252,7 @@ function sameListRows(previousRows, currentRows) {
 
 function createOwnedListCheckbox(row, checked) {
   const checkbox = document.createElement('input');
+  applyElementLanguage(checkbox);
   checkbox.type = 'checkbox';
   checkbox.className = OWNED_LIST_CHECKBOX_CLASS;
   checkbox.checked = checked;
@@ -433,6 +434,7 @@ function listResultAnchor(row) {
 
 function createListBatchResultBadge(result, showRowReason) {
   const badge = document.createElement('span');
+  applyElementLanguage(badge);
   badge.className = LIST_RESULT_BADGE_CLASS;
   badge.dataset.listRowKey = result.key;
   const copy = result.success ? null : failurePresentation(result);
@@ -484,7 +486,7 @@ function listSummaryText(run) {
     .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
   const copy = summary.copy && listResultCopy(summary.copy);
   switch (summary.kind) {
-    case 'opened': return { title: headline, opened: true };
+    case 'opened': return { title: headline, glyph: 'success', opened: true };
     case 'refusal': return {
       ...copy, glyph: summary.copy.glyph, settings: summary.copy.settings,
       raw: rawFailureText(summary.copy, run.refusal),
@@ -507,6 +509,7 @@ function listSummaryText(run) {
 
 function createListSummary(run, copy) {
   const root = document.createElement('div');
+  applyElementLanguage(root);
   root.className = 'terminal-list-result-summary';
   const heading = document.createElement('b');
   heading.textContent = copy.title;
@@ -557,22 +560,32 @@ function paintListResults(rows) {
   const run = currentListRun();
   if (!run?.copy) return;
   const firstPaint = !Object.hasOwn(run, 'summary');
+  let hasBadge = false;
   for (const row of rows) {
     const result = run.byKey.get(row.key);
     const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
     if (existing && existing.dataset.listRowKey !== row.key) existing.remove();
-    if (result && existing?.dataset.listRowKey !== row.key) {
-      listResultAnchor(row).insertAdjacentElement('afterend', createListBatchResultBadge(result, run.copy.showRowReason));
+    if (!result) continue;
+    let badge = existing;
+    if (!badge?.isConnected || badge.dataset.listRowKey !== row.key) {
+      badge = createListBatchResultBadge(result, run.copy.showRowReason);
+      listResultAnchor(row).insertAdjacentElement('afterend', badge);
     }
+    hasBadge ||= badge.isConnected;
   }
-  if (!run.copy.opened && !run.summary?.isConnected) {
+  if (run.copy.opened && hasBadge && run.summary?.isConnected) {
+    run.summary.remove();
+    run.summary = null;
+  }
+  if ((!run.copy.opened || !hasBadge) && !run.summary?.isConnected) {
     const anchor = listSummaryAnchor(rows);
     if (anchor) {
-      run.summary = createListSummary(run, run.copy);
-      anchor.before(run.summary);
+      const summary = createListSummary(run, run.copy);
+      anchor.before(summary);
+      if (summary.isConnected) run.summary = summary;
     }
   }
-  if (firstPaint) {
+  if (firstPaint && (hasBadge || run.summary?.isConnected)) {
     run.summary ??= null; // An all-opened run paints rows and speaks without a summary.
     announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
   }
@@ -706,6 +719,7 @@ function hideCanTooltip(anchor) {
 function showCanTooltip(anchor, name) {
   hideCanTooltip();
   const tip = document.createElement('span');
+  applyElementLanguage(tip);
   tip.className = 'terminal-can-tooltip';
   tip.setAttribute('aria-hidden', 'true');
   tip.textContent = name;
@@ -750,6 +764,7 @@ function createOptionsCan(kind) {
 
 function createButtonGroup(kind, buttons) {
   const group = document.createElement('span');
+  applyElementLanguage(group);
   group.className = 'terminal-button-group';
   group.dataset.kind = kind;
   group.setAttribute('role', 'group');
@@ -799,7 +814,7 @@ function createCommandButton(config, index, kind) {
 // Every run goes through `runSplitButton`: the body's click, and
 // the popover's send button and Enter. The run is held by the button's identity (defaults.js), not by
 // the node that was pressed, so the same button drawn again while its request is in flight comes back
-// busy, and no other button or page is held.
+// busy. A pending list run also holds the other buttons in its repository and list kind.
 //
 // The popover lives in <body>, not in the header: the PR header's rows clip (layout.js). It is placed
 // absolutely rather than as an HTML `popover` in the top layer, which needs Chrome 114 while the
@@ -1081,6 +1096,7 @@ function openNotePopover(view) {
   const target = pageTargetOfUrl(location.href);
   const identity = drawingIdentityOn(view, target);
   const root = document.createElement('div');
+  applyElementLanguage(root);
   root.className = NOTE_POPOVER_CLASS;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', tr('ext.claudeNote.caret'));
@@ -1482,6 +1498,7 @@ function onUrlChange() {
   if (location.href === lastUrl) return;
   hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
+    closeNotePopover({ restoreFocus: false, showPending: false });
     const departing = pageURLIdentity(lastUrl);
     if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
     dismissFailureNotice();
@@ -1716,6 +1733,7 @@ function publishFailureNotice(notice) {
 function showFailureNotice(identity, failure, keyboard) {
   dismissFailureNotice();
   const root = document.createElement('div');
+  applyElementLanguage(root);
   root.className = 'terminal-failure-notice';
   const content = document.createElement('div');
   const { icon, settings, announcement } = renderFailure(content, failure);
@@ -1754,6 +1772,7 @@ function announceFailure(parts) {
 
 function installFailureAnnouncement() {
   failureAnnouncement = document.createElement('div');
+  applyElementLanguage(failureAnnouncement);
   failureAnnouncement.setAttribute('role', 'alert');
   failureAnnouncement.className = 'terminal-live-region';
   document.body.append(failureAnnouncement);
@@ -1761,6 +1780,7 @@ function installFailureAnnouncement() {
 
 installFailureAnnouncement();
 const phaseAnnouncement = document.createElement('div');
+applyElementLanguage(phaseAnnouncement);
 phaseAnnouncement.className = 'terminal-live-region';
 phaseAnnouncement.setAttribute('role', 'status');
 document.body.append(phaseAnnouncement);
