@@ -332,7 +332,6 @@ final class SetupWindowSlackPane: NSView {
         hint.font = Theme.ui(10.5)
         hint.textColor = Theme.dim
         loginItemStatusLabel.font = Theme.ui(11)
-        loginItemStatusLabel.maximumNumberOfLines = 2
         loginItemFeedbackRow.isHidden = true
         loginItemSection.orientation = .vertical
         loginItemSection.alignment = .leading

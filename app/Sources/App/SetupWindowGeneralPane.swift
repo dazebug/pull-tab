@@ -373,7 +373,6 @@ final class SetupWindowGeneralPane: NSView {
         terminalTestButton.identifier = setupWindowControlRole(selectors[.testTerminal]!)
         terminalTestResultLabel.font = Theme.ui(11)
         terminalTestResultLabel.textColor = Theme.dim
-        terminalTestResultLabel.maximumNumberOfLines = 3
         terminalTestResultStatusRow.isHidden = true
 
         let indent = NSView()

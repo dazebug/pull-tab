@@ -189,7 +189,6 @@ final class SetupWindowGitHubPane: NSView {
 
         baseDirectoryNoticeLabel.font = Theme.ui(11)
         baseDirectoryNoticeLabel.textColor = Theme.dim
-        baseDirectoryNoticeLabel.maximumNumberOfLines = 2
         baseDirectoryNoticeRow.isHidden = true
 
         folderSection.orientation = .vertical
