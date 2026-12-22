@@ -207,8 +207,11 @@ if [ -d "$FORMER_APP_PATH" ]; then
     # Keep Chrome's buttons working if launch fails: Chrome starts the relay by this absolute
     # path, and the app only corrects the path when it starts.
     MANIFEST_PATH="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.dazebug.terminal_checkout.json"
-    if [ -f "$MANIFEST_PATH" ]; then
-        sed -i '' "s|$FORMER_APP_NAME|$APP_NAME|" "$MANIFEST_PATH" || true
+    RELAY_PATH="Contents/MacOS/terminal-checkout-relay"
+    if [ -f "$MANIFEST_PATH" ] &&
+        REGISTERED_RELAY="$(plutil -extract path raw -o - "$MANIFEST_PATH" 2>/dev/null)" &&
+        [ "$REGISTERED_RELAY" = "$FORMER_APP_PATH/$RELAY_PATH" ]; then
+        plutil -replace path -string "$INSTALL_DIR/$APP_NAME/$RELAY_PATH" "$MANIFEST_PATH" || true
     fi
     "$LSREGISTER" -u "$FORMER_APP_PATH" 2>/dev/null || true
     if rm -rf "$FORMER_APP_PATH"; then

@@ -345,11 +345,18 @@ final class AppBundleMigrationTests: XCTestCase {
     }
 
     func testFailedLaunchLeavesManifestPointingAtNewRelay() throws {
-        let result = try exercise(mode: "fail-launch")
+        let result = try exercise(mode: "fail-launch", manifestBundle: "Applications/Terminal Checkout.app")
         XCTAssertNotEqual(result.status, 0)
         XCTAssertNil(result.former)
         XCTAssertEqual(result.events.last, "open Pull Tab.app")
         XCTAssertEqual(result.manifestRelayPath, result.currentRelayPath)
+    }
+
+    func testInstallPreservesManifestForAnotherCheckout() throws {
+        let result = try exercise(manifestBundle: "other/app/build/Terminal Checkout.app")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.manifestRelayPath, try XCTUnwrap(result.originalManifestRelayPath))
     }
 
     private struct Outcome {
@@ -361,10 +368,11 @@ final class AppBundleMigrationTests: XCTestCase {
         let current: String?
         let formerPath: String
         let manifestRelayPath: String?
+        let originalManifestRelayPath: String?
         let currentRelayPath: String
     }
 
-    private func exercise(mode: String = "install") throws -> Outcome {
+    private func exercise(mode: String = "install", manifestBundle: String? = nil) throws -> Outcome {
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("tc-migration-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: root) }
@@ -378,7 +386,7 @@ final class AppBundleMigrationTests: XCTestCase {
         try "".write(to: events, atomically: true, encoding: .utf8)
         try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
-        for command in ["awk", "mkdir", "sed"] {
+        for command in ["awk", "mkdir", "plutil"] {
             let systemPath = command == "mkdir" ? "/bin/mkdir" : "/usr/bin/\(command)"
             try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
         }
@@ -397,9 +405,10 @@ final class AppBundleMigrationTests: XCTestCase {
         let homePrefix = NSHomeDirectory() + "/"
         XCTAssertTrue(manifestPath.hasPrefix(homePrefix))
         let manifest = root.appendingPathComponent(String(manifestPath.dropFirst(homePrefix.count)))
-        if mode == "fail-launch" {
+        let originalManifestRelayPath = manifestBundle.map { root.appendingPathComponent($0).appendingPathComponent(relay).path }
+        if let originalManifestRelayPath {
             try fm.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try nativeHostManifestJSON(relayPath: former.appendingPathComponent(relay).path,
+            try nativeHostManifestJSON(relayPath: originalManifestRelayPath,
                                        extensionIDs: ["abcdefgh"]).write(to: manifest)
         }
         let uninstall = mode == "uninstall"
@@ -443,7 +452,7 @@ final class AppBundleMigrationTests: XCTestCase {
             try? String(contentsOf: bundle.appendingPathComponent("marker"), encoding: .utf8)
         }
         let manifestRelayPath: String?
-        if mode == "fail-launch" {
+        if originalManifestRelayPath != nil {
             let json = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest))
             manifestRelayPath = (json as? [String: Any])?["path"] as? String
         } else {
@@ -452,7 +461,8 @@ final class AppBundleMigrationTests: XCTestCase {
         return Outcome(status: result.status, output: result.stdout, stderr: result.stderr,
                        events: try String(contentsOf: events, encoding: .utf8).split(separator: "\n").map(String.init),
                        former: marker(former), current: marker(current), formerPath: former.path,
-                       manifestRelayPath: manifestRelayPath, currentRelayPath: current.appendingPathComponent(relay).path)
+                       manifestRelayPath: manifestRelayPath, originalManifestRelayPath: originalManifestRelayPath,
+                       currentRelayPath: current.appendingPathComponent(relay).path)
     }
 
     private static let stub = #"""
