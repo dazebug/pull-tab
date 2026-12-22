@@ -92,14 +92,19 @@ public func resolveSlackThreadRequest(
         instruction: instruction,
         directoryIsValid: directoryIsValid
     )
+    return slackThreadRequest(link: link, workDirectory: settings.workDirectory, instruction: settings.instruction)
+}
+
+/// Builds the request from a validated link, work directory and instruction.
+public func slackThreadRequest(link: String, workDirectory: String, instruction: String) -> ResolvedRequest {
     // The link goes first so the input always starts with `h` — an instruction placed first could
     // begin with `!`, `/` or `#` and switch claude's input box into a mode.
-    let input = settings.instruction.isEmpty
+    let input = instruction.isEmpty
         ? link
-        : "\(link) \(settings.instruction)"
+        : "\(link) \(instruction)"
 
     return ResolvedRequest(
-        command: "cd \(settings.workDirectory) && claude",
+        command: "cd \(workDirectory) && claude",
         claudeInputs: [input]
     )
 }

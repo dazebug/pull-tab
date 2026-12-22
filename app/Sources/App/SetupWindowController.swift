@@ -861,7 +861,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             needsModifierWarning: hotKeyNeedsModifier,
             registrationFailureStatus: status,
             loginItemStatus: slackLoginItem.status,
-            loginItemFailureMessage: lastSlackLoginItemFailure.map(slackLoginItemFailureMessage)
+            loginItemFailureMessage: lastSlackLoginItemFailure.map(slackLoginItemFailureMessage),
+            claudeIsExecutable: Settings.claudeIsExecutable
         )
     }
 

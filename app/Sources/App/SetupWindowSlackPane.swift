@@ -27,6 +27,7 @@ struct SetupWindowSlackPaneState {
     let registrationFailureStatus: Int32?
     let loginItemStatus: LoginItemStatus
     let loginItemFailureMessage: String?
+    var claudeIsExecutable = true
 
     var canRecordHotKey: Bool { workDirectory.value != nil || hotKeyDisplayString != nil }
 }
@@ -58,6 +59,7 @@ final class SetupWindowSlackPane: NSView {
     let previewView = NSStackView()
     let previewFolder = makeSetupWindowWrappingLabel()
     private var previewCard: NSStackView!
+    private let previewWarning = SetupStatusRow()
     let previewInstruction = makeSetupWindowWrappingLabel()
     let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C0123456789/p1766000000000000")
     let shortcutBadge = NSTextField(labelWithString: "")
@@ -90,7 +92,7 @@ final class SetupWindowSlackPane: NSView {
     var leftColumnForTesting: NSStackView { leftColumn }
     var wrappingStatusLabelsForTesting: [NSTextField] {
         [workDirectoryValidationLabel, instructionValidationLabel, hotKeyStatusLabel,
-         loginItemStatusLabel, previewTitleLabel, previewCaptionLabel, previewFolder, previewInstruction, previewLink]
+         loginItemStatusLabel, previewTitleLabel, previewCaptionLabel, previewWarning.label, previewFolder, previewInstruction, previewLink]
     }
 
     var actionControlsForTesting: [(NSControl, SetupWindowSlackAction, String?)] {
@@ -159,7 +161,17 @@ final class SetupWindowSlackPane: NSView {
         previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
         previewFolder.isHidden = folder == nil
         let message = state.instruction.value
-        previewCard.isHidden = !workDirectoryValidationStatusRow.isHidden || !instructionValidationStatusRow.isHidden
+        let hasFieldError = !workDirectoryValidationStatusRow.isHidden || !instructionValidationStatusRow.isHidden
+        let cannotAppend: Bool
+        if let folder, let message {
+            let request = slackThreadRequest(link: previewLink.stringValue, workDirectory: folder, instruction: message)
+            cannotAppend = appendedClaudeOpeningMessage(request, loginShell: loginShellPath(),
+                                                       claudeIsExecutable: state.claudeIsExecutable) == nil
+        } else {
+            cannotAppend = false
+        }
+        previewWarning.isHidden = !cannotAppend
+        previewCard.isHidden = hasFieldError || cannotAppend
         previewInstruction.stringValue = message ?? ""
         previewInstruction.isHidden = message?.isEmpty != false
 
@@ -402,6 +414,12 @@ final class SetupWindowSlackPane: NSView {
             row.widthAnchor.constraint(equalTo: previewView.widthAnchor).isActive = true
         }
         previewCard = buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, body: previewView, caption: previewCaptionLabel)
+        previewWarning.label.font = Theme.ui(11)
+        previewWarning.label.textColor = Theme.warn
+        previewWarning.label.stringValue = localized("app.slack.error.appendedPromptUnavailable")
+        previewWarning.showStatus(.warning)
+        previewColumn.insertArrangedSubview(previewWarning, at: 1)
+        previewWarning.widthAnchor.constraint(equalTo: previewColumn.widthAnchor).isActive = true
     }
 
     private func styleSlackBox(_ view: NSView, fill: NSColor, border: NSColor) {

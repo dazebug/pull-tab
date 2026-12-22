@@ -28,6 +28,45 @@ final class SlackThreadSettingsTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSlackPreviewTracksExecutableAvailabilityAndWrapsItsWarning() throws {
+        let saved = (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction, Settings.toolExecutables)
+        let restoreMachine = SetupWindowTestSupport.installHealthyMachine()
+        defer {
+            (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction, Settings.toolExecutables) = saved
+            restoreMachine()
+        }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        Settings.slackThreadInstruction = "Read this thread"
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            Settings.toolExecutables = ["claude": false]
+            let shortcut = StubSlackThreadHotKey()
+            shortcut.combination = HotKeyCombination(keyCode: 8, modifiers: [.command, .control])
+            let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: shortcut, loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present }
+            ))
+            let window = try XCTUnwrap(controller.window)
+            select("slack", in: window)
+            let pane = controller.slackPaneForTesting
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertTrue(pane.previewLink.isHiddenOrHasHiddenAncestor, tag)
+            let warning = pane.wrappingStatusLabelsForTesting.first {
+                $0.stringValue == localized("app.slack.error.appendedPromptUnavailable")
+            }
+            XCTAssertNotNil(warning, tag)
+            if let warning {
+                try SetupWindowTestSupport.assertFullWrappingHeight(warning, context: tag)
+            }
+
+            Settings.toolExecutables = ["claude": true]
+            NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertFalse(pane.previewLink.isHiddenOrHasHiddenAncestor, tag)
+            XCTAssertEqual(warning?.isHiddenOrHasHiddenAncestor, true, tag)
+        }
+    }
+
     func testSlackSettingsAreStoredAsRawAppLocalStrings() {
         let defaults = UserDefaults.standard
         let workKey = "slackThreadWorkDirectory"

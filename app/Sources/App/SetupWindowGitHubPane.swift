@@ -165,9 +165,9 @@ final class SetupWindowGitHubPane: NSView {
 
         currentGitHubPreview = state.presentation.previews.github
         previewView.update(githubModel: currentGitHubPreview)
+        previewCaption.stringValue = previewView.effectDescription
         updateBaseDirectoryNotice(state)
         updatePlacementControls(state)
-        updatePreviewTitle(currentGitHubPreview)
     }
 
     func takeEditedWorkspaceName() -> String? {
@@ -271,6 +271,7 @@ final class SetupWindowGitHubPane: NSView {
     }
 
     private func buildPreviewColumn() {
+        previewTitleLabel.stringValue = localized("app.setup.preview.github.title.rows")
         previewTitleLabel.font = Theme.ui(11, .semibold)
         previewTitleLabel.textColor = Theme.dim
         previewTitleLabel.maximumNumberOfLines = 2
@@ -395,11 +396,6 @@ final class SetupWindowGitHubPane: NSView {
         if includesWorkspace {
             arrangementSegment.setLabel(localized("app.setup.github.batch.workspace"), forSegment: 2)
         }
-    }
-
-    private func updatePreviewTitle(_ preview: SetupWindowGitHubPreview) {
-        previewTitleLabel.stringValue = localized("app.setup.preview.github.title.rows")
-        previewCaption.stringValue = previewView.effectDescription
     }
 
     private static func segmentIndex(for arrangement: CmuxPlacementArrangement) -> Int {
