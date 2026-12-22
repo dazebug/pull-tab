@@ -535,12 +535,16 @@ function listSummaryAnchor(rows) {
     rows[0]?.element.parentElement || document.querySelector(`.${LIST_BUTTON_ROW_CLASS}`) || input || heading;
 }
 
-function listSummaryText(run, { rowsVisible = true } = {}) {
-  const summary = listResultSummary(run.items, run.refusal, rowsVisible && run.repaired);
-  const headline = summary.counts && Object.keys(LIST_RESULT_COUNTS)
-    .filter(glyph => summary.counts[glyph])
-    .map(glyph => LIST_RESULT_COUNTS[glyph](summary.counts[glyph]))
+function listResultHeadline(counts) {
+  return Object.keys(LIST_RESULT_COUNTS)
+    .filter(glyph => counts[glyph])
+    .map(glyph => LIST_RESULT_COUNTS[glyph](counts[glyph]))
     .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
+}
+
+function listSummaryText(run) {
+  const summary = listResultSummary(run.items, run.refusal, run.repaired);
+  const headline = summary.counts && listResultHeadline(summary.counts);
   const copy = summary.copy && listResultCopy(summary.copy);
   switch (summary.kind) {
     case 'opened': return { title: headline, opened: true };
@@ -553,12 +557,11 @@ function listSummaryText(run, { rowsVisible = true } = {}) {
     case 'shared': return {
       title: headline, glyph: 'error', settings: summary.copy.settings,
       causeTitle: copy.title,
-      action: !rowsVisible ? copy.title
-        : run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
+      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
         : summary.counts.success ? tr('ext.list.result.selectFailed') : copy.action,
       cause: summary.cause,
     };
-    case 'multiple': return { title: headline, action: rowsVisible ? tr('ext.list.result.checkRows') : undefined, glyph: 'error', showRowReason: true };
+    case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
   }
 }
 
@@ -629,7 +632,7 @@ function paintListResults(rows) {
 }
 
 async function finishListRun(run, kind, selected, items, refusal) {
-  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
+  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
   const current = readListSelection(document, expectedKind);
   const repair = listSelectionRepair(selected, current.selected, items);
@@ -637,7 +640,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
   if (repair) {
     for (const key of repair.opened) {
       if (current.mode === 'native') {
-        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
+        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
         const latest = readListSelection(document, expectedKind);
         const row = latest.rows.find(candidate => candidate.key === key);
         if (!row || latest.mode !== 'native') continue;
@@ -649,14 +652,13 @@ async function finishListRun(run, kind, selected, items, refusal) {
       }
     }
     if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
-    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal }, { rowsVisible: false });
+    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
     repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
   run.copy = listSummaryText(run);
   paintListResults(readListSelection(document, expectedKind).rows);
   announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
-  return run.copy;
 }
 
 // Why a selection cannot be sent: on the popover's line, where the note stays as typed, and as the
@@ -1017,12 +1019,7 @@ function repaintSplitButtons() {
 // with the page its popover opened on — and it is held before the first await, under the identity of
 // the page it sends for, so the body, the caret, the send button and Enter all stop at that run.
 //
-// A list run is for the rows selected when it starts: they are read here, once, before the run is held,
-// and never again once it waits — the worker reads the page again for itself and refuses a selection
-// that no longer matches. A selection the batch cannot take (none, or more than the cap) sends nothing:
-// in the popover it becomes the popover's line with the note left as typed; on the body it is the error
-// marker, with the reason kept by the run for the tooltip. A run writes nothing to the page itself: what
-// it holds is painted (`paintSplitButton`), so its timer only has to clear it.
+// The list selection is captured before the run starts. The worker checks it again before sending.
 async function runSplitButton(view, { target, note, popover, typed, keyboard }) {
   dismissFailureNotice();
   const href = location.href;
@@ -1035,7 +1032,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   let batchRun;
-  let batchCopy;
+  let batch;
   if (view.list) {
     clearListBatchResult();
     batchRun = listRun = { href };
@@ -1049,7 +1046,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
       failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
       command_not_sent: true, selection_count: selected.length,
     };
-    batchCopy = await finishListRun(batchRun, view.kind, selected, [], refusal);
+    batch = { items: [], refusal };
   } else {
     if (popover) startNoteSend(popover);
     repaintSplitButtons();
@@ -1058,7 +1055,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
         const outcome = await sendListBatchMessage(run.message);
         const result = listBatchResultView(selected, outcome);
         const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
-        batchCopy = await finishListRun(batchRun, view.kind, selected, items);
+        batch = { items };
         phase = items.every(item => item.success === true) ? result.phase : 'error';
       } else {
         await sendButtonMessage(run.message);
@@ -1067,28 +1064,29 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
       console.error('command error:', failure);
       failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
       if (view.list) {
-        batchCopy = await finishListRun(batchRun, view.kind, selected, [], failed);
+        batch = { items: [], refusal: failed };
         failed = null;
       }
 
       phase = 'error';
     }
   }
+  if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
   onUrlChange();
   if (popover) settleNoteSend(popover, phase, typed);
   if (popover && notePopover === popover) {
-    if (batchCopy) {
-      showNoteStatus(popover, batchCopy.title, true);
-      const heading = document.createElement('div');
-      heading.textContent = batchCopy.title;
-      popover.status.replaceChildren(heading);
-      if (batchCopy.action) {
-        const action = document.createElement('div');
-        action.textContent = batchCopy.action;
-        popover.status.appendChild(action);
-      }
+    if (batch) {
+      const { kind, counts, copy } = listResultSummary(batch.items, batch.refusal);
+      const { title, action } = copy ? listResultCopy(copy) : {};
+      showNoteStatus(popover, counts ? listResultHeadline(counts) : title, true);
+      const lines = [popover.status.textContent, kind === 'shared' ? title : action].filter(Boolean);
+      popover.status.replaceChildren(...lines.map(line => {
+        const element = document.createElement('div');
+        element.textContent = line;
+        return element;
+      }));
     } else if (failed) {
       showNoteStatus(popover, '', true);
       popover.status.style.display = 'block';

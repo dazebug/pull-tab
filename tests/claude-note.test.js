@@ -544,7 +544,7 @@ test('every split button run goes through one function, held before its first aw
   assert.ok(made !== -1 && held > made && refused > held && firstAwait > refused, 'the run is held after an await, or not at all');
   assert.ok(run.includes('await sendListBatchMessage(run.message)'), 'a list run sends something other than what it holds');
   assert.ok(run.includes('await sendButtonMessage(run.message);'), 'a header run sends something other than what it holds');
-  assert.equal(count(run, 'await '), 5, 'the run waits on something else too');
+  assert.equal(count(run, 'await '), 3, 'the run waits on something else too');
   assert.equal(count(run, 'splitButtonRun('), 1);
   assert.equal(count(run, 'drawingIdentityOn('), 0, 'the run computes a second identity');
   // Declared once, and entered from a body's click — header and list alike — and from a note's send
