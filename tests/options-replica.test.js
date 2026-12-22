@@ -78,53 +78,58 @@ test('only the trusted drag-generated click for the moved button is suppressed',
     'a new pointer interaction clears a pending drag click when the drag made no click');
 });
 
-test('page selection closes both transient surfaces before changing page and restores focus to the selected card', () => {
-  const selectStart = source.indexOf('function selectReplicaPage(kind) {');
-  const selectEnd = source.indexOf('\nfunction ', selectStart + 1);
-  assert.ok(selectStart >= 0 && selectEnd > selectStart, 'page changes need one shared transition');
-  const selection = source.slice(selectStart, selectEnd);
-  assert.match(selection, /mounted\.editor\.isOpen\(\)[\s\S]*?mounted\.editor\.close\(\)/);
-  assert.match(selection, /mounted\.drawerOpen[\s\S]*?setDrawerVisible\(false\)/);
-  assert.ok(selection.indexOf('mounted.editor.close()') < selection.indexOf('mounted.pageKind = kind'),
-    'the editor must still have its connected old anchor when it restores focus');
-  assert.ok(selection.indexOf('setDrawerVisible(false)') < selection.indexOf('mounted.pageKind = kind'),
-    'closing the drawer must not restore its old opener over the new page');
-  const clickStart = source.indexOf('function handleReplicaClick(event) {');
-  const clickEnd = source.indexOf('\nfunction ', clickStart + 1);
-  const clickHandler = source.slice(clickStart, clickEnd);
-  assert.match(clickHandler, /showReplicaPage\(pageCard\.dataset\.pageKind\)/);
-  assert.match(source.slice(selectEnd, clickStart), /selectReplicaPage\(kind\)[\s\S]*?renderReplica\(\)[\s\S]*?focusReplicaKey/);
-  const focusStart = source.indexOf('function focusReplicaButton(kind, uid) {');
-  const focusEnd = source.indexOf('\nfunction ', focusStart + 1);
-  assert.match(source.slice(focusStart, focusEnd), /selectReplicaPage\(kind\)/,
-    'programmatic page changes must close a popover too');
-});
-
-test('a full redraw and the preset preview draw the shown page through one function', () => {
-  const body = name => {
-    const start = source.indexOf(`function ${name}(`);
-    const end = source.indexOf('\nfunction ', start + 1);
-    assert.ok(start >= 0 && end > start, `${name} is missing`);
-    return source.slice(start, end);
+test('opening an editor location or selecting its card closes overlays and focuses that card', () => {
+  const closed = [];
+  const address = {};
+  const drawer = { setAttribute() {} };
+  const frames = [];
+  const cards = Object.keys(buttonKinds).map(kind => ({
+    dataset: { pageKind: kind, focusKey: `page:${kind}` },
+    classList: { toggle() {} },
+    focus() { frames.push(this.dataset.pageKind); },
+    setAttribute(name, value) { this[name] = value; },
+  }));
+  const root = {
+    ownerDocument: { addEventListener() {} },
+    addEventListener() {},
+    querySelector(selector) {
+      return { '.replica-browser-address': address, '.replica-drawer': drawer }[selector] ?? null;
+    },
+    querySelectorAll(selector) {
+      return ['[data-focus-key]', '.replica-page-card'].includes(selector) ? cards : [];
+    },
   };
-  const shown = body('syncShownPage');
-  for (const part of [
-    /routeAddress\(pageKind\)/,
-    /renderGitHubPage\(pageKind, snapshot, /,
-    /'aria-current'/,
-    /'is-preset-target'/,
-    /'is-preview'/,
-  ]) assert.match(shown, part);
-  const pageDependent = /routeAddress\(|renderGitHubPage\(|aria-current|is-preset-target|is-preview/;
-  for (const name of ['renderReplica', 'updatePresetPreview']) {
-    const path = body(name);
-    assert.match(path, /syncShownPage\(\);/, `${name} must draw the shown page through syncShownPage`);
-    assert.doesNotMatch(path, pageDependent, `${name} must not draw a part of the shown page on its own`);
-  }
-  for (const name of ['renderFilmstripCard', 'renderPresetCard']) {
-    assert.doesNotMatch(body(name), /aria-current|is-preset-target|is-preview|previewPreset|mounted\.pageKind/,
-      `${name} must leave the marks that follow the shown page to syncShownPage`);
-  }
+  const runtime = vm.createContext({
+    window: {},
+    tr: key => key,
+    Element: class {
+      closest(selector) {
+        return selector === '[data-page-kind]' ? cards.find(card => card.dataset.pageKind === 'issue') : null;
+      }
+    },
+  });
+  vm.runInContext(read('defaults.js'), runtime);
+  vm.runInContext(source, runtime);
+  const view = runtime.window.optionsReplica;
+  let editing = false;
+  view.mount(root, { getSnapshot: () => ({ buttons: {} }), subscribe() {} }, {
+    isOpen: () => editing,
+    close() {
+      if (editing) closed.push(address.textContent);
+      editing = false;
+    },
+  });
+  view.openDrawer();
+  assert.equal(view.isDrawerOpen(), true);
+  const previous = address.textContent;
+  editing = true;
+  view.showPage('repo');
+  assert.deepEqual(closed, [previous]);
+  assert.equal(drawer.hidden, true);
+  assert.equal(cards.find(card => card.dataset.pageKind === 'repo')['aria-current'], 'page');
+  root.onclick({ target: new runtime.Element(), preventDefault() {} });
+  assert.equal(cards.find(card => card.dataset.pageKind === 'issue')['aria-current'], 'page');
+  assert.deepEqual(frames, ['repo', 'issue']);
 });
 
 test('a slot\'s + opens the add picker beside it, not the preset drawer', () => {

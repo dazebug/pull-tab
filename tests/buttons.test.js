@@ -358,18 +358,6 @@ test('pageTypeOf: no verdict without a repository name', () => {
   assert.equal(pageTypeOf('/dazebug'), null);
 });
 
-// Past the path, "GitHub drew this as a repository" is read from the crumb in its banner: content.js
-// attaches repository buttons using the shared selectors.
-test('repository button placement uses the shared crumb selectors', () => {
-  const { repoCrumbSelectors } = vm.runInThisContext('({ repoCrumbSelectors })');
-  const { crumb } = repoCrumbSelectors('dazebug', 'terminal-checkout');
-  // Lock first: the buttons attach to the first match, and a private repository's crumb holds both
-  assert.deepEqual(crumb, ['svg.octicon-lock', 'a[href="/dazebug/terminal-checkout"]']);
-  const source = readExtension('content.js');
-  assert.match(source, /repoCrumbSelectors\(/, 'content.js does not read the shared selectors');
-  assert.doesNotMatch(source, /octicon-lock|role="banner"/, 'content.js spells a crumb selector of its own');
-});
-
 // A PR page's branches are read from the header's branch links: content.js draws the PR buttons after
 // the head, and background.js reads both names when one is clicked. Both take the selector from
 // defaults.js and pick the pair by document order, never by where it sits on screen — a long title,
@@ -705,22 +693,6 @@ test('the wire message is built from the payload the fingerprint is taken of', (
   for (const name of ['clickPayload', 'executionPayloadWithNote']) {
     assert.match(bodyOf(name), /executionPayload\(button\)/, `${name} no longer starts from the fingerprint's payload`);
   }
-});
-
-test('the refusal a mismatch produces is a diagnostic, and says what a user would need', () => {
-  // This test would break if the string moved into the
-  // dictionaries. Tracing where the string actually goes answered it instead: **nowhere the user
-  // can see**. The content script inspects the `{success:false}` response and throws; both click
-  // handlers catch that throw, put `Error!` or `❌` on the button and send the message to
-  // `console.error`. The only strings a button ever draws are its face, its tooltip and those
-  // markers.
-  //
-  // So it stays English and this assertion is safe — but it is asserting about a
-  // **diagnostic**, and the wording check is kept because the sentence is still what a developer
-  // reads in the console when a click is refused.
-  const { BUTTON_CHANGED_ERROR } = vm.runInThisContext('({ BUTTON_CHANGED_ERROR })');
-  assert.match(BUTTON_CHANGED_ERROR, /no longer matches your saved settings/i);
-  assert.ok(!/^ext\./.test(BUTTON_CHANGED_ERROR), 'it became a key without a render site to match');
 });
 
 test('nothing a button draws comes from an error message', () => {

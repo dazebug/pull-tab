@@ -2280,3 +2280,37 @@ for (const viaNote of [false, true]) {
     assert.equal(requests, 2);
   });
 }
+
+test('saving after a list reply keeps its rows and summary and moves the mark only with the same command', async () => {
+  const harness = listPage({ native: false });
+  const { context, run, summaryAnchor } = harness;
+  const original = savedButton('original');
+  const mount = mountSavedGroup(harness, 'pr-list', [original]);
+  context.chrome.runtime.sendMessage = async message => ({
+    success: true,
+    itemKeys: Array.from(message.selected, row => row.key),
+    batch: { success: true, items: [
+      { success: true }, { success: false, error: 'not opened', command_not_sent: true },
+    ] },
+  });
+  const [first] = mount.views()[0].children;
+  await first.events.click(realClick);
+  assert.equal(first.dataset.phase, 'error');
+  const summary = summaryAnchor.summary;
+  const badges = context.rows.map(row => row.anchor.badge);
+  assert.ok(summary?.isConnected && badges.every(badge => badge?.isConnected));
+
+  // This harness leaves timers pending, so both saves happen before the result mark expires.
+  await mount.change([{ ...original, face: 'Renamed' }]);
+  const [renamed] = mount.views()[0].children;
+  assert.notEqual(renamed, first);
+  assert.equal(renamed.dataset.phase, 'error');
+  assert.equal(summaryAnchor.summary, summary);
+
+  await mount.change([savedButton('replacement')]);
+  const [replacement] = mount.views()[0].children;
+  assert.notEqual(replacement, renamed);
+  assert.equal(replacement.dataset.phase, '');
+  assert.equal(summaryAnchor.summary, summary);
+  assert.deepEqual(context.rows.map(row => row.anchor.badge), badges);
+});
