@@ -1126,6 +1126,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
     return;
   }
+  dismissFailureNotice();
   if (bodyPress && shownPhase(view, target)) return;
   const href = location.href;
   const page = pageGeneration;
@@ -1139,7 +1140,6 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   if (waiting) waitingNotices.delete(run.identity);
-  if (failureNotice?.identity === run.identity) dismissFailureNotice();
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -2033,7 +2033,6 @@ function flushPendingFailureNotice(discardMissing = false) {
       showFailureNotice(identity, notice.failure, notice.keyboard, notice.kind, notice.view);
       return;
     } else if (discardMissing && (notice.view || findButtonGroup(notice.kind))) waitingNotices.delete(identity);
-    else return;
   }
 }
 

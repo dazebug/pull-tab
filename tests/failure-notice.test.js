@@ -3152,3 +3152,32 @@ for (const viaCaret of [false, true]) {
     assert.equal(requests, 1);
   });
 }
+
+test('pressing another button closes the visible notice and shows the new failure', async () => {
+  const harness = page(async () => ({ success: false, failure_code: 'app_reply_lost' }));
+  const { run } = harness;
+  mountSavedGroup(harness, 'pr', ['alpha', 'beta'].map(name => savedButton(name)));
+  run("const [a,b] = buttonDrawings.get(findButtonGroup('pr')).views;");
+  for (const [view, name] of [['a', 'alpha'], ['b', 'beta']]) {
+    await run(`runSplitButton(${view}, { target: pageTargetOfUrl(location.href), bodyPress: true })`);
+    assert.match(run('failureNotice.identity'), new RegExp(name));
+  }
+});
+
+test('a waiting notice with no anchor does not hold back a drawn button', async () => {
+  const harness = page();
+  const { run } = harness;
+  mountSavedGroup(harness, 'pr', [savedButton('alpha')]);
+  run(`
+    const [a] = buttonDrawings.get(findButtonGroup('pr')).views;
+    const target = pageTargetOfUrl(location.href);
+    const missing = splitButtonIdentity(target, 'repo', 'not drawn yet');
+    const ready = drawingIdentityOn(a, target);
+    const failure = { failure_code: 'app_reply_lost' };
+    queueFailureNotice({ kind: 'repo', identity: missing, failure });
+    queueFailureNotice({ kind: 'pr', identity: ready, failure, view: a });
+  `);
+  await run('tryInsertButton()');
+  assert.equal(run('failureNotice?.identity'), run('ready'));
+  assert.deepEqual(JSON.parse(run('JSON.stringify([...waitingNotices.keys()])')), [run('missing')]);
+});
