@@ -67,7 +67,7 @@ GitHub's labels describe the scenery being imitated, so one English table keeps 
 
 **Type:** decision
 **Status:** active
-**Evidence:** confirmed — the `--gh-` tokens represent GitHub's page colors; the extension-owned options surfaces retain their `Theme.swift` mirror relationship.
+**Evidence:** confirmed — the `--gh-` tokens represent GitHub's page colors; the extension-owned options surfaces retain their `Theme.swift` mirror relationship. `SetupWindowPaletteTests.testOptionsPaletteMatchesTheme` checks that both palettes declare the same names and values.
 **Revisit when:** the replica stops imitating GitHub's palette or the app and extension theme ownership changes
 
 The app palette describes the extension's own surfaces. The replica uses GitHub colors to make the example recognizable, so its `--gh-` tokens stay independent; making them mirror `Theme.swift` would couple two different surfaces and change the page being imitated when the app theme changes.

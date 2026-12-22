@@ -4,7 +4,7 @@
 - Target — Pull Tab app and Chrome options page.
 - Starting commit — 5350bfc.
 - Baseline and work tree — `/Users/choongjaelee/Codes/pull-tab-plum-palette-work` on `plum-palette-work`, baseline identified by the starting commit.
-- Current — R1. App, options page and app contrast verified. Cross-surface parity pending.
+- Current — all items verified; test review and cold review pending
 - Latest verifier verdict — design approved for two strands.
 
 ## 배경 — 확인한 원천
@@ -70,7 +70,7 @@ Keep existing geometry, interactions, persisted data and GitHub colors.
 | 1 | App palette, status renderer, primary problem action, native segments and preview | App appearance | (a) Old palette and guide green (b) status dots and color-only treatments (c) decorative status colors | `app/Sources/App/Theme.swift`, `app/Sources/App/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,PreviewView}.swift`, `app/Sources/App/SetupWindowController.swift` (slackToolbarImage only), and `app/Tests/AppTests/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,Layout,Redraw}Tests.swift` as applicable, plus `app/Tests/AppTests/SetupWindowPaletteTests.swift` and `docs/context/setup-window-design.md` | None | verified | Workspace-local `swift build --package-path app --build-tests --disable-sandbox` with the prescribed `.git/` caches exited 0 (0 tests executed). `git apply --cached --check .git/red-tests.patch` exited 0. Follow-up offscreen raster probe reproduced identical solid shapes with the old palette and verified distinct marks at 10, 12 and 14pt with the two-layer palette. Red patch applicability checked against 8a5b5cc. Driver re-run: swift test → exit 0, CoreTests 603 (1 skipped), AppTests 271; five fault injections each failed the matching test. | |
 | 2 | Options palette, SVG renderer, confirmation styling, strip and focus removal | Options appearance | (a) Old color copies (b) several primary actions (c) focus overrides (d) status communicated by color and side strips | `extension/manifest.json`, `docs/context/options-page-design.md`, `extension/options-{shell,editor,replica}.{js,css}`, `tests/options-{shell,editor,replica,page-source}.test.js` as applicable | None | verified | Driver re-run: node --test → exit 0, 436; captures in five locales, no page errors, no horizontal overflow, one orange action at a time. | |
 | 3 | App contrast gate and app design decisions | App contract | Contrast can regress | `app/Tests/AppTests/SetupWindowPaletteTests.swift`, `docs/context/setup-window-design.md` | 1 only, app strand | verified | Covered by SetupWindowPaletteTests.testPaletteContrast; darkening one text color fails it. | |
-| 4 | Cross-surface name/value parity | Shared contract | Independent definitions can drift | New `app/Tests/AppTests/ThemeParityTests.swift`, `app/Sources/TestSupport/SourceAudit.swift` if needed | 1–3, app strand, promote last | todo | | |
+| 4 | Cross-surface name/value parity | Shared contract | Independent definitions can drift | `app/Tests/AppTests/SetupWindowPaletteTests.swift` | 1–3, app strand, promote last | verified | Driver re-run: swift test → exit 0, CoreTests 603 (1 skipped), AppTests 272; value, missing and extra color in options.html each fail testOptionsPaletteMatchesTheme. | |
 
 The two strands share the palette table. Each owns its surface's tests and context document. The app contrast test can pass independently. The parity test waits until both strands have promoted.
 

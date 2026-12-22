@@ -1,4 +1,5 @@
 import AppKit
+import TestSupport
 import XCTest
 @testable import App
 
@@ -70,6 +71,64 @@ final class SetupWindowPaletteTests: XCTestCase {
         context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
         draw(NSRect(x: 0, y: 0, width: size, height: size))
         return Data(bytes: try XCTUnwrap(context.data), count: pixels * pixels * 4)
+    }
+
+    func testOptionsPaletteMatchesTheme() throws {
+        let repo = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let html = try auditSource(repo.appendingPathComponent("extension/options.html").path,
+                                   claim: .sourceLiteral).text
+        let swift = try auditSource(repo.appendingPathComponent("app/Sources/App/Theme.swift").path,
+                                    claim: .sourceLiteral).text
+        let colors: [String: NSColor] = [
+            "bg": Theme.bg, "panel": Theme.panel, "chip": Theme.chip, "border": Theme.border,
+            "outline": Theme.outline, "text": Theme.text, "dim": Theme.dim, "faint": Theme.faint,
+            "ok": Theme.ok, "warn": Theme.warn, "err": Theme.err, "accent": Theme.accent,
+            "ink": Theme.ink, "selected": Theme.selected,
+        ]
+
+        // Audit the declaration names separately so an added Swift role cannot escape the runtime comparison.
+        let themeMatches = try captures(#"(?m)^ +static (?:let|var) (\w+)\b"#, in: swift)
+        XCTAssertEqual(themeMatches.count, colors.count)
+        XCTAssertEqual(Set(themeMatches.map { $0[0] }), Set(colors.keys))
+
+        let css = html.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
+        let roots = try captures(#":root\s*\{([^}]*)\}"#, in: css)
+        XCTAssertFalse(roots.isEmpty)
+        let fontTokens: Set<String> = ["mono", "ui"]
+        var cssColors: [String: String] = [:]
+        for root in roots {
+            for declaration in try captures(#"--([\w-]+)\s*:\s*([^;]+)"#, in: root[0]) {
+                let name = declaration[0]
+                let value = declaration[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                let isHexColor = value.range(of: #"^#[0-9a-fA-F]{6}$"#, options: .regularExpression) != nil
+                // The root contains a literal hex palette and two font stacks. Fail closed for a
+                // new color notation so a palette entry cannot silently drop out of the comparison.
+                if fontTokens.contains(name), !value.hasPrefix("#"),
+                   value.contains(","), !value.contains("(") { continue }
+                XCTAssertTrue(isHexColor, "--\(name) must use a six-digit hex color")
+                XCTAssertNil(cssColors.updateValue(value.uppercased(), forKey: name),
+                             "Duplicate palette declaration --\(name)")
+            }
+        }
+        XCTAssertEqual(Set(cssColors.keys), Set(colors.keys))
+        for (name, color) in colors {
+            let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
+            XCTAssertEqual(rgb.alphaComponent, 1)
+            let bytes = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+                .map { Int(($0 * 255).rounded()) }
+            let hex = String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
+            XCTAssertEqual(cssColors[name], hex, "Palette drift for --\(name)")
+        }
+    }
+
+    private func captures(_ pattern: String, in text: String) throws -> [[String]] {
+        let regex = try NSRegularExpression(pattern: pattern)
+        let source = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: source.length)).map { match in
+            (1..<match.numberOfRanges).map { source.substring(with: match.range(at: $0)) }
+        }
     }
 
     func testPaletteContrast() {
