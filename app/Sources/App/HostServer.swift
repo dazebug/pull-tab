@@ -48,6 +48,7 @@ final class HostServer {
     }
 
     private let drain: WorkDrain
+    private let recordsRequestEvidence: Bool
     private let socketPath: String
     /// Everything this instance owns, or nothing. Three separate properties is what let a teardown
     /// see half of a startup.
@@ -84,6 +85,7 @@ final class HostServer {
     init(
         socketPath: String,
         drain: WorkDrain = WorkDrain(),
+        recordsRequestEvidence: Bool = true,
         runInTerminal: @escaping (
             _ command: String, _ terminal: Terminal, _ claudeInput: ClaudeDelivery.Admission?,
             _ activation: TabActivation
@@ -123,6 +125,7 @@ final class HostServer {
         openSettings: ((FailureCode) -> Void)? = nil
     ) {
         self.drain = drain
+        self.recordsRequestEvidence = recordsRequestEvidence
         self.socketPath = socketPath
         self.openSettings = openSettings
         self.runInTerminalFactory = runInTerminal
@@ -267,11 +270,33 @@ final class HostServer {
         while let data = readFramedMessage(fromFD: fd) {
             guard let accepted = drain.beginFrame() else { return }
             defer { drain.end() }
-            // Whatever the request goes on to do, its arrival is the evidence that the
-            // Chrome → relay → socket path works
-            Settings.recordRequestEvidence()
             let json = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+            let observedAt = Date()
+            if json["action"] as? String == "hello" {
+                let response: [String: Any]
+                if !accepted {
+                    response = ["success": false, "error": localizedErrorMessage(TerminalError.goingAway)]
+                } else if json.count == 2, let version = json["extension_version"] as? String {
+                    if recordsRequestEvidence {
+                        Settings.recordExtensionVersion(version, at: observedAt)
+                        Settings.notifyRequestEvidenceChanged()
+                    }
+                    response = ["success": true]
+                } else {
+                    response = ["success": false, "error": "Invalid hello request"]
+                }
+                guard let payload = try? JSONSerialization.data(withJSONObject: response),
+                      writeFramedMessage(payload, toFD: fd) else { return }
+                continue
+            }
             let settingsRequest = parseSettingsRequest(json)
+            if recordsRequestEvidence {
+                if settingsRequest == nil, json["command_template"] != nil || json["items"] != nil {
+                    Settings.recordExtensionVersion(json["extension_version"], at: observedAt)
+                }
+                // Malformed frames and settings requests still count as contact with the host.
+                Settings.recordRequestEvidence(at: observedAt)
+            }
             if !accepted {
                 let error = TerminalError.goingAway
                 let response: [String: Any]

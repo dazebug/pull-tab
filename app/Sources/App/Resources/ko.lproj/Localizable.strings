@@ -248,3 +248,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack 요청에 실패했습니다. 자세한 내용은 Slack 항목에서 확인하세요.";
+"app.setup.problem.extensionOutdated.title" = "Chrome의 Pull Tab 확장이 이전 버전입니다";
+"app.setup.problem.extensionOutdated.cause" = "확장 프로그램 페이지에서 Pull Tab의 ↻를 누르세요.";
+"app.setup.action.openExtensionsPage" = "확장 프로그램 페이지 열기";

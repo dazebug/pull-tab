@@ -256,3 +256,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack request failed. Open the Slack pane for details.";
+"app.setup.problem.extensionOutdated.title" = "The Pull Tab extension in Chrome is out of date";
+"app.setup.problem.extensionOutdated.cause" = "Click ↻ on Pull Tab on the Extensions page.";
+"app.setup.action.openExtensionsPage" = "Open the Extensions page";

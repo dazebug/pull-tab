@@ -30,13 +30,17 @@ enum Installer {
     /// The bundled extension manifest's `key` — the public key that pins the extension ID
     /// independently of machine and path. (The ID has to be identical for `storage.sync` settings to
     /// sync between Chromes on the same Google account.)
-    static var bundledManifestKey: String? {
+    static var bundledManifestKey: String? { bundledManifest?["key"] as? String }
+
+    static let bundledExtensionVersion: String? = bundledManifest?["version_name"] as? String
+
+    private static var bundledManifest: [String: Any]? {
         guard let dir = bundledExtensionPath,
               let data = FileManager.default.contents(atPath: dir + "/manifest.json"),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return nil
         }
-        return obj["key"] as? String
+        return obj
     }
 
     static var currentExtensionID: String {

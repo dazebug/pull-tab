@@ -1,10 +1,90 @@
 import AppKit
 import Core
+import Darwin
 import XCTest
 @testable import App
 
 final class SettingsRequestTests: XCTestCase {
     private let request: [String: Any] = ["action": "open_settings", "failure_code": "repo_directory_unusable"]
+
+    private var savedEvidence: Any?
+    private var savedRequestAt: Date?
+
+    override func setUp() {
+        super.setUp()
+        savedEvidence = UserDefaults.standard.object(forKey: Settings.extensionVersionEvidenceKey)
+        savedRequestAt = Settings.lastRequestAt
+    }
+
+    override func tearDown() {
+        UserDefaults.standard.set(savedEvidence, forKey: Settings.extensionVersionEvidenceKey)
+        Settings.lastRequestAt = savedRequestAt
+        super.tearDown()
+    }
+
+    func testHelloBypassesExecutionAndPreservesRequestEvidence() throws {
+        let entered = XCTestExpectation(description: "execution blocked")
+        let release = DispatchSemaphore(value: 0)
+        let drain = WorkDrain()
+        let path = "/tmp/tc-hello-\(UUID().uuidString.prefix(8)).sock"
+        let server = HostServer(socketPath: path, drain: drain, runInTerminal: { _, _, _, _ in
+            entered.fulfill()
+            _ = release.wait(timeout: .now() + 10)
+            return .none
+        })
+        try server.start()
+        defer { release.signal(); server.stop() }
+        let command = RelayAtTheDoor()
+        command.connectAndAsk(["command_template": "echo blocked"], at: path, givingUp: 2)
+        wait(for: [entered], timeout: 2)
+        let lastRequest = Settings.lastRequestAt
+        let legacy = try XCTUnwrap(Settings.extensionVersionEvidence)
+        XCTAssertNil(legacy.version)
+
+        let hello = RelayAtTheDoor()
+        let version = "2.0.0 (1a2b3c4d)"
+        hello.connectAndAsk(["action": "hello", "extension_version": version], at: path, givingUp: 2)
+        XCTAssertEqual(awaitReply(hello) as? [String: Bool], ["success": true])
+        XCTAssertNil(command.answer)
+        XCTAssertEqual(Settings.lastRequestAt, lastRequest)
+        let evidence = try XCTUnwrap(Settings.extensionVersionEvidence)
+        XCTAssertEqual(evidence.version, version)
+
+        let malformedHello = RelayAtTheDoor()
+        malformedHello.connectAndAsk(["action": "hello"], at: path, givingUp: 2)
+        let invalid = try XCTUnwrap(awaitReply(malformedHello))
+        XCTAssertEqual(Set(invalid.keys), ["success", "error"])
+        XCTAssertEqual(invalid["success"] as? Bool, false)
+        XCTAssertEqual(Settings.lastRequestAt, lastRequest)
+        XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
+
+        let settings = RelayAtTheDoor()
+        settings.connectAndAsk(request, at: path, givingUp: 2)
+        XCTAssertNotNil(awaitReply(settings))
+        XCTAssertNotEqual(Settings.lastRequestAt, lastRequest)
+        XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
+
+        Settings.lastRequestAt = nil
+        let fd = try XCTUnwrap(connectToUnixSocket(path: path))
+        defer { close(fd) }
+        var timeout = timeval(tv_sec: 2, tv_usec: 0)
+        XCTAssertEqual(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout,
+                                  socklen_t(MemoryLayout<timeval>.size)), 0)
+        XCTAssertTrue(writeFramedMessage(Data("{".utf8), toFD: fd))
+        // Release the queue so the rejected malformed frame can receive its normal response.
+        release.signal()
+        XCTAssertNotNil(readFramedMessage(fromFD: fd))
+        XCTAssertNotNil(Settings.lastRequestAt)
+        XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
+
+        drain.close {}
+        let refused = RelayAtTheDoor()
+        refused.connectAndAsk(["action": "hello", "extension_version": "unknown"], at: path, givingUp: 2)
+        let rejection = try XCTUnwrap(awaitReply(refused))
+        XCTAssertEqual(Set(rejection.keys), ["success", "error"])
+        XCTAssertEqual(rejection["success"] as? Bool, false)
+        XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
+    }
 
     func testSettingsDecoderMatchesFixtureAndRejectsMalformedActions() throws {
         let fixture = try settingsFixture()

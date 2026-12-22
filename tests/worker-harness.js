@@ -109,13 +109,13 @@ function everythingRan(message) {
     : { success: true };
 }
 
-function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan, sessionWriteError, optionsTabs = [], activationError } = {}) {
+function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan, sessionWriteError, manifest = {}, optionsTabs = [], activationError } = {}) {
   const canon = canonOf(extensionDir);
   const state = structuredClone(page);
   const calls = { options: [], activations: [], focusedWindows: [], storage: [], scripting: [], native: [], i18n: [] };
   const handedOut = []; // every object storage handed the worker, with its JSON at the moment it did
   const afterAnswer = new Map(); // a read — reader name or storage key — -> hook run once, right after it is answered
-  const listeners = { 'runtime.onMessage': null, 'action.onClicked': null };
+  const listeners = { 'runtime.onMessage': null, 'runtime.onInstalled': null, 'action.onClicked': null };
   const breaches = [];
   const logs = [];
   const messages = catalogueBackend('en');
@@ -151,10 +151,12 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
     runtime: {
       getURL: file => `chrome-extension://test-extension/${file}`,
       openOptionsPage: async () => calls.options.push(structuredClone(session)),
+      getManifest: () => structuredClone(manifest),
+      onInstalled: { addListener: fn => listen('runtime.onInstalled', fn) },
       onMessage: { addListener: fn => listen('runtime.onMessage', fn) },
       sendNativeMessage: async (host, message) => {
         calls.native.push({ host, message: JSON.stringify(message) });
-        if (!inFlight) throw breach('sendNativeMessage with no click in flight');
+        if (!inFlight && message.action !== 'hello') throw breach('sendNativeMessage with no click in flight');
         if (host !== NATIVE_HOST) throw breach(`sendNativeMessage names ${JSON.stringify(host)}, not ${NATIVE_HOST}`);
         // The host reads JSON and answers JSON
         return JSON.parse(JSON.stringify(reply(JSON.parse(JSON.stringify(message)))));
@@ -266,6 +268,7 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
 
   return {
     calls,
+    install: reason => listeners['runtime.onInstalled']({ reason }),
     logs,
     breaches: () => [...breaches],
     // A binding of the worker's realm, `const`s included

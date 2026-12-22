@@ -42,7 +42,7 @@ function expected(kind, command, inputs, items = ITEMS[kind]) {
   const message = LIST_KINDS.has(kind)
     ? { command, items, ...claude }
     : { command_template: command, variables: VARIABLES[kind], ...claude };
-  return { host: NATIVE_HOST, message };
+  return { host: NATIVE_HOST, message: { ...message, extension_version: 'unknown' } };
 }
 
 // A worker whose storage holds `button` as the first button of `kind`, on a page of `page`'s kind
@@ -412,4 +412,26 @@ test('open_options reports success and failure without sending an execution requ
   assert.deepEqual(await worker.dispatch({ action: 'open_options' }), { success: false });
   assert.equal(calls, 2);
   assert.deepEqual(worker.native(), []);
+});
+
+test('only extension install and update announce the loaded manifest version', async () => {
+  const version = '2.0.0 (1a2b3c4d)';
+  for (const [reason, sends] of [['install', true], ['update', true], ['chrome_update', false], ['shared_module_update', false]]) {
+    const worker = loadWorker({ manifest: { version_name: version }, reply: () => { throw Error('offline'); } });
+    worker.install(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(worker.native(), sends
+      ? [{ host: NATIVE_HOST, message: { action: 'hello', extension_version: version } }]
+      : []);
+    assert.deepEqual(worker.logs, []);
+  }
+});
+
+test('execution sends the loaded version rather than content-supplied metadata', async () => {
+  const kind = 'pr';
+  const button = stored({ command: 'echo {number}' });
+  const version = '2.0.0 (1a2b3c4d)';
+  const worker = loadWorker({ manifest: { version_name: version }, store: { [BUTTON_KINDS[kind].storageKey]: [button] } });
+  await worker.dispatch({ ...click(kind, button), extension_version: 'override' });
+  assert.equal(worker.native()[0]?.message.extension_version, version);
 });

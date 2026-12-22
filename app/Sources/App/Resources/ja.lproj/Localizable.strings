@@ -248,3 +248,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack リクエストに失敗しました。詳細は Slack の項目を確認してください。";
+"app.setup.problem.extensionOutdated.title" = "Chrome の Pull Tab 拡張機能が古いバージョンのままです";
+"app.setup.problem.extensionOutdated.cause" = "拡張機能ページで Pull Tab の ↻ をクリックしてください。";
+"app.setup.action.openExtensionsPage" = "拡張機能ページを開く";

@@ -147,8 +147,26 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "lastRequestAt") }
     }
 
-    static func recordRequestEvidence() {
-        lastRequestAt = Date()
+    static let extensionVersionEvidenceKey = "extensionVersionEvidence"
+
+    static var extensionVersionEvidence: ExtensionVersionEvidence? {
+        guard let record = UserDefaults.standard.dictionary(forKey: extensionVersionEvidenceKey),
+              let date = record["observedAt"] as? Date else { return nil }
+        return ExtensionVersionEvidence(version: record["version"] as? String, observedAt: date)
+    }
+
+    static func recordExtensionVersion(_ version: Any?, at date: Date) {
+        var record: [String: Any] = ["observedAt": date]
+        if let version { record["version"] = ExtensionVersionEvidence.normalized(version) }
+        UserDefaults.standard.set(record, forKey: extensionVersionEvidenceKey)
+    }
+
+    static func recordRequestEvidence(at date: Date) {
+        lastRequestAt = date
+        notifyRequestEvidenceChanged()
+    }
+
+    static func notifyRequestEvidenceChanged() {
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
         }

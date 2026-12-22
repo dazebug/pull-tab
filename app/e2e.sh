@@ -7,6 +7,18 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="$SCRIPT_DIR/build/Pull Tab.app"
 RELAY="$APP_DIR/Contents/MacOS/terminal-checkout-relay"
 
+read_evidence_default() {
+  local value
+  if value=$(defaults read com.dazebug.terminal-checkout "$1" 2>/dev/null); then
+    printf 'present:%s' "$value"
+  else
+    printf 'absent'
+  fi
+}
+
+last_request_before=$(read_evidence_default lastRequestAt)
+extension_version_before=$(read_evidence_default extensionVersionEvidence)
+
 # The unix socket path has a 104-byte limit, so a short path is mandatory
 export TERMINAL_CHECKOUT_SOCKET="/tmp/tc-e2e-$$.sock"
 
@@ -180,6 +192,10 @@ if set(response) != {"success", "error"} or response["success"] is not False or 
     raise SystemExit(f"FAIL: headless settings request — got: {response!r}")
 PYTEST
 echo "PASS: headless settings request"
+out=$(frame '{"action":"hello","extension_version":"2.0.0 (1a2b3c4d)"}' | "$RELAY" | unframe)
+python3 -c 'import json, sys; assert json.loads(sys.argv[1]) == {"success": True}' "$out"
+echo "PASS: extension hello"
+
 python3 - "$TERMINAL_CHECKOUT_SOCKET" <<'PYTEST'
 from contextlib import contextmanager
 import json
@@ -309,4 +325,10 @@ with subprocess.Popen(
         server.wait()
 PYTEST
 echo "PASS: busy SIGTERM drains the reply and rejects new requests"
-echo "e2e: all 17 cases passed"
+if [[ "$(read_evidence_default lastRequestAt)" != "$last_request_before" ||
+      "$(read_evidence_default extensionVersionEvidence)" != "$extension_version_before" ]]; then
+  echo "FAIL: headless server changed the installed app's request evidence" >&2
+  exit 1
+fi
+echo "PASS: headless server preserves installed app request evidence"
+echo "e2e: all 19 cases passed"

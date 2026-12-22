@@ -351,13 +351,24 @@ function workerFailure(error) {
   return error?.success === false ? error : { success: false, error: failureErrorText(error), command_not_sent: true };
 }
 
+function loadedExtensionVersion() {
+  return chrome.runtime.getManifest().version_name ?? 'unknown';
+}
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason !== 'install' && reason !== 'update') return;
+  chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, {
+    action: 'hello', extension_version: loadedExtensionVersion(),
+  }).catch(() => {});
+});
+
 // Hand one command to the app and interpret only the command outcome. Locale metadata may still be
 // present while an old app overlaps, but this extension neither records nor forwards it: Chrome
 // owns the extension language.
 async function exchangeNativeExecution(message, batch) {
   let response;
   try {
-    response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, message);
+    response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { ...message, extension_version: loadedExtensionVersion() });
   } catch (error) {
     console.log('Native host error:', error);
     throw nativeFailure(failureErrorText(error));

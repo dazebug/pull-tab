@@ -69,6 +69,7 @@ struct SetupWindowSnapshot {
     let manifest: SetupWindowManifestStatus
     let extensionFolder: SetupWindowExtensionFolderStatus
     let lastRequestAt: Date?
+    let warnsAboutExtensionVersion: Bool
     let appSocket: SetupWindowAppSocketStatus
     let selectedTerminal: Terminal
     let terminalInstallations: [SetupWindowTerminalInstallation]
@@ -92,6 +93,7 @@ struct SetupWindowSnapshot {
         manifest: SetupWindowManifestStatus = .registered,
         extensionFolder: SetupWindowExtensionFolderStatus = .present,
         lastRequestAt: Date? = nil,
+        warnsAboutExtensionVersion: Bool = false,
         appSocket: SetupWindowAppSocketStatus = .listening,
         selectedTerminal: Terminal = .iterm,
         terminalInstallations: [SetupWindowTerminalInstallation] = [],
@@ -114,6 +116,7 @@ struct SetupWindowSnapshot {
         self.manifest = manifest
         self.extensionFolder = extensionFolder
         self.lastRequestAt = lastRequestAt
+        self.warnsAboutExtensionVersion = warnsAboutExtensionVersion
         self.appSocket = appSocket
         self.selectedTerminal = selectedTerminal
         self.terminalInstallations = terminalInstallations
@@ -178,6 +181,7 @@ enum SetupWindowProblemCopy: Equatable {
     case manifestWrongRelayPath
     case manifestWrongExtensionID
     case extensionFolderMissingAfterRequest
+    case extensionOutdated
     case appSocketUnavailable
     case selectedTerminalNotInstalled(Terminal)
     case iTermAutomation(SetupWindowAutomationProblem)
@@ -392,6 +396,9 @@ enum SetupWindowPresentationModel {
             current.append(.init(severity: .warning, copy: .manifestWrongExtensionID))
         }
 
+        if snapshot.warnsAboutExtensionVersion {
+            current.append(.init(severity: .warning, copy: .extensionOutdated))
+        }
         if snapshot.lastRequestAt != nil, snapshot.extensionFolder == .missing {
             current.append(.init(severity: .error, copy: .extensionFolderMissingAfterRequest))
         }

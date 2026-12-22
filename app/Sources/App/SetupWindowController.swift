@@ -673,6 +673,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             manifest: manifest,
             extensionFolder: folder,
             lastRequestAt: Settings.lastRequestAt,
+            warnsAboutExtensionVersion: shouldWarnAboutExtensionVersion(
+                expected: Installer.bundledExtensionVersion, evidence: Settings.extensionVersionEvidence,
+                lastRequestAt: Settings.lastRequestAt
+            ),
             appSocket: socket,
             selectedTerminal: terminal,
             terminalInstallations: installations,
@@ -951,6 +955,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         [
             .registerManifest: #selector(registerManifest),
             .installInChrome: #selector(installInChrome),
+            .openExtensionsPage: #selector(openExtensionsPage),
             .requestPermission: #selector(requestPermission),
             .openAutomationSettings: #selector(openAutomationSettings),
             .requestAccessibility: #selector(requestAccessibility),
@@ -1254,6 +1259,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         refresh()
     }
 
+    @objc private func openExtensionsPage() { effects.openInChrome("chrome://extensions") }
+
     @objc private func installInChrome() {
         do { try effects.installExtensionCopyIfNeeded() }
         catch {
@@ -1261,7 +1268,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             return
         }
         _ = effects.writeClipboard(Installer.extensionDirectory)
-        effects.openInChrome("chrome://extensions")
+        openExtensionsPage()
         // The recovery block for a vanished folder offers this action to a user who already has a
         // recorded request, for whom the checklist is otherwise hidden; reopen it to show the steps.
         if Settings.lastRequestAt != nil { guideWasReopened = true }

@@ -249,3 +249,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack 要求失敗。請開啟 Slack 面板查看詳細資訊。";
+"app.setup.problem.extensionOutdated.title" = "Chrome 中的 Pull Tab 擴充功能版本較舊";
+"app.setup.problem.extensionOutdated.cause" = "請在擴充功能頁面點選 Pull Tab 的 ↻。";
+"app.setup.action.openExtensionsPage" = "開啟擴充功能頁面";

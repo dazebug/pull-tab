@@ -7,10 +7,14 @@ import ServiceManagement
 if CommandLine.arguments.contains("--headless-server") {
     let drain = WorkDrain.app
     let shouldHold = CommandLine.arguments.contains("--hold-first-request")
-    let server = HostServer(socketPath: defaultSocketPath(), drain: drain, beforeExecQueueAdmission: shouldHold ? {
-        FileHandle.standardOutput.write(Data("request admitted\n".utf8))
-        _ = readLine()
-    } : nil)
+    // The test binary shares the installed app's defaults domain.
+    let server = HostServer(
+        socketPath: defaultSocketPath(), drain: drain, recordsRequestEvidence: false,
+        beforeExecQueueAdmission: shouldHold ? {
+            FileHandle.standardOutput.write(Data("request admitted\n".utf8))
+            _ = readLine()
+        } : nil
+    )
     let terminationSignal = installTerminationSignal(drain: drain) {
         cleanUpBeforeExit(server: server)
     }

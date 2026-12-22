@@ -16,8 +16,7 @@ set -euo pipefail
 # "the build succeeded" means "the bundle matches the sources", and CI names it as its own step so
 # removing that call from build.sh cannot quietly remove the gate.
 #
-# Five things are checked, and each later one exists because the earlier ones can all pass while
-# the app is still broken:
+# The catalogue checks run first. Each check covers a different way a resource can go missing:
 #   1. every source resource file exists in the bundle at the same relative path
 #   2. byte for byte — an existence check would pass a truncated or stale `InfoPlist.strings`,
 #      which is exactly the hole an existence-only specification leaves open
@@ -133,6 +132,39 @@ fi
 # every check above vacuous and the build would go green on an app with no catalogues at all.
 if [ "$SOURCE_COUNT" -eq 0 ]; then
     fail "no source resource files found — the comparison was empty"
+fi
+
+source ./extension-version.sh
+EXTENSION_SOURCE="../extension"
+EXTENSION_BUNDLE="$BUNDLED/extension"
+if [ ! -d "$EXTENSION_BUNDLE" ]; then
+    fail "missing bundled extension"
+else
+    if expected_version="$(extension_version_name "$EXTENSION_SOURCE")"; then
+        actual_version="$(plutil -extract version_name raw -o - "$EXTENSION_BUNDLE/manifest.json" 2>/dev/null || true)"
+        if [ "$actual_version" != "$expected_version" ]; then
+            fail "extension version_name is ${actual_version:-missing}, expected $expected_version"
+        fi
+        if ! extension_manifest_with_version "$EXTENSION_SOURCE/manifest.json" "$expected_version" |
+            cmp -s - "$EXTENSION_BUNDLE/manifest.json"; then
+            fail "extension manifest differs beyond its generated version_name"
+        fi
+    else
+        fail "could not fingerprint the source extension"
+    fi
+    while IFS= read -r file; do
+        rel="${file#"$EXTENSION_SOURCE"/}"
+        if [ "$rel" != manifest.json ] &&
+            { [ -L "$EXTENSION_BUNDLE/$rel" ] || ! cmp -s "$file" "$EXTENSION_BUNDLE/$rel"; }; then
+            fail "missing or changed extension file: $rel"
+        fi
+    done < <(find "$EXTENSION_SOURCE" -type f ! -name .DS_Store)
+    while IFS= read -r file; do
+        rel="${file#"$EXTENSION_BUNDLE"/}"
+        if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -f "$EXTENSION_SOURCE/$rel" ]; then
+            fail "unexpected extension file: $rel"
+        fi
+    done < <(find "$EXTENSION_BUNDLE" -mindepth 1 ! -type d ! -name .DS_Store)
 fi
 
 if [ "$FAILURES" -gt 0 ]; then
