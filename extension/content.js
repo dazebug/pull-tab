@@ -979,6 +979,11 @@ function repaintSplitButtons() {
 // The list selection is captured before the run starts. The worker checks it again before sending.
 async function runSplitButton(view, { target, note, popover, typed, keyboard, bodyPress }) {
   if (refuseReloadedPress(view, keyboard, popover) || listRunPending(view, target)) return;
+  const previous = view.list && currentListRun();
+  if (previous?.copy && !Object.hasOwn(previous, 'summary')) {
+    paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
+    return;
+  }
   dismissFailureNotice();
   if (bodyPress && shownPhase(view, target)) return;
   const href = location.href;

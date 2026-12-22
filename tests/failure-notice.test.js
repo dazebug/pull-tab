@@ -1985,3 +1985,45 @@ test('window blur clears can hover with or without simultaneous focus', () => {
     assert.equal(run('nameTip.tip'), null);
   }
 });
+
+for (const viaNote of [false, true]) {
+  test(`a list ${viaNote ? 'note send' : 'body press'} reveals an unseen result before sending again`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    let reply;
+    let requests = 0;
+    context.chrome.runtime.sendMessage = () => {
+      requests += 1;
+      return requests === 1 ? new Promise(resolve => { reply = resolve; })
+        : Promise.resolve({ success: false, failure_code: 'app_reply_lost' });
+    };
+    const [button, caret] = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')").children;
+    const search = context.location.href;
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    reply({ success: false, failure_code: 'app_reply_lost' });
+    await pending;
+    context.location.href = search;
+    run('onUrlChange()');
+    assert.equal(summaryAnchor.summary, undefined);
+
+    let press = () => button.events.click(trustedClick);
+    if (viaNote) {
+      caret.events.click(trustedClick);
+      run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
+      const send = run('notePopover.send');
+      press = () => send.events.click(trustedClick);
+    }
+    await press();
+    assert.equal(requests, 1, 'the press must show the previous result before sending again');
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+    const announcement = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), announcement);
+    if (viaNote) assert.equal(run('notePopover.input.value'), 'draft');
+
+    await press();
+    assert.equal(requests, 2);
+  });
+}
