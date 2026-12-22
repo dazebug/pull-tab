@@ -443,7 +443,7 @@ test('redrawn rows keep their results without another announcement or selection 
   assert.equal(announcement.children.length, 0);
 });
 
-test('changing list filters clears results and a late answer does not recreate them', async () => {
+test('leaving a search with painted results discards them even on return', async () => {
   const { run, context, finish, summaryAnchor } = listPage();
   await finish();
   const summary = summaryAnchor.summary;
@@ -452,7 +452,10 @@ test('changing list filters clears results and a late answer does not recreate t
   run('onUrlChange()');
   assert.equal(summary.isConnected, false);
   await run("finishListRun(previousRun, 'pr-list', snapshot, items)");
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
   assert.equal(run('listRun'), null);
+  assert.equal(summary.isConnected, false);
 });
 
 test('row badges use the innermost exact row number and render app-provided names as text', async () => {
@@ -574,7 +577,7 @@ test('a pending list run blocks other bodies, carets and sends until its result 
   }
 });
 
-test('a reply before the next insertion pass cannot change a new query', async () => {
+test('a reply before reconciliation waits for the sending search without changing selection', async () => {
   const { context, finish, run, summaryAnchor } = listPage();
   context.location.href += '?q=changed';
   await finish();
@@ -582,9 +585,14 @@ test('a reply before the next insertion pass cannot change a new query', async (
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
+  assert.ok(run('listRun.copy'));
+  run('onUrlChange()');
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
+  assert.ok(summaryAnchor.summary?.isConnected);
 });
 
-test('a query change after a native click prevents publication after the frame', async () => {
+test('a query change during native repair defers publication until the sending search returns', async () => {
   const { context, finish, run, summaryAnchor } = listPage();
   let frame;
   context.requestAnimationFrame = callback => { frame = callback; };
@@ -596,6 +604,11 @@ test('a query change after a native click prevents publication after the frame',
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
+  assert.ok(run('listRun.copy'));
+  run('onUrlChange()');
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
+  assert.ok(summaryAnchor.summary?.isConnected);
 });
 
 test('painting saved results cannot decorate another query before navigation is reconciled', async () => {
@@ -1405,3 +1418,79 @@ for (const [owner, slot] of [['another', 2], ['its own', 1]]) {
     assert.equal(run('notePopover.input.value'), 'draft');
   });
 }
+
+for (const [outcome, roundTrip] of [['opened', false], ['lost', true], ['mixed', true]]) {
+  test(`list result ${outcome} paints and speaks only in the sending search`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    let reply;
+    context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+    const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+    const from = context.location.href;
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    if (roundTrip) {
+      context.location.href = from;
+      run('onUrlChange()');
+    }
+    const opened = { success: true };
+    const unknown = { success: false, failure_code: 'app_reply_lost' };
+    const unsent = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
+    reply(outcome === 'lost' ? unknown : {
+      success: true, itemKeys: context.rows.map(row => row.key),
+      batch: { success: outcome === 'opened', items: outcome === 'opened' ? [opened, opened] : [unsent, unknown] },
+    });
+    await pending;
+    if (!roundTrip) {
+      assert.equal(button.dataset.phase, '');
+      assert.equal(button.disabled, false);
+      assert.ok(context.rows.every(row => !row.anchor.badge));
+      assert.equal(run('failureAnnouncement.textContent'), '');
+      context.location.href = from;
+      run('onUrlChange(); paintListResults(rows)');
+    }
+    const spoken = run('failureAnnouncement.children');
+    assert.match(run('failureAnnouncement.textContent'), outcome === 'opened' ? /2 opened/ : /Check the terminal first/);
+    if (outcome !== 'lost') assert.ok(context.rows.every(row => row.anchor.badge?.isConnected));
+    if (outcome !== 'opened') assert.ok(summaryAnchor.summary?.isConnected);
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), spoken);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    context.location.href = from;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.ok(context.rows.every(row => !row.anchor.badge?.isConnected));
+    assert.ok(!summaryAnchor.summary?.isConnected);
+    assert.equal(button.dataset.phase, '');
+    assert.equal(button.disabled, false);
+    assert.equal(run('failureAnnouncement.textContent'), '');
+  });
+}
+
+test('a list run starting before URL reconciliation keeps its summary', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  context.location.href += '?q=new';
+  context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  await button.events.click(trustedClick);
+  assert.ok(summaryAnchor.summary?.isConnected);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('a stale can opened from the keyboard closes the note and shows its notice immediately', async () => {
+  const { run, context } = page();
+  const group = run("createButtonGroup('pr', [{config:{face:'Review',command:'claude'},index:0}])");
+  const [can, split] = group.children;
+  const caret = split.children[1];
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  const view = run('notePopover.view');
+  context.viewToReopen = view;
+  context.chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); };
+  context.chrome.runtime.id = undefined;
+  await can.events.click(trustedClick);
+  assert.equal(run('notePopover'), null);
+  assert.match(run('failureNotice?.root.textContent') ?? '', /Reload the page/);
+  run('openNotePopover(viewToReopen)');
+  assert.equal(run('notePopover.input.value'), 'draft');
+});

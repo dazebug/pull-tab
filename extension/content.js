@@ -552,6 +552,7 @@ function pageURLIdentity(href) {
 function paintListResults(rows) {
   const run = listRun;
   if (!run?.copy || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+  const firstPaint = !Object.hasOwn(run, 'summary');
   for (const row of rows) {
     const result = run.byKey.get(row.key);
     const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
@@ -567,18 +568,23 @@ function paintListResults(rows) {
       anchor.before(run.summary);
     }
   }
+  if (firstPaint) {
+    run.summary ??= null; // An all-opened run paints rows and speaks without a summary.
+    announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
+  }
 }
 
 async function finishListRun(run, kind, selected, items, refusal) {
-  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+  if (listRun !== run) return;
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
-  const current = readListSelection(document, expectedKind);
-  const repair = listSelectionRepair(selected, current.selected, items);
+  const onSendingSearch = () => listRun === run && pageURLIdentity(run.href) === pageURLIdentity(location.href);
+  const current = onSendingSearch() ? readListSelection(document, expectedKind) : null;
+  const repair = current && listSelectionRepair(selected, current.selected, items);
   let repaired = false;
   if (repair) {
     for (const key of repair.opened) {
       if (current.mode === 'native') {
-        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+        if (!onSendingSearch()) break;
         const latest = readListSelection(document, expectedKind);
         const row = latest.rows.find(candidate => candidate.key === key);
         if (!row || latest.mode !== 'native') continue;
@@ -590,14 +596,14 @@ async function finishListRun(run, kind, selected, items, refusal) {
       }
     }
     if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
-    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
-    repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
+    repaired = onSendingSearch() && sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
   run.copy = listSummaryText(run);
-  paintListResults(readListSelection(document, expectedKind).rows);
-  refreshListSelectionCount(kind);
-  announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
+  if (onSendingSearch()) {
+    paintListResults(readListSelection(document, expectedKind).rows);
+    refreshListSelectionCount(kind);
+  }
 }
 
 // The body tooltip names the selection refusal while its error marker is visible.
@@ -721,6 +727,7 @@ function createOptionsCan(kind) {
   for (const event of ['mouseleave', 'blur']) can.addEventListener(event, () => hideCanTooltip(can));
   onUserClick(can, async event => {
     hideCanTooltip();
+    closeNotePopover({ restoreFocus: false, showPending: false });
     dismissFailureNotice();
     const generation = pageGeneration;
     try {
@@ -867,12 +874,13 @@ function listRunPending(view, target = pageTargetOfUrl(location.href)) {
 // request is in flight.
 function paintSplitButton(view) {
   const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
-  const phase = splitButtonRuns.phaseOf(onScreen);
+  let phase = splitButtonRuns.phaseOf(onScreen);
+  if (view.list && phase !== 'busy' && (listRun?.identity !== onScreen || pageURLIdentity(listRun.href) !== pageURLIdentity(location.href))) phase = null;
   if (view.phaseNode) {
     view.body.dataset.phase = phase || '';
     view.phaseNode.textContent = phase ? BUTTON_PHASE_GLYPHS[phase] : '';
   }
-  view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));
+  view.body.title = splitButtonTooltip(view, phase && splitButtonRuns.reasonOf(onScreen));
   const unresolved = phase === 'error' || phase === 'unknown';
   view.body.disabled = listRunPending(view) || phase !== null && (view.list || !unresolved);
   if (unresolved && !view.list) view.body.setAttribute('aria-disabled', 'true');
@@ -912,7 +920,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
-  if (bodyPress && splitButtonRuns.phaseOf(run.identity)) return;
+  if (bodyPress && view.body.dataset.phase && (!view.list || pageURLIdentity(listRun?.href ?? href) === pageURLIdentity(href))) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   const pendingKey = view.list ? listRunKey(target) : null;
@@ -927,7 +935,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     if (view.list) {
       refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
       clearListBatchResult();
-      batchRun = listRun = { href };
+      batchRun = listRun = Object.assign(run, { href });
     }
     let phase = 'done';
     let reason = null;
@@ -966,7 +974,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     }
     if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
     if (pendingKey) pendingListRuns.delete(pendingKey);
-    splitButtonRuns.finish(run.identity, token, phase, reason);
+    if (view.list && pageURLIdentity(href) !== pageURLIdentity(location.href)) splitButtonRuns.clear(run.identity, token);
+    else splitButtonRuns.finish(run.identity, token, phase, reason);
     repaintSplitButtons();
     onUrlChange();
     if (phaseAnnouncementToken === token) {
@@ -1461,7 +1470,7 @@ function onUrlChange() {
   if (location.href === lastUrl) return;
   hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
-    clearListBatchResult();
+    if (listRun?.summary !== undefined && pageURLIdentity(listRun.href) === pageURLIdentity(lastUrl)) clearListBatchResult();
     dismissFailureNotice();
     pendingFailureNotice = null;
   }
