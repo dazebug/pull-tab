@@ -656,7 +656,7 @@ document.addEventListener('click', scheduleListSelectionCount, true);
 const buttonRevisions = new Map();
 const buttonDrawings = new WeakMap();
 const commandViews = new WeakMap();
-const notePredecessors = new Map();
+
 
 function buttonRevision(kind) {
   return buttonRevisions.get(kind) ?? 0;
@@ -666,28 +666,21 @@ function invalidateButtons(kind) {
   buttonRevisions.set(kind, buttonRevision(kind) + 1);
 }
 
-function rememberNotePredecessors(kind, { oldValue, newValue }) {
+function moveNoteSlots(kind, { oldValue, newValue }) {
   const { defaults } = BUTTON_KINDS[kind];
-  const fingerprints = value => readStoredButtons(value, defaults).map(buttonFingerprint);
-  const before = new Map(fingerprints(oldValue).entries());
-  const after = new Map(fingerprints(newValue).entries());
-  for (const [index, shown] of after) {
-    const match = [...before].find(([, candidate]) => candidate === shown);
-    if (match) {
-      before.delete(match[0]);
-      after.delete(index);
-    }
-  }
-  const predecessors = notePredecessors.get(kind) ?? new Map();
-  notePredecessors.set(kind, predecessors);
-  for (const [index, shown] of after) {
-    if (!before.has(index)) continue;
-    predecessors.set(shown, before.get(index));
-    before.delete(index);
-    after.delete(index);
-  }
-  if (before.size === 1 && after.size === 1) {
-    predecessors.set(after.values().next().value, before.values().next().value);
+  const fingerprints = value => new Set(readStoredButtons(value, defaults).map(buttonFingerprint));
+  const before = fingerprints(oldValue);
+  const after = fingerprints(newValue);
+  const removed = [...before].filter(shown => !after.has(shown));
+  const added = [...after].filter(shown => !before.has(shown));
+  if (removed.length !== 1 || added.length !== 1) return;
+  for (const [key, slot] of noteSlots) {
+    if (slot.kind !== kind || slot.shown !== removed[0]) continue;
+    const destination = splitButtonIdentity(slot.target, kind, added[0]);
+    if (noteSlotText(noteSlots.get(destination))) continue;
+    noteSlots.delete(key);
+    slot.shown = added[0];
+    noteSlots.set(destination, slot);
   }
 }
 
@@ -696,7 +689,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   const kinds = Object.keys(BUTTON_KINDS).filter(kind => Object.hasOwn(changes, BUTTON_KINDS[kind].storageKey));
   if (!kinds.length) return;
   for (const kind of kinds) {
-    rememberNotePredecessors(kind, changes[BUTTON_KINDS[kind].storageKey]);
+    moveNoteSlots(kind, changes[BUTTON_KINDS[kind].storageKey]);
     invalidateButtons(kind);
   }
   return tryInsertButton();
@@ -709,23 +702,10 @@ function visibleButtonEntries(kind, buttons) {
     : entries;
 }
 
-function findNoteDraft(view, target) {
-  const predecessors = notePredecessors.get(view.kind);
-  const seen = new Set();
-  for (let shown = view.shown; shown !== undefined && !seen.has(shown); shown = predecessors?.get(shown)) {
-    const identity = splitButtonIdentity(target, view.kind, shown);
-    if (noteDrafts.has(identity)) return identity;
-    seen.add(shown);
-  }
-  return null;
-}
-
 function focusReplacement(view, caret, views) {
   const matches = views.filter(candidate => candidate.shown === view.shown && (!caret || candidate.caret));
   const matching = matches.find(candidate => candidate.index === view.index) ?? matches[0];
-  const paired = caret && views.find(candidate => candidate.caret
-    && notePredecessors.get(view.kind)?.get(candidate.shown) === view.shown);
-  const control = caret ? (matching ?? paired)?.caret : matching?.body;
+  const control = caret ? matching?.caret : matching?.body;
   (control && !control.disabled ? control : optionsCanAnchors.get(`options:${view.kind}`))?.focus();
 }
 
@@ -986,8 +966,19 @@ const splitButtonRuns = createSplitButtonRuns();
 const drawnSplitButtons = new Set();
 // What a closed or failed popover leaves typed, by the identity of the page it was opened for, for the
 // next time it opens
-const noteDrafts = new Map();
+const noteSlots = new Map();
 let notePopover = null;
+
+function noteSlot(target, kind, shown) {
+  const key = splitButtonIdentity(target, kind, shown);
+  if (!noteSlots.has(key)) noteSlots.set(key, { target, kind, shown, text: '', origin: shown });
+  return noteSlots.get(key);
+}
+
+function noteSlotText(slot) {
+  if (slot && notePopover?.slot === slot && !notePopover.sending) return notePopover.input.value;
+  return slot?.text ?? '';
+}
 
 // A header or list button around its body. Returns the node to insert: the body, or the split button.
 //
@@ -1135,7 +1126,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       };
       batch = { items: [], refusal };
     } else {
-      if (popover) startNoteSend(popover);
+      if (popover) startNoteSend(popover, typed);
       repaintSplitButtons();
       if (view.phaseNode) announcePhase(tr('ext.button.phase.busy'));
       try {
@@ -1281,8 +1272,8 @@ function openNotePopover(view) {
   input.placeholder = tr('ext.claudeNote.placeholder');
   input.setAttribute('aria-label', tr('ext.claudeNote.input'));
   input.className = 'terminal-note-input';
-  const draftIdentity = findNoteDraft(view, target);
-  input.value = noteDrafts.get(draftIdentity) ?? '';
+  const slot = noteSlot(target, view.kind, view.shown);
+  input.value = slot.text;
   const send = document.createElement('button');
   send.type = 'button';
   send.textContent = tr('ext.claudeNote.send');
@@ -1299,7 +1290,7 @@ function openNotePopover(view) {
   if (view.before.length) root.append(noteBeforeList(view.before));
   root.append(row, status);
 
-  const popover = { view, caret: view.caret, target, identity, draftIdentity, root, input, send, status, sending: false };
+  const popover = { view, caret: view.caret, target, identity, slot, initialText: slot.text, root, input, send, status, sending: false };
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
@@ -1447,7 +1438,10 @@ function syncNoteSend(popover) {
   popover.send.disabled = off;
 }
 
-function startNoteSend(popover) {
+function startNoteSend(popover, typed) {
+  popover.sentOrigin = typed === popover.initialText ? popover.slot.origin : popover.slot.shown;
+  popover.slot.text = '';
+  popover.initialText = '';
   popover.sending = true;
   popover.input.readOnly = true;
   popover.send.textContent = '⏳';
@@ -1458,14 +1452,24 @@ function startNoteSend(popover) {
 // A list note closes so the summary is visible. Only success clears the draft.
 // Detail failures leave the original popover open for the inline notice.
 function settleNoteSend(popover, phase, typed) {
-  popover.sending = false;
+  const sending = popover.sending;
   if (notePopover === popover && (popover.view.list || phase === 'done')) closeNotePopover();
-  if (phase === 'done') {
-    noteDrafts.delete(popover.identity);
-    noteDrafts.delete(popover.draftIdentity);
-    return;
+  popover.sending = false;
+  if (phase === 'done') return;
+  if (sending && notePopover !== popover) {
+    const slot = noteSlotText(popover.slot)
+      ? noteSlot(popover.target, popover.view.kind, popover.sentOrigin)
+      : popover.slot;
+    if (!noteSlotText(slot)) {
+      slot.text = typed;
+      slot.origin = popover.sentOrigin;
+      if (notePopover?.slot === slot && !notePopover.sending) {
+        notePopover.input.value = typed;
+        notePopover.initialText = typed;
+        syncNoteSend(notePopover);
+      }
+    }
   }
-  noteDrafts.set(popover.identity, typed);
   if (notePopover !== popover) return;
   popover.input.readOnly = false;
   popover.send.textContent = failureControls.send();
@@ -1476,9 +1480,10 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   const popover = notePopover;
   if (!popover) return;
   notePopover = null;
-  if (popover.input.value) noteDrafts.set(popover.identity, popover.input.value);
-  else noteDrafts.delete(popover.identity);
-  if (popover.draftIdentity !== popover.identity) noteDrafts.delete(popover.draftIdentity);
+  if (!popover.sending && popover.input.value !== popover.initialText) {
+    popover.slot.text = popover.input.value;
+    popover.slot.origin = popover.slot.shown;
+  }
   popover.onSizeChange.disconnect();
   popover.root.remove();
   document.removeEventListener('pointerdown', popover.onPointerDown, true);
