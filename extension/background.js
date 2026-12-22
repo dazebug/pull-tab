@@ -355,11 +355,29 @@ function loadedExtensionVersion() {
   return chrome.runtime.getManifest().version_name ?? 'unknown';
 }
 
+async function injectOpenTabs({ matches, css, js }) {
+  for (const { id, discarded } of await chrome.tabs.query({ url: matches })) {
+    if (discarded || id == null) continue;
+    const target = { tabId: id };
+    void (async () => {
+      const [probe] = await chrome.scripting.executeScript({
+        target, func: () => (typeof contentLifetime !== 'undefined' && !contentLifetime.signal.aborted) ||
+          Array.from(document.querySelectorAll('.terminal-note-popover input:not(.terminal-note-input)'))
+            .some(input => input.value !== ''),
+      });
+      if (probe?.result) return;
+      if (css?.length) await chrome.scripting.insertCSS({ target, files: css });
+      if (js?.length) await chrome.scripting.executeScript({ target, files: js });
+    })().catch(() => {});
+  }
+}
+
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason !== 'install' && reason !== 'update') return;
   chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, {
     action: 'hello', extension_version: loadedExtensionVersion(),
   }).catch(() => {});
+  for (const rule of chrome.runtime.getManifest().content_scripts ?? []) injectOpenTabs(rule).catch(() => {});
 });
 
 // Hand one command to the app and interpret only the command outcome. Locale metadata may still be

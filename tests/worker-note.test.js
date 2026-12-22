@@ -435,3 +435,38 @@ test('execution sends the loaded version rather than content-supplied metadata',
   await worker.dispatch({ ...click(kind, button), extension_version: 'override' });
   assert.equal(worker.native()[0]?.message.extension_version, version);
 });
+
+test('reload injects manifest files independently and skips sleeping or ready tabs', async () => {
+  const rule = { matches: ['https://github.com/*/*'], css: ['page.css'], js: ['defaults.js', 'content.js'] };
+  const calls = [];
+  const worker = loadWorker({ manifest: { content_scripts: [rule] } });
+  worker.get('chrome').tabs.query = async query => {
+    assert.deepEqual(JSON.parse(JSON.stringify(query)), { url: rule.matches });
+    return [1, 2, 3, 4, 5, 6].map(id => ({ id, discarded: id === 2 }));
+  };
+  worker.get('chrome').scripting.executeScript = async ({ target, files, func }) => {
+    calls.push([target.tabId, files ? Array.from(files) : 'probe']);
+    if (target.tabId === 3) return [{ result: true }];
+    if (target.tabId === 4) throw Error('tab closed');
+    if (target.tabId === 5) return new Promise(() => {});
+    if (target.tabId === 6) return [{ result: vm.runInNewContext(`(${func})()`, {
+      document: { querySelectorAll(selector) {
+        assert.equal(selector, '.terminal-note-popover input:not(.terminal-note-input)');
+        return [{ value: 'unsaved legacy note' }];
+      } },
+    }) }];
+    return [{ result: false }];
+  };
+  worker.get('chrome').scripting.insertCSS = async ({ target, files }) => {
+    calls.push([target.tabId, Array.from(files)]);
+  };
+  worker.install('chrome_update');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, []);
+  for (const reason of ['install', 'update']) {
+    worker.install(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [[1, 'probe'], [3, 'probe'], [4, 'probe'], [5, 'probe'], [6, 'probe'], [1, rule.css], [1, rule.js]]);
+    calls.length = 0;
+  }
+});

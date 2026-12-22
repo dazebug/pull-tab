@@ -1147,6 +1147,7 @@ function createSplitButtonRuns() {
   const runs = new Map();
   let lastToken = 0;
   return {
+    busyIdentities: () => [...runs].filter(([, run]) => run.phase === 'busy').map(([identity]) => identity),
     phaseOf: identity => runs.get(identity)?.phase ?? null,
     tokenOf: identity => runs.get(identity)?.token,
     reasonOf: identity => runs.get(identity)?.reason ?? null,

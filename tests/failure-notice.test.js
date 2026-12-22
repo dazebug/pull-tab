@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { inlineStyle } = require('./style-double.js');
 const { catalogueBackend } = require('./chrome-messages.js');
 
-function page(sendMessage) {
+function page(sendMessage, sharedDocument, href = 'https://github.com/o/r/pull/7') {
   let focused;
   class Element {
     constructor(tag) {
@@ -47,17 +47,30 @@ function page(sendMessage) {
     replaceWith(node) { this.replacement = node; }
   }
   const storageListeners = [];
-  const body = new Element('body');
+  const body = sharedDocument?.body ?? new Element('body');
   const documentEvents = {};
   const windowEvents = {};
-  const bind = events => (type, listener) => (events[type] ??= []).push(listener);
+  const intervals = new Set(), timers = new Set(), observers = new Set();
+  let nextTimer = 0;
+  const schedule = set => () => { set.add(++nextTimer); return nextTimer; };
+  const unbind = events => (type, listener) => {
+    events[type] = (events[type] ?? []).filter(candidate => candidate !== listener);
+  };
+  const bind = events => (type, listener, options) => {
+    (events[type] ??= []).push(listener);
+    options?.signal?.addEventListener('abort', () => {
+      unbind(events)(type, listener);
+    }, { once: true });
+  };
   const context = vm.createContext({
-    document: { body, get activeElement() { return focused; }, set activeElement(node) { focused = node; }, querySelector: () => null, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
-    window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
-    location: { href: 'https://github.com/o/r/pull/7' },
-    history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
+    document: sharedDocument ?? { body, dispatchEvent(event) { for (const listener of documentEvents[event.type] ?? []) listener(event); }, get activeElement() { return focused; }, set activeElement(node) { focused = node; }, querySelector: () => null, querySelectorAll: () => [], documentElement: Object.assign(new Element('html'), { clientWidth: 900, clientHeight: 700 }), createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener: unbind(documentEvents) },
+    window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener: unbind(windowEvents) },
+    location: { href },
+    history: {}, MutationObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
+    ResizeObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
     chrome: { storage: { onChanged: { addListener: fn => storageListeners.push(fn) } }, runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
-    console: { error() {}, warn() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
+    console: { error() {}, warn() {} }, URL, TextEncoder, AbortController, Event, setInterval: schedule(intervals), setTimeout: schedule(timers),
+    clearInterval: id => intervals.delete(id), clearTimeout: id => timers.delete(id),
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
   for (const name of ['i18n.js', 'defaults.js', 'layout.js', 'content.js']) {
@@ -65,7 +78,7 @@ function page(sendMessage) {
   }
   const run = source => vm.runInContext(source, context);
   run("drawnSplitButtons.add(view); view.action = 'execute_command';");
-  return { run, context, body, Element, storageListeners, documentEvents, windowEvents, focused: () => focused };
+  return { run, context, body, Element, storageListeners, documentEvents, windowEvents, intervals, timers, observers, focused: () => focused };
 }
 
 const press = (run, keyboard = false) => run(
@@ -2941,3 +2954,144 @@ for (const replacement of ['duplicate', 'rename', 'known duplicate']) {
     });
   }
 }
+
+test('two handovers preserve ordered drafts and stop the old script without duplicate sends', async () => {
+  let requests = 0;
+  const send = async () => { requests++; return { success: true }; };
+  let old = page(send);
+  const first = old;
+  const doc = old.context.document;
+  doc.querySelectorAll = selector => doc.body.children.filter(node =>
+    selector.split(', ').some(part => part === '.' + node.className));
+  const button = savedButton('draft');
+  for (let i = 0; i < 2; i++) {
+    old.context.configs = [button];
+    old.run("document.body.append(configuredGroup('pr', configs))");
+    if (i === 0) {
+      old.run(`
+        view.caret = document.createElement('button'); view.before = [];
+        view.shown = buttonFingerprint(configs[0]);
+        openNotePopover(view);
+        notePopover.drafts.push({ shown: 'earlier', text: 'first' }, { shown: 'middle', text: 'second' });
+        notePopover.input.value = 'third';
+      `);
+      old.run("document.dispatchEvent(new Event('pull-tab-content-handover'))");
+      assert.equal(old.run('contentLifetime.signal.aborted'), false);
+      assert.ok(old.run('notePopover'));
+    }
+    old.run('contentTimeout(() => {}, 10)');
+    const oldDocumentListeners = Object.values(first.documentEvents).flat();
+    delete old.context.chrome.runtime.id;
+    const next = page(send, doc);
+    const remaining = Object.values(first.documentEvents).flat();
+    assert.equal(oldDocumentListeners.filter(listener => remaining.includes(listener)).length, 0);
+    assert.equal(Object.values(old.windowEvents).flat().length, 0);
+    assert.deepEqual([old.intervals.size, old.timers.size, old.observers.size], [0, 0, 0]);
+    assert.equal(old.run('contentLifetime.signal.aborted'), true);
+    assert.equal(old.run('notePopover'), null);
+    assert.equal(next.run('notePopover'), null);
+    assert.deepEqual(JSON.parse(next.run('JSON.stringify([...noteDrafts.values()].flat().map(entry => entry.text))')),
+      ['first', 'second', 'third']);
+    assert.equal(doc.querySelectorAll('.terminal-button-group').length, 0);
+    old = next;
+  }
+  old.context.configs = [button];
+  const group = old.run("configuredGroup('pr', configs)");
+  doc.body.append(group);
+  const [bodyButton, caret] = group.children.find(node => node.className === 'terminal-split-btn').children;
+  caret.events.click(realClick);
+  assert.equal(old.run('notePopover.input.value'), 'third');
+  old.run('closeNotePopover({ restoreFocus: false })');
+  await bodyButton.events.click(realClick);
+  assert.equal(doc.querySelectorAll('.terminal-button-group').length, 1);
+  assert.equal(requests, 1);
+});
+
+test('handover keeps pending detail, note and list outcomes without resending or drawing late answers', async () => {
+  for (const kind of ['detail', 'note', 'list']) {
+    const old = kind === 'list' ? listPage() : page();
+    let requests = 0;
+    let reply;
+    old.context.chrome.runtime.sendMessage = () => {
+      requests++;
+      return new Promise(resolve => { reply = resolve; });
+    };
+    let pending;
+    if (kind === 'note') {
+      pending = old.run(`
+        view.caret = document.createElement('button'); view.before = [];
+        openNotePopover(view); notePopover.input.value = 'sending draft';
+        submitNote(notePopover);
+      `);
+    } else if (kind === 'list') {
+      pending = old.run("runSplitButton({ ...view, list: true, kind: 'pr-list', action: LIST_BATCH_ACTION }, { target: pageTargetOfUrl(location.href) })");
+    } else pending = press(old.run);
+    assert.equal(requests, 1, kind);
+    delete old.context.chrome.runtime.id;
+    const next = page(() => { requests++; }, old.context.document, old.context.location.href);
+    assert.equal(old.run('contentLifetime.signal.aborted'), true);
+    if (kind === 'list') {
+      assert.equal(next.run('currentListRun().refusal.failure_code'), 'app_reply_lost');
+      assert.match(old.summaryAnchor.summary.textContent, /Could not confirm/i);
+    } else {
+      assert.equal(next.run('inheritedNotices[0].failure.failure_code'), 'app_reply_lost');
+      if (kind === 'note') assert.equal(next.run('[...noteDrafts.values()].flat()[0].text'), 'sending draft');
+      await next.run('tryInsertButton()');
+      assert.equal(next.run('failureNotice.failure.failure_code'), 'app_reply_lost');
+    }
+    const before = next.body.textContent;
+    reply({ success: true });
+    await pending;
+    assert.equal(next.body.textContent, before, kind);
+    assert.equal(requests, 1, kind);
+  }
+});
+
+test('handover ignores malformed payloads and only removes legacy controls', () => {
+  const old = page();
+  const doc = old.context.document;
+  const nodes = ['terminal-button-group', 'terminal-split-btn', 'terminal-list-btn-row', 'terminal-list-checkbox',
+    'terminal-note-popover', 'terminal-failure-notice']
+    .map(className => Object.assign(new old.Element('div'), { className }));
+  doc.body.append(...nodes);
+  doc.querySelectorAll = selector => nodes.filter(node => selector.split(', ').includes('.' + node.className));
+  doc.addEventListener('pull-tab-content-handover', () => {
+    doc.documentElement.dataset.pullTabHandover = JSON.stringify({
+      drafts: [['location', [{ shown: 'fake', text: 123 }]]], unknown: [], listUnknown: true,
+    });
+  });
+  const next = page(() => assert.fail('handover must not send'), doc);
+  assert.equal(next.run('noteDrafts.size'), 0);
+  assert.equal(next.run('inheritedNotices.length'), 0);
+  assert.deepEqual(nodes.map(node => node.isConnected), [false, false, false, false, true, true]);
+});
+
+
+test('handover retains a visible unknown outcome without carrying page-supplied error text', async () => {
+  const old = page(async () => ({ success: false, failure_code: 'app_reply_lost', error: 'private raw text' }));
+  await press(old.run);
+  assert.ok(old.run('failureNotice'));
+  delete old.context.chrome.runtime.id;
+  const next = page(() => assert.fail('handover must not send'), old.context.document);
+  await next.run('tryInsertButton()');
+  assert.match(next.run('failureNotice.root.textContent'), /Could not confirm/i);
+  assert.doesNotMatch(next.run('failureNotice.root.textContent'), /private raw text/);
+});
+
+test('handover preserves drafts on a page with no button target', () => {
+  const old = page();
+  old.run("noteDrafts.set('other page', [{ shown: 'fingerprint', text: 'draft' }])");
+  delete old.context.chrome.runtime.id;
+  const next = page(undefined, old.context.document, 'https://github.com/settings/profile');
+  assert.equal(next.run('pageTargetOfUrl(location.href)'), null);
+  assert.equal(next.run("noteDrafts.get('other page')?.[0].text"), 'draft');
+});
+
+test('handover preserves a long unsent draft and the drafts beside it', () => {
+  const old = page();
+  old.run("noteDrafts.set('page', [{ shown: 'first', text: 'x'.repeat(4097) }, { shown: 'second', text: 'kept' }])");
+  delete old.context.chrome.runtime.id;
+  const next = page(undefined, old.context.document);
+  assert.equal(next.run("noteDrafts.get('page')?.[0].text.length"), 4097);
+  assert.equal(next.run("noteDrafts.get('page')?.[1].text"), 'kept');
+});

@@ -32,7 +32,7 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 |---|---|---|
 | 1 | 옛/새 앱에서 목록 8건·응답·Claude 전달 중 설치하고 두 rename 전후 클릭 | 두 종료, 응답과 전달, PID, 명령 수, 상한, LaunchServices 지연과 open 재시도 |
 | 2 | 앱만 변경/확장 변경, 첫 설치·개발용·두 프로필·Chrome 재시작, Chrome 111과 최신의 ↻ | 버전, 시각, 주의 및 해제, onInstalled reason |
-| 3 | 활성·잠든·얼어 있는 30탭, 이동과 함께 ↻ 두 번, 5350bfc에서도 비교 | 한 벌의 버튼, 카드 오류, 클릭당 요청, 초안과 미확인, 구형 재삽입과 한 번 새로고침 분기 |
+| 3 | 활성·잠든·얼어 있는 30탭, 이동과 함께 ↻ 두 번, 5350bfc에서도 비교 | 5350bfc · 새 버전 → 새 버전: 한 벌, 클릭당 한 건, 초안과 미확인 보존. 30탭(얼린 탭 1, 잠든 탭 2) 한 벌. 새로고침하는 순간 이동 중이던 탭은 카드에 중복 선언 오류가 남고 버튼은 한 벌. |
 | 4 | manifest CSS와 재주입 CSS로 ↻·SPA 이동·일반 탐색 | 구형 CSS 잔류와 cascade. 시트 제거·이름 공간 변경은 범위 밖 |
 | 5 | 앱 5개 언어와 README 4개 | 줄바꿈, 키보드·화면 읽기, 기존 문제와 동시 표시 |
 
@@ -70,7 +70,7 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
 | 1 | Drain accepted work and stage the installer swap | Lifecycle | (a) immediate termination (b) cold-start race | install.sh · uninstall.sh · tools/install-app.sh · tests/install-swap.test.js · app/Sources/App/{main,AppDelegate,HostServer,Settings,SetupWindowController}.swift · app/Sources/Core/ClaudeInjector.swift · app/Tests/ · app/e2e.sh | main에 합쳐진 앱·실패/설정 요청 계약 | (a) claimed, (b) claimed | `bash .git/build-drain.sh` → exit 0, Build complete. `xcrun xctest -XCTest AppTests.WorkDrainTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 0, 4 tests. `xcrun xctest -XCTest AppTests.LocaleRestartTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 1, 11 tests, the fixture helper could not bind. `xcrun xctest -XCTest AppTests.HostProtocolTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 1, 22 tests, creating the socket failed: Operation not permitted. `node --test` → exit 0, 530 tests passed. `node --test tests/install-swap.test.js` → exit 0, 9 tests passed. | |
 | 2 | Build the extension identity, receive hello and render the warning | Compatibility | — | app/{build,verify-bundle,e2e}.sh · app/Sources/App/{Installer,HostServer,Settings,SetupWindowPresentation,SetupWindowSharedPanel,SetupWindowController}.swift · app/Sources/App/Resources/*.lproj/Localizable.strings · extension/background.js · app/Tests/ · tests/worker-*.js | 1의 HostServer admission/응답 계약 | claimed | `node --test` → 0, 602 tests. `node tools/check-locales.js` → 0, 5 catalogues. `bash .git/build-drain.sh` → 0, 0 tests. `xcrun xctest -XCTest AppTests.ExtensionVersionEvidenceTests <bundle>` → 0, 2 tests. `xcrun xctest -XCTest AppTests.SetupWindowSharedPanelTests/testExtensionWarningLaysOutWithOnePrimaryActionInAllLocales <bundle>` → 0, 1 test. `xcrun xctest -XCTest AppTests.SettingsRequestTests/testHelloBypassesExecutionAndPreservesRequestEvidence <bundle>` → 1, 1 test. `xcrun xctest -XCTest AppTests.HostProtocolTests/testServeUsesHandleRequestOutputAndRecordsContact <bundle>` → 1, 1 test. | |
-| 3 | Reinject open tabs and transfer draft and uncertainty | Content lifecycle | (a) stale UI (b) duplicate injection (c) state loss | extension/{background,content,layout,defaults,i18n}.js · extension/page.css · tests/{worker-*,failure-notice.test,buttons.test}.js | 2의 onInstalled 진입점, 3∼5번 선행 확장 | todo | | |
+| 3 | Reinject open tabs and transfer draft and uncertainty | Content lifecycle | (a) stale UI (b) duplicate injection (c) state loss | extension/{background,content,layout,defaults,i18n}.js · extension/page.css · tests/{worker-*,failure-notice.test,buttons.test}.js | 2의 onInstalled 진입점, 3∼5번 선행 확장 | claimed | | |
 | 4 | Describe the update and record decisions | Documentation | — | install.sh · README.md · README.ko.md · README.ja.md · README.zh-Hant.md · CLAUDE.md · docs/context/ | 1∼3의 확정 동작 및 실측 | todo | | |
 
 승격과 커밋은 1 → 2 → 3 → 4. HostServer, worker, installer의 공유 파일은 순차로 편집하고 각 승격의 diff에 해당 항목만 담는다.
@@ -103,10 +103,10 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 
 | 요소 | 교체 규칙 |
 |---|---|
-| 열린 메모 | 자리·버튼 지문·글·커서를 이월. 같은 버튼에 복원하고, 짝이 없으면 메모를 보존 |
+| 열린 메모 | 메모 칸을 닫고 자리별 버튼 지문·글·순서를 보존. 같은 버튼의 ▾에서 읽음 |
 | 결과 미확인, 아직 대기 중인 실행 | 미확인으로 이월. 내장 문구만 표시. 재전송 없음 |
 | 확정 성공·실패, 목록 체크, 기타 안내 | 폐기 |
-| 신호를 모르는 구형 UI | 버튼 요소만 제거. 메모와 안내는 그대로 닫을 수 있게 둠 |
+| 신호를 모르는 구형 UI | 버튼 묶음 · 단추 · 목록 행 · 목록 체크박스를 제거. 구형 메모 칸에 글이 있는 탭은 주입하지 않음 |
 
 ## 결정 원장
 
@@ -125,9 +125,9 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 | D10 | 드라이버 | 확장 지문 | 번들 복사 후 서명 전, 정렬한 상대 경로의 shasum -a 256 출력 줄을 다시 해시하여 앞 8자리 사용. 원본 manifest 유지 | app/build.sh:31∼38 | |
 | D11 | 드라이버 | 버전 증거 | hello와 모든 실행에 로드된 version_name 또는 unknown. 버전 없는 실행은 레거시. 마지막 관측은 버전과 시각 한 쌍. 깨진 프레임과 설정 요청은 버전 기록 유지. hello만 lastRequestAt 제외, 실행 큐 밖에서 답하고 실패는 무음 | 후속 안내는 열린 뒤 수신 시각만 비교 | Chrome 재시작 후 첫 실행 전까지 주의가 남을 수 있고 ↻도 무해함을 문서화 |
 | D12 | 드라이버 | 주의 문구 | warning 사용. 기존 확장 페이지 열기 문구가 있으면 키 재사용. 일본어 제목 확정 | 옛 확장도 실행 가능 | |
-| D13 | 드라이버 | 열린 탭 주입 | manifest 목록 그대로, 탭당 실행 확인 한 번. 문서 ID와 예약 없음. 탐색 경쟁에서 최상위 const 충돌이 두 번째 사본을 막는다. 잠든 탭 제외, 얼어 있는 탭은 독립 처리 | extension/manifest.json · extension/background.js | 카드 오류 실측 |
-| D14 | 드라이버 | 넘겨받기 | 읽기 완료 뒤 한 동기 구간에서 DOM 이벤트 → runtime?.id 없는 옛 스크립트만 observer·타이머·이벤트·늦은 답을 중지하고 JSON을 남긴 뒤 자기 요소 제거 → 평소 그리기 함수 사용. DOM에서 상태 역추적 금지 | 초안과 미확인만 이월 | 페이지가 JSON을 꾸밀 수 있으므로 글은 채우기만 하고 미확인은 내장 문구만 표시 |
-| D15 | 드라이버 | 신호 이전 버전과 CSS | 옛 버튼만 제거. 5350bfc가 다시 그리면 해당 탭 주입 대신 이번 업데이트만 탭 한 번 새로고침. CSS는 뒤에 삽입하고 제거·이름 공간 변경 없음 | 구형 메모와 안내는 기존 × 유지 | 구형 observer와 시트 잔류 실측 |
+| D13 | 드라이버 | 열린 탭 주입 | manifest 목록 그대로, 탭당 실행 확인 한 번. 문서 ID와 예약 없음. 탐색 경쟁에서 최상위 const 충돌이 두 번째 사본을 막는다. 잠든 탭 제외, 얼어 있는 탭은 독립 처리 | 문서 ID 고정 · 스타일 먼저 · 늦춘 확인은 카드 오류를 없애지 못해 채택하지 않음(실측) | 카드 오류 실측 |
+| D14 | 드라이버 | 넘겨받기 | 첫 그리기 전 한 동기 구간에서 DOM 이벤트 → runtime?.id 없는 옛 스크립트만 observer·타이머·이벤트·늦은 답을 중지하고 JSON을 남긴 뒤 자기 요소 제거 → 평소 그리기 함수 사용. DOM에서 상태 역추적 금지 | 열린 칸은 닫고 초안과 미확인만 이월. 커서·초점 미이월 | 페이지가 JSON을 꾸밀 수 있으므로 글은 채우기만 하고 미확인은 내장 문구만 표시 |
+| D15 | 드라이버 | 신호 이전 버전과 CSS | 옛 버튼 묶음 · 단추 · 목록 행 · 목록 체크박스를 제거. 구형 메모 칸에 글이 있는 탭은 주입하지 않음. CSS는 뒤에 삽입하고 제거·이름 공간 변경 없음 | 5350bfc · daf9d91 · b5aa6a9 · 현재 트리의 PR과 이슈 목록에서 6초 대기 및 GitHub 내 이동 뒤 구형 재삽입과 오류 없음 | 시트 잔류 실측 |
 | D16 | 드라이버 | 착수 시점 | 앱 쪽 두 PR이 머지되어 작업 항목 1은 바로 시작한다. 2∼4는 확장 PR 머지 뒤에 시작한다 | 배정 r1 | |
 
 ## 전수 소탕 표
