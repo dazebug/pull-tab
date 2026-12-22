@@ -32,7 +32,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Older extensions cannot explain the rejection, so the window opens automatically.
-        // The headless server never creates this delegate, so e2e does not open a window.
         ClaudeInputGuidance.present = { [weak self] blocker in
             DispatchQueue.main.async { self?.showSetupWindowInForeground(claudeBlocker: blocker) }
         }

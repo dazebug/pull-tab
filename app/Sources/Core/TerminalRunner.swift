@@ -187,8 +187,8 @@ public enum ClaudeInputGuidance {
 }
 
 /// Puts rejection and explanation through **one door**, so that however many rejection sites
-/// appear, none of them can become "a ❌ with the reason nowhere" — the extension only sends the
-/// `error` string to the console (issue #29).
+/// appear, none of them can become "a ❌ with the reason nowhere" — an extension from before the
+/// failure notice only sends the `error` string to the console (issue #29).
 public func claudeInputRejection(_ blocker: ClaudeInputBlocker) -> TerminalError {
     if blocker.setupWindowCanHelp { ClaudeInputGuidance.present?(blocker) }
     return .claudeInputNotDeliverable(blocker)

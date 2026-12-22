@@ -987,20 +987,9 @@ function clickMatchesWhatWasShown(button, shown) {
   return shown === undefined || buttonFingerprint(button) === shown;
 }
 
-// What a mismatch reports, and where it goes.
-//
-// The content script inspects the `{success:false}` response and throws, but both click handlers
-// catch that throw, put a phase marker on the button (`Error!` / `❌`) and send the message to
-// `console.error`.
-// **No error text is drawn on a GitHub page at all** — the only strings a button ever shows are its
-// face, its tooltip and those phase markers.
-//
-// So this string is a diagnostic today, and it stays English — but it is not an ordinary
-// one, because it is written as an instruction to a user and it will become locale-dependent the
-// moment anything displays it. What that would take is not a translation: the message is composed in
-// the **service worker**, which draws nothing and has no render locale, so displaying it properly
-// means sending a message *id* to the content script and letting the side that knows the language
-// render it. That is a protocol change, and it is the trigger to revisit this.
+// The console's text for a mismatch, in English. Do not draw it on the page: the worker that
+// composes it has no render locale, so it sends `failure_code: 'button_changed'` along and the
+// content script draws the sentence for that code in the page's language (`FAILURE_COPY`).
 const BUTTON_CHANGED_ERROR =
   'This button no longer matches your saved settings — reload the page and try again.';
 
@@ -1273,8 +1262,7 @@ function readStoredMainBranch(raw) {
 
 // What the content script and the service worker read through: validate, say out loud what was
 // dropped, and fall back to the defaults only when nothing usable is left. The warning goes to the
-// console because that is where those two report anything at all (README troubleshooting says so);
-// the options page has a status line and says it there instead.
+// console; the options page has a status line and says it there instead.
 //
 // These two keep the fallback that the options page deliberately gives up. The options page must not
 // invent buttons, because whatever it shows is what the next Save records — inventing there rewrites

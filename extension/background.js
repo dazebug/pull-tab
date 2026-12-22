@@ -159,10 +159,8 @@ async function loadButtons(kind) {
 // The extension-icon path sends no *fingerprint* — nothing was drawn for it to disagree with — but it
 // does send a target, read from the tab when the icon was pressed, so it takes this same gate.
 //
-// Like `BUTTON_CHANGED_ERROR`, this is **not drawn anywhere**: the content script throws it and its
-// click handler turns it into `❌` plus a `console.error`. English, therefore — and on the
-// same trigger, since displaying it would mean sending an id from this worker, which has no render
-// locale, rather than a sentence.
+// Like `BUTTON_CHANGED_ERROR`, this is the console's text: the page draws its own sentence for the
+// `failure_code` that travels with it.
 const PAGE_CHANGED_ERROR = 'The page changed while this was running — reload and try again.';
 const LIST_SELECTION_CHANGED_ERROR =
   'The selected list rows changed while this was running — reload and try again.';
