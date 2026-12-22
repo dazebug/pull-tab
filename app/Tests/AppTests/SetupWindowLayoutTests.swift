@@ -81,7 +81,8 @@ final class SetupWindowLayoutTests: XCTestCase {
             slackHotKey: hotKey, loginItem: StubLoginItem(),
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
-            extensionFolderStatusProvider: { extensionFolder }
+            extensionFolderStatusProvider: { extensionFolder },
+            loginShellPathProvider: { "/bin/zsh" }
         ))
     }
 

@@ -106,10 +106,13 @@ final class SetupWindowSlackPane: NSView {
         ]
     }
 
+    private let loginShellPathProvider: () -> String
+
     init(
         state: SetupWindowSlackPaneState,
         target: AnyObject,
-        selectors: [SetupWindowSlackAction: Selector]
+        selectors: [SetupWindowSlackAction: Selector],
+        loginShellPathProvider: @escaping () -> String
     ) {
         precondition(
             SetupWindowSlackAction.allCases.allSatisfy { selectors[$0] != nil },
@@ -117,6 +120,7 @@ final class SetupWindowSlackPane: NSView {
         )
         actionTarget = target
         self.selectors = selectors
+        self.loginShellPathProvider = loginShellPathProvider
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -165,7 +169,7 @@ final class SetupWindowSlackPane: NSView {
         let cannotAppend: Bool
         if let folder, let message {
             let request = slackThreadRequest(link: previewLink.stringValue, workDirectory: folder, instruction: message)
-            cannotAppend = appendedClaudeOpeningMessage(request, loginShell: loginShellPath(),
+            cannotAppend = appendedClaudeOpeningMessage(request, loginShell: loginShellPathProvider(),
                                                        claudeIsExecutable: state.claudeIsExecutable) == nil
         } else {
             cannotAppend = false

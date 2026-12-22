@@ -216,7 +216,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
             .clearSlackHotKey: #selector(SlackPaneActionTarget.clearSlackHotKey),
             .slackLoginItemToggled: #selector(SlackPaneActionTarget.slackLoginItemToggled),
         ]
-        return (SetupWindowSlackPane(state: state, target: target, selectors: selectors), target, selectors)
+        return (SetupWindowSlackPane(state: state, target: target, selectors: selectors, loginShellPathProvider: { "/bin/zsh" }), target, selectors)
     }
 
     private func makeState(

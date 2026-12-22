@@ -42,9 +42,11 @@ final class SlackThreadSettingsTests: XCTestCase {
             Settings.toolExecutables = ["claude": false]
             let shortcut = StubSlackThreadHotKey()
             shortcut.combination = HotKeyCombination(keyCode: 8, modifiers: [.command, .control])
+            var loginShell = "/bin/zsh"
             let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
                 slackHotKey: shortcut, loginItem: StubLoginItem(),
-                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present }
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+                loginShellPathProvider: { loginShell }
             ))
             let window = try XCTUnwrap(controller.window)
             select("slack", in: window)
@@ -64,6 +66,14 @@ final class SlackThreadSettingsTests: XCTestCase {
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
             XCTAssertFalse(pane.previewLink.isHiddenOrHasHiddenAncestor, tag)
             XCTAssertEqual(warning?.isHiddenOrHasHiddenAncestor, true, tag)
+
+            if tag == "en" {
+                loginShell = "/bin/tcsh"
+                NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                XCTAssertTrue(pane.previewLink.isHiddenOrHasHiddenAncestor, loginShell)
+                XCTAssertEqual(warning?.isHiddenOrHasHiddenAncestor, false, loginShell)
+            }
         }
     }
 

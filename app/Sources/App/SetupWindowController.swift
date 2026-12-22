@@ -416,6 +416,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
     var cmuxPlacementNameFieldForTesting: NSTextField { githubPane.workspaceNameField }
 
+    private var loginShellPathProvider: () -> String = Core.loginShellPath
+
     private let testCommand: ShellPayload = "echo 'Pull Tab: connection OK'"
 
     convenience init(
@@ -425,7 +427,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         slackRequestFailure: Error? = nil,
         manifestStatusProvider: (() -> SetupWindowManifestStatus)? = nil,
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
-        effects: SetupWindowControllerEffects = .live
+        effects: SetupWindowControllerEffects = .live,
+        loginShellPathProvider: @escaping () -> String = Core.loginShellPath
     ) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 620),
@@ -445,6 +448,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         self.manifestStatusProvider = manifestStatusProvider
         self.extensionFolderStatusProvider = extensionFolderStatusProvider
         self.effects = effects
+        self.loginShellPathProvider = loginShellPathProvider
         if let openingBlocker { appendOpeningReason(.claudeInputRejected(blocker: openingBlocker, arrivalOrder: nextArrival())) }
         if let slackRequestFailure {
             lastSlackRequestFailure = slackRequestFailure
@@ -910,7 +914,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             state: makeGitHubState(environment), target: self, selectors: githubPaneSelectors
         )
         slackPane = SetupWindowSlackPane(
-            state: makeSlackState(), target: self, selectors: slackPaneSelectors
+            state: makeSlackState(), target: self, selectors: slackPaneSelectors,
+            loginShellPathProvider: loginShellPathProvider
         )
         for (identifier, view) in [
             ("panel.shared", sharedPanel as NSView),
