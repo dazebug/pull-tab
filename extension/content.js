@@ -704,27 +704,31 @@ function findButtonGroup(kind) {
 }
 
 const optionsCanAnchors = new Map();
-let canTooltip = null;
+let nameTip = null;
 
-function hideCanTooltip(anchor) {
-  if (!canTooltip || (anchor && anchor !== canTooltip.anchor)) return;
-  canTooltip.tip.remove();
-  canTooltip = null;
+function hideNameTip(anchor) {
+  if (!nameTip || (anchor && anchor !== nameTip.anchor)) return;
+  nameTip.tip.remove();
+  nameTip = null;
 }
 
-function showCanTooltip(anchor, name) {
-  hideCanTooltip();
+function showNameTip(anchor, name) {
+  hideNameTip();
   const tip = document.createElement('span');
-  applyElementLanguage(tip);
-  tip.className = 'terminal-can-tooltip';
+  if (anchor.lang) tip.lang = anchor.lang;
+  tip.className = 'terminal-name-tip';
   tip.setAttribute('aria-hidden', 'true');
   tip.textContent = name;
   document.body.append(tip);
+  nameTip = { anchor, tip };
+  positionNameTip(nameTip);
+}
+
+function positionNameTip({ anchor, tip }) {
   const bounds = anchor.getBoundingClientRect();
   const { width, height } = tip.getBoundingClientRect();
   tip.style.left = `${Math.max(0, Math.min(bounds.left, document.documentElement.clientWidth - width))}px`;
   tip.style.top = `${height + 6 <= bounds.top ? bounds.top - height - 6 : bounds.bottom + 6}px`;
-  canTooltip = { anchor, tip };
 }
 
 function createOptionsCan(kind) {
@@ -739,10 +743,10 @@ function createOptionsCan(kind) {
   icon.setAttribute('aria-hidden', 'true');
   can.append(icon);
   optionsCanAnchors.set(identity, can);
-  for (const event of ['mouseenter', 'focus']) can.addEventListener(event, () => showCanTooltip(can, canName));
-  for (const event of ['mouseleave', 'blur']) can.addEventListener(event, () => hideCanTooltip(can));
+  for (const event of ['mouseenter', 'focus']) can.addEventListener(event, () => showNameTip(can, canName));
+  for (const event of ['mouseleave', 'blur']) can.addEventListener(event, () => hideNameTip(can));
   onUserClick(can, async event => {
-    hideCanTooltip();
+    hideNameTip();
     closeNotePopover({ restoreFocus: false, showPending: false });
     dismissFailureNotice();
     const generation = pageGeneration;
@@ -788,23 +792,17 @@ function createCommandButton(config, index, kind) {
   button.className = `${className} terminal-command-button`;
   button.dataset.btnIndex = index;
   if (action === LIST_BATCH_ACTION) button.dataset.listKind = kind;
-  const textFace = isTextFace(face);
-  const buttonName = textFace ? face : config.label || face;
+  const buttonName = isTextFace(face) ? face : config.label || face;
   button.setAttribute('aria-label', buttonName);
+  if (BUTTON_KINDS[kind].presets.some(preset => [preset.name, preset.face, preset.description].includes(buttonName))) applyElementLanguage(button);
 
   const faceNode = document.createElement('span');
   faceNode.className = 'terminal-command-face';
   faceNode.textContent = face;
-  const catalogueTexts = BUTTON_KINDS[kind].presets.flatMap(
-    preset => [preset.name, preset.face, preset.description],
-  );
-  const catalogueFace = textFace && catalogueTexts.includes(face);
-  const catalogueLabel = config.label && catalogueTexts.includes(config.label);
-  if ((!textFace || catalogueFace) && (!config.label || catalogueLabel) && (catalogueFace || catalogueLabel)) {
-    applyElementLanguage(button);
-  } else if (catalogueFace) {
-    applyElementLanguage(faceNode);
-  }
+  button.addEventListener('focus', () => {
+    if (button.matches(':focus-visible') && faceNode.scrollWidth > faceNode.clientWidth) showNameTip(button, face);
+  });
+  button.addEventListener('blur', () => hideNameTip(button));
   const phaseNode = document.createElement('span');
   phaseNode.className = 'terminal-command-phase';
   phaseNode.setAttribute('aria-hidden', 'true');
@@ -960,6 +958,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
+  hideNameTip();
+  const announcePhase = message => announceButtonPhase(token, `${view.body.getAttribute('aria-label')}: ${message}`);
   let batchRun;
   let settled = false;
   try {
@@ -988,7 +988,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     } else {
       if (popover) startNoteSend(popover);
       repaintSplitButtons();
-      if (view.phaseNode) announceButtonPhase(token, tr('ext.button.phase.busy'));
+      if (view.phaseNode) announcePhase(tr('ext.button.phase.busy'));
       try {
         if (view.list) {
           const outcome = await sendListBatchMessage(run.message);
@@ -1016,10 +1016,9 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     else splitButtonRuns.finish(run.identity, token, phase, reason);
     repaintSplitButtons();
     onUrlChange();
-    if (phaseAnnouncementToken === token) {
-      if (phase === 'done' && page === pageGeneration && !view.list) announceButtonPhase(token, tr('ext.button.phase.done'));
-      else announceButtonPhase(null, '');
-    }
+    if (view.phaseNode && phase === 'done' && page === pageGeneration && !view.list) {
+      announcePhase(tr('ext.button.phase.done'));
+    } else if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
     if (popover) settleNoteSend(popover, phase, typed);
     if (failed && popover && notePopover === popover) {
       showNoteStatus(popover, '', true);
@@ -1448,7 +1447,7 @@ async function insertButtons() {
   if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
   if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
   forgetDetachedSplitButtons();
-  if (canTooltip && !canTooltip.anchor.isConnected) hideCanTooltip();
+  if (nameTip && !nameTip.anchor.isConnected) hideNameTip();
   for (const [identity, can] of optionsCanAnchors) if (!can.isConnected) optionsCanAnchors.delete(identity);
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
@@ -1494,7 +1493,7 @@ let pageGeneration = 0;
 function removeInsertedButtons() {
   pageGeneration += 1;
   closeNotePopover({ restoreFocus: false });
-  hideCanTooltip();
+  hideNameTip();
   optionsCanAnchors.clear();
   announceButtonPhase(null, '');
   document.querySelectorAll('.terminal-button-group').forEach(node => node.remove());
@@ -1509,7 +1508,7 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
-  hideCanTooltip();
+  hideNameTip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     closeNotePopover({ restoreFocus: false, showPending: false });
     const departing = pageURLIdentity(lastUrl);
@@ -1807,9 +1806,12 @@ function announceButtonPhase(token, message) {
   if (phaseAnnouncement.textContent !== message) phaseAnnouncement.textContent = message;
 }
 
-window.addEventListener('scroll', () => hideCanTooltip(), true);
+window.addEventListener('scroll', () => {
+  if (nameTip && nameTip.anchor === document.activeElement) positionNameTip(nameTip);
+  else hideNameTip();
+}, true);
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') hideCanTooltip();
+  if (event.key === 'Escape') hideNameTip();
 }, true);
 window.addEventListener('resize', () => placeFailureNotice());
 document.addEventListener('keydown', event => {

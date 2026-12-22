@@ -26,6 +26,7 @@ function page(sendMessage) {
     append(...nodes) { this.children.push(...nodes); }
     appendChild(node) { this.append(node); return node; }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
+    getAttribute(name) { return this.attributes?.[name] ?? null; }
     removeAttribute() {}
     addEventListener(type, listener) {
       const previous = this.events[type];
@@ -976,12 +977,12 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
     const [can] = groups[0].children;
     can.events.focus();
-    const tip = run('canTooltip.tip');
+    const tip = run('nameTip.tip');
     assert.equal(tip.attributes['aria-hidden'], 'true');
     can.events.blur();
     assert.equal(tip.isConnected, false);
     can.events.mouseenter();
-    const navigationTip = run('canTooltip.tip');
+    const navigationTip = run('nameTip.tip');
     context.location.href = 'https://github.com/';
     run('onUrlChange()');
     assert.equal(groups[0].isConnected, false);
@@ -989,6 +990,25 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
   }
 });
 
+
+test('scroll repositions the focused command name tip without dismissing it', () => {
+  const { run, context, windowEvents } = page();
+  const button = run("createCommandButton({face:'Full command name',command:'echo ok'},0,'pr')");
+  button.matches = selector => selector === ':focus-visible';
+  button.children[0].scrollWidth = 100;
+  button.children[0].clientWidth = 50;
+  context.document.activeElement = button;
+  button.events.focus();
+  const tip = run('nameTip.tip');
+  assert.equal(tip.style.top, '66px');
+
+  button.getBoundingClientRect = () => ({ left: 80, top: 120, bottom: 148 });
+  windowEvents.scroll.forEach(listener => listener({}));
+  assert.equal(tip.isConnected, true);
+  assert.equal(run('nameTip.tip'), tip);
+  assert.equal(tip.style.left, '80px');
+  assert.equal(tip.style.top, '86px');
+});
 
 test('the can tooltip dismisses on Escape, scrolling and anchor removal', async () => {
   const { run, documentEvents, windowEvents } = page(async () => ({ success: true }));
@@ -999,10 +1019,10 @@ test('the can tooltip dismisses on Escape, scrolling and anchor removal', async 
     async () => { can.remove(); await run("location.href = 'https://github.com/'; insertButtons()"); },
   ]) {
     can.events.mouseenter();
-    const tip = run('canTooltip.tip');
+    const tip = run('nameTip.tip');
     await dismiss();
     assert.equal(tip.isConnected, false);
-    assert.equal(run('canTooltip'), null);
+    assert.equal(run('nameTip'), null);
   }
 });
 
@@ -1684,7 +1704,7 @@ test('catalogue language marks translated controls and leaves user and GitHub te
   const note = run('notePopover.root');
   run("showFailureNotice('options:pr-list', { error:'Raw message' }, false)");
   const notice = run('failureNotice.root');
-  const translated = [can, count, custom.children[1], preset.children[0], run('canTooltip.tip'), note,
+  const translated = [can, count, custom.children[1], preset.children[0], run('nameTip.tip'), note,
     notice, summaryAnchor.summary, row.anchor.badge, run('failureAnnouncement'), run('phaseAnnouncement')];
   for (const element of translated) assert.equal(element.lang, 'en', element.className);
   for (const element of [group, checkbox, custom.children[0]]) assert.equal(element.lang, undefined, element.className);
@@ -1766,18 +1786,57 @@ test('an all-opened summary records missing rows at first paint and survives the
   }
 });
 
-test('command language requires catalogue text in both the face and description', () => {
+test('command language follows the accessible name', () => {
   const { run, context } = page();
   const preset = run('BUTTON_KINDS.pr.presets[0]');
-  for (const [face, label, bodyLang, faceLang] of [
-    [preset.face, preset.description, 'en', undefined],
-    [preset.face, 'Custom description', undefined, 'en'],
-    ['Custom face', 'Custom description', undefined, undefined],
-    ['📂', preset.description, 'en', undefined],
+  for (const [face, label, lang] of [
+    [preset.face, 'Custom description', 'en'],
+    ['Custom face', preset.description, undefined],
+    ['📂', preset.description, 'en'],
+    ['📂', 'Custom description', undefined],
   ]) {
     context.config = { face, label, command: 'echo ok' };
     const body = run("createCommandButton(config, 0, 'pr')");
-    assert.deepEqual([body.lang, body.children[0].lang], [bodyLang, faceLang], face);
+    assert.deepEqual([body.lang, body.children[0].lang], [lang, undefined], face);
+  }
+});
+
+test('only clipped keyboard-focused command names show a tip, which closes on execution', async () => {
+  for (const [keyboard, clipped] of [[true, true], [true, false], [false, true]]) {
+    const { run } = page(async () => ({ success: true }));
+    const button = run("createCommandButton({face:'Full command name',command:'echo ok'},0,'pr')");
+    button.matches = selector => selector === ':focus-visible' && keyboard;
+    button.children[0].scrollWidth = 100;
+    button.children[0].clientWidth = clipped ? 50 : 100;
+    button.events.focus?.();
+    const tip = run('nameTip?.tip');
+    assert.equal(tip?.textContent, keyboard && clipped ? 'Full command name' : undefined);
+    if (tip) {
+      assert.equal(tip.lang, undefined);
+      assert.equal(tip.attributes['aria-hidden'], 'true');
+      await button.events.click(trustedPress);
+      assert.equal(tip.isConnected, false);
+    }
+  }
+});
+
+test('overlapping detail runs announce each completion and retain the current status', async () => {
+  for (const success of [true, false]) {
+    const replies = [];
+    const timers = [];
+    const { run, context } = page(() => new Promise(resolve => replies.push(resolve)));
+    context.setTimeout = callback => timers.push(callback);
+    const first = run("createCommandButton({face:'First',command:'echo ok'},0,'pr')").events.click(trustedPress);
+    const second = run("createCommandButton({face:'Second',command:'echo ok'},1,'pr')").events.click(trustedPress);
+    const busy = run('phaseAnnouncement.textContent');
+    replies[0]({ success });
+    await first;
+    assert.equal(run('phaseAnnouncement.textContent'), success ? run("'First: ' + tr('ext.button.phase.done')") : busy);
+    assert.equal(busy, run("'Second: ' + tr('ext.button.phase.busy')"));
+    replies[1]({ success: true });
+    await second;
+    timers[0]();
+    assert.equal(run('phaseAnnouncement.textContent'), run("'Second: ' + tr('ext.button.phase.done')"));
   }
 });
 

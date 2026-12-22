@@ -247,11 +247,6 @@
   max-width: 160px;
 }
 
-.terminal-button-group[data-kind="repo"] > .terminal-command-button:focus-visible,
-.terminal-button-group[data-kind="repo"] > .terminal-split-btn:has(> .terminal-command-button:focus-visible) {
-  max-width: 480px;
-}
-
 .terminal-list-btn-row {
   margin-block-end: 8px;
 }
@@ -357,7 +352,7 @@
   height: 18px;
 }
 
-.terminal-can-tooltip {
+.terminal-name-tip {
   position: fixed;
   z-index: 2147483647;
   padding: 4px 8px;
@@ -366,6 +361,8 @@
   color: var(--fgColor-onEmphasis, #fff);
   font: 12px/1.5 -apple-system, sans-serif;
   pointer-events: none;
+  max-width: calc(100vw - 16px);
+  overflow-wrap: anywhere;
 }
 
 .terminal-note-status[data-problem="true"] {
@@ -423,7 +420,7 @@
     forced-color-adjust: none;
   }
 
-  .terminal-can-tooltip {
+  .terminal-name-tip {
     border: 1px solid CanvasText;
   }
 }
