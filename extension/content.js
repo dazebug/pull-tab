@@ -63,9 +63,22 @@ function createRepoButton(buttonConfig, index) {
 // Sending them as sources would let a message name its own repository. The one value a click adds is
 // a note typed into a claude button's popover, and it can only become that run's last claude input:
 // the worker judges it again and puts it after the stored inputs.
+function sendExecutionMessage(message) {
+  try {
+    return chrome.runtime.sendMessage(message);
+  } catch (error) {
+    if (error.message === 'Extension context invalidated.') {
+      throw { success: false, error: error.message, failure_code: 'extension_reloaded', command_not_sent: true };
+    }
+    throw error;
+  }
+}
+
 async function sendButtonMessage(message) {
-  const response = await chrome.runtime.sendMessage(message);
-  if (!response?.success) throw new Error(response?.error || 'unknown error');
+  const response = await sendExecutionMessage(message);
+  if (response?.success !== true) {
+    throw response?.success === false ? response : new Error('unknown error');
+  }
 }
 
 // Send a list batch (`buildListBatchMessage`, defaults.js), whose selection is a comparison snapshot.
@@ -74,9 +87,13 @@ async function sendButtonMessage(message) {
 // structured data so the result view can show its overall and per-item verdicts without confusing it
 // with transport failure.
 async function sendListBatchMessage(message) {
-  const outcome = interpretListBatchResponse(await chrome.runtime.sendMessage(message));
-  if (!outcome.transportSuccess) throw new Error(outcome.error);
-  if (outcome.appSuccess === null) throw new Error(outcome.error);
+  const response = await sendExecutionMessage(message);
+  const outcome = interpretListBatchResponse(response);
+  if (outcome.appSuccess === false && outcome.items.length === 0) throw response.batch;
+  if (!outcome.transportSuccess || outcome.appSuccess === null) {
+    const failure = outcome.transportSuccess ? response?.batch : response;
+    throw { ...failure, success: false, error: failure?.error || outcome.error };
+  }
   return outcome;
 }
 
@@ -99,6 +116,7 @@ async function loadButtonConfigs(kind) {
     // wrote as null would otherwise throw while drawing and take the whole button row with it
     return readStoredButtons(data[storageKey], defaults);
   } catch (error) {
+    if (error.message === 'Extension context invalidated.') throw error;
     // **Latent, not diagnostic.** "Could not read your
     // buttons, will retry" is addressed to a *user*: it says what failed, whose it was, and what
     // happens next. It reaches only the console today, which is why it stays English, but the
@@ -131,7 +149,7 @@ const LIST_BUTTON_STYLE = `
 `;
 const nativeListCheckboxVisibility = new WeakMap();
 let listSelectionState = null;
-let listDocumentGeneration = 0;
+let listRun = null;
 
 function listRowElementFor(anchor) {
   return anchor.closest(LIST_ROW_SELECTOR);
@@ -340,32 +358,24 @@ function syncListSelectionControls(kind, rows, mode) {
     }
   } else if (mode === 'native' && canCarry && previous.mode !== 'native') {
     for (const row of carryListRowChecks(rows, selectedKeys)) {
-      setCheckboxChecked(listCheckboxForRow(row, mode), row.checked);
+      const control = listCheckboxForRow(row, mode);
+      if (control && row.checked !== readCheckboxChecked(control)) control.click();
     }
   }
 
   listSelectionState = { kind, mode, rows };
 }
 
-function removeListBatchResultBadges(identity) {
-  for (const badge of document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}`)) {
-    if (identity === undefined || badge.dataset.listResultIdentity === identity) badge.remove();
-  }
-}
-
-function clearListBatchResult(identity) {
-  removeListBatchResultBadges(identity);
-}
-
-function invalidateListBatchResults() {
-  clearListBatchResult();
-  listDocumentGeneration += 1;
+function clearListBatchResult() {
+  if (listRun?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
+  listRun = null;
+  document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}, .terminal-list-result-summary`)
+    .forEach(node => node.remove());
 }
 
 function resetListSelectionState() {
   restoreNativeListCheckboxes(listSelectionState?.rows);
   removeOwnedListCheckboxes();
-  invalidateListBatchResults();
   listSelectionState = null;
 }
 
@@ -375,15 +385,13 @@ function tryInsertListSelection(kind) {
   const rows = readListRows(document, expectedKind, target);
   if (rows.length === 0) {
     resetListSelectionState();
+    paintListResults(rows);
     document.querySelectorAll(`.${LIST_BUTTON_CLASS}, .${LIST_BUTTON_ROW_CLASS}`).forEach(node => node.remove());
     return false;
   }
 
-  if (listSelectionState &&
-      (listSelectionState.kind !== kind || !sameListRows(listSelectionState.rows, rows))) {
-    invalidateListBatchResults();
-  }
   syncListSelectionControls(kind, rows, listCheckboxMode(rows));
+  paintListResults(rows);
   return true;
 }
 
@@ -451,42 +459,209 @@ function listButtonMount(rows) {
   return null;
 }
 
-function listBatchBadgeLabel(result) {
-  return result.success
-    ? tr('ext.list.batch.result.success')
-    : tr('ext.list.batch.result.failure', result.error || tr('ext.list.batch.result.unknown'));
+const LIST_RESULT_LABELS = {
+  success: () => tr('ext.list.result.opened'),
+  error: () => tr('ext.list.result.failed'),
+  warning: () => tr('ext.list.result.unconfirmed'),
+};
+const LIST_RESULT_COUNTS = {
+  success: count => tr('ext.list.result.openedCount', count),
+  error: count => tr('ext.list.result.failedCount', count),
+  warning: count => tr('ext.list.result.unconfirmedCount', count),
+};
+
+function listResultCopy(copy) {
+  const terminal = copy.terminal || failureText(failureControls.terminal);
+  return {
+    title: failureText(copy.title, ...(copy.args ?? [copy.variable || terminal])),
+    action: copy.action ? failureText(copy.action, terminal) : '',
+  };
 }
 
-function createListBatchResultBadge(view, result) {
+function listResultAnchor(row) {
+  const number = `#${row.number}`;
+  const qualified = `${row.key.split('/').slice(0, 2).join('/')}${number}`;
+  const matches = [...row.element.querySelectorAll('*')].filter(element => {
+    const text = element.textContent.trim();
+    return text === number || text === qualified;
+  });
+  return matches.find(element => !matches.some(other => other !== element && element.contains(other))) || row.anchor;
+}
+
+function createListBatchResultBadge(result, showRowReason) {
   const badge = document.createElement('span');
   badge.className = LIST_RESULT_BADGE_CLASS;
-  badge.dataset.listResultIdentity = view.buttonIdentity;
   badge.dataset.listRowKey = result.key;
-  badge.textContent = result.success ? '✓' : '✕';
-  badge.title = listBatchBadgeLabel(result);
-  badge.setAttribute('aria-label', listBatchBadgeLabel(result));
-  badge.style.cssText = result.success
-    ? 'display: inline-block; margin-left: 6px; color: #1a7f37; font-weight: 600;'
-    : 'display: inline-block; margin-left: 6px; color: #cf222e; font-weight: 600;';
+  const copy = result.success ? null : failurePresentation(result);
+  const glyph = copy?.glyph ?? 'success';
+  const label = LIST_RESULT_LABELS[glyph]();
+  const explanation = copy ? listResultCopy(copy) : null;
+  const lines = [label, explanation?.title, explanation?.action].filter(Boolean);
+  const accessible = lines.map((line, index) => index < lines.length - 1
+    ? line.replace(/[.。]$/, '') : line).join('. ');
+  const tooltip = [...lines, rawFailureText(copy, result)].filter(Boolean).join('\n');
+  badge.title = tooltip;
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', accessible);
+  badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin:0 2px 0 6px;font:600 12px/1.5 -apple-system,sans-serif;vertical-align:middle';
+  const icon = createFailureGlyph(glyph);
+  badge.style.color = icon.style.color;
+  const labelNode = document.createTextNode(label);
+  if (showRowReason && glyph === 'error' && explanation?.title) {
+    badge.style.alignItems = 'flex-start';
+    badge.style.maxWidth = 'calc(100% - 8px)';
+    const marker = document.createElement('span');
+    marker.style.cssText = 'display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap';
+    marker.append(icon, labelNode);
+    const reason = document.createElement('span');
+    reason.style.cssText = 'min-width:0;white-space:normal;overflow-wrap:anywhere;font-weight:400;color:var(--fgColor-muted, light-dark(#59636e, #9198a1))';
+    reason.textContent = explanation.title;
+    badge.append(marker, reason);
+  } else {
+    badge.append(icon, labelNode);
+  }
   return badge;
 }
 
-function renderListBatchResultView(view, kind, generation) {
-  if (generation !== listDocumentGeneration) return;
-  const target = pageTargetOfUrl(location.href);
-  if (target?.kind !== kind) return;
-
-  clearListBatchResult(view.buttonIdentity);
-  if (view.badges.length === 0) return;
-
-  const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
-  const rows = readListRows(document, expectedKind, target);
-  const rowsByKey = new Map(rows.map(row => [row.key, row]));
-  for (const result of view.badges) {
-    const row = rowsByKey.get(result.key);
-    if (!row) continue;
-    row.anchor.insertAdjacentElement('afterend', createListBatchResultBadge(view, result));
+function listSummaryAnchor(rows) {
+  const heading = [...document.querySelectorAll('h1')].find(node => node.offsetWidth > 1 && node.offsetHeight > 1);
+  const input = [...document.querySelectorAll('input[role="combobox"]')].find(node => node.offsetWidth > 1 && node.offsetHeight > 1);
+  if (heading && input) {
+    for (let child = input; child.parentElement; child = child.parentElement) {
+      if (child.parentElement.contains(heading)) return child;
+    }
   }
+  return listToolbarAnchor(rows) || rows[0]?.element.closest('[role="list"], [role="table"], ul, ol, table') ||
+    rows[0]?.element.parentElement || document.querySelector(`.${LIST_BUTTON_ROW_CLASS}`) || input || heading;
+}
+
+function listResultHeadline(counts) {
+  return Object.keys(LIST_RESULT_COUNTS)
+    .filter(glyph => counts[glyph])
+    .map(glyph => LIST_RESULT_COUNTS[glyph](counts[glyph]))
+    .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
+}
+
+function listSummaryText(run) {
+  const summary = listResultSummary(run.items, run.refusal, run.repaired);
+  const headline = summary.counts && listResultHeadline(summary.counts);
+  const copy = summary.copy && listResultCopy(summary.copy);
+  switch (summary.kind) {
+    case 'opened': return { title: headline, opened: true };
+    case 'refusal': return {
+      ...copy, glyph: summary.copy.glyph, settings: summary.copy.settings,
+      raw: rawFailureText(summary.copy, run.refusal),
+    };
+    case 'unknown': return { title: headline, action: copy.action, glyph: 'warning', showRowReason: true };
+    case 'deadline': return { title: headline, action: tr('ext.list.result.deadlineSelected', summary.counts.error), glyph: 'error' };
+    case 'shared': {
+      const selection = run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
+        : summary.counts.success ? tr('ext.list.result.selectFailed') : '';
+      return {
+        title: headline, glyph: 'error', settings: summary.copy.settings,
+        causeTitle: copy.title,
+        action: selection && summary.copy.settings ? selection : [selection, copy.action].filter(Boolean).join(' '),
+        cause: summary.cause,
+      };
+    }
+    case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
+  }
+}
+
+function createListSummary(run, copy) {
+  const root = document.createElement('div');
+  root.className = 'terminal-list-result-summary';
+  root.style.cssText = 'display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:start;gap:9px;margin:0 0 12px;padding:9px 12px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:6px;background:var(--bgColor-muted,light-dark(#f6f8fa,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));font:13px/1.5 -apple-system,sans-serif';
+  const heading = document.createElement('b');
+  heading.textContent = copy.title;
+  heading.style.fontWeight = '600';
+  const detail = document.createElement('span');
+  detail.textContent = copy.action;
+  detail.style.color = 'var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.style.cssText = 'appearance:none;padding:0;margin:0;height:20px;align-self:start;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));cursor:pointer;font:16px/1 -apple-system,sans-serif';
+  onUserClick(close, clearListBatchResult);
+  const content = document.createElement('div');
+  content.style.overflowWrap = 'anywhere';
+  const line = document.createElement('div');
+  line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px';
+  line.append(heading);
+  if (copy.causeTitle) {
+    const cause = document.createElement('span');
+    cause.textContent = copy.causeTitle;
+    line.append(cause);
+  }
+  line.append(detail);
+  if (copy.settings) {
+    const settings = createFailureSettingsButton(copy.cause || run.refusal);
+    settings.style.margin = '-5px 0';
+    settings.style.whiteSpace = 'nowrap';
+    line.append(settings);
+  }
+  content.append(line);
+  appendRawFailure(content, copy.raw);
+  const icon = createFailureGlyph(copy.glyph);
+  icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+  root.append(icon, content, close);
+  return root;
+}
+
+function pageURLIdentity(href) {
+  const url = new URL(href);
+  return url.pathname + url.search;
+}
+
+function paintListResults(rows) {
+  const run = listRun;
+  if (!run?.copy || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+  for (const row of rows) {
+    const result = run.byKey.get(row.key);
+    const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
+    if (existing && existing.dataset.listRowKey !== row.key) existing.remove();
+    if (result && existing?.dataset.listRowKey !== row.key) {
+      listResultAnchor(row).insertAdjacentElement('afterend', createListBatchResultBadge(result, run.copy.showRowReason));
+    }
+  }
+  if (!run.copy.opened && !run.summary?.isConnected) {
+    const anchor = listSummaryAnchor(rows);
+    if (anchor) {
+      run.summary = createListSummary(run, run.copy);
+      anchor.before(run.summary);
+    }
+  }
+}
+
+async function finishListRun(run, kind, selected, items, refusal) {
+  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+  const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
+  const current = readListSelection(document, expectedKind);
+  const repair = listSelectionRepair(selected, current.selected, items);
+  let repaired = false;
+  if (repair) {
+    for (const key of repair.opened) {
+      if (current.mode === 'native') {
+        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+        const latest = readListSelection(document, expectedKind);
+        const row = latest.rows.find(candidate => candidate.key === key);
+        if (!row || latest.mode !== 'native') continue;
+        const control = listCheckboxForRow(row, 'native');
+        if (control?.isConnected && readCheckboxChecked(control)) control.click();
+      } else {
+        const row = current.rows.find(candidate => candidate.key === key);
+        setCheckboxChecked(listCheckboxForRow(row, current.mode), false);
+      }
+    }
+    if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
+    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
+    repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
+  }
+  Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
+  run.copy = listSummaryText(run);
+  paintListResults(readListSelection(document, expectedKind).rows);
+  announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
 }
 
 // Why a selection cannot be sent: on the popover's line, where the note stays as typed, and as the
@@ -770,14 +945,13 @@ let notePopover = null;
 // to, and a drawing is painted, and its caret and send button obey, the run of the page on screen now.
 // GitHub can move to another page without anything removing the buttons drawn for the last one, and a
 // button that held the page it was drawn on while sending the page on screen let a rebuilt button send
-// the same request again (measured). A list button also names the badges its results draw
-// (`resultIdentity`). The body's face, its tooltip and whether it can be pressed are the paint's alone
+// the same request again (measured). The body's face, tooltip and availability come from the paint
 // (`paintSplitButton`); a drawing keeps only what the paint works from, including the user's label.
 function splitButton(body, config, index, { action, kind, face, phases, delays, look }) {
   const list = action === LIST_BATCH_ACTION;
   const view = {
     action, kind, index, body, face, label: config.label, phases, delays,
-    caret: null, list, resultIdentity: list ? listBatchButtonIdentity(kind, index) : null,
+    caret: null, list,
     // From the one stored button at the one moment: the inputs its popover lists before a note are the
     // inputs its fingerprint names
     shown: buttonFingerprint(config), before: claudeInputsBeforeNote(config),
@@ -786,7 +960,14 @@ function splitButton(body, config, index, { action, kind, face, phases, delays, 
   // page is read when the body is pressed, not when it was drawn: the page moves under a button. From
   // the full href rather than the pathname, so it goes through the same origin check the service worker
   // uses — one validator, one answer to "is this a page of ours".
-  onUserClick(body, () => runSplitButton(view, { target: pageTargetOfUrl(location.href) }));
+  onUserClick(body, event => {
+    const target = pageTargetOfUrl(location.href);
+    if (splitButtonRuns.phaseOf(drawingIdentityOn(view, target))) {
+      dismissFailureNotice();
+      return;
+    }
+    runSplitButton(view, { target, keyboard: event.detail === 0 });
+  });
   drawnSplitButtons.add(view);
   if (!buttonTakesClaudeNote(config)) {
     paintSplitButton(view);
@@ -813,7 +994,9 @@ function paintSplitButton(view) {
   const phase = splitButtonRuns.phaseOf(onScreen);
   view.body.textContent = phase ? view.phases[phase] : view.face;
   view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));
-  view.body.disabled = phase !== null;
+  view.body.disabled = phase !== null && (view.list || phase !== 'error');
+  if (phase === 'error' && !view.list) view.body.setAttribute('aria-disabled', 'true');
+  else view.body.removeAttribute('aria-disabled');
   if (view.caret) {
     view.caret.disabled = phase === 'busy';
     view.caret.style.opacity = phase === 'busy' ? '0.5' : '';
@@ -839,49 +1022,82 @@ function repaintSplitButtons() {
 // with the page its popover opened on — and it is held before the first await, under the identity of
 // the page it sends for, so the body, the caret, the send button and Enter all stop at that run.
 //
-// A list run is for the rows selected when it starts: they are read here, once, before the run is held,
-// and never again once it waits — the worker reads the page again for itself and refuses a selection
-// that no longer matches. A selection the batch cannot take (none, or more than the cap) sends nothing:
-// in the popover it becomes the popover's line with the note left as typed; on the body it is the error
-// marker, with the reason kept by the run for the tooltip. A run writes nothing to the page itself: what
-// it holds is painted (`paintSplitButton`), so its timer only has to clear it.
-async function runSplitButton(view, { target, note, popover, typed }) {
+// The list selection is captured before the run starts. The worker checks it again before sending.
+async function runSplitButton(view, { target, note, popover, typed, keyboard }) {
+  dismissFailureNotice();
+  const href = location.href;
+  const page = pageGeneration;
+  let failed;
+
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
-  if (notice && popover) {
-    showNoteStatus(popover, listSelectionNoticeText(notice), true);
-    return;
-  }
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  if (view.list) clearListBatchResult(view.resultIdentity);
+  let batchRun;
+  let batch;
+  if (view.list) {
+    clearListBatchResult();
+    batchRun = listRun = { href };
+  }
   let phase = 'done';
   let reason = null;
   if (notice) {
     phase = 'error';
     reason = notice;
+    const refusal = {
+      failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
+      command_not_sent: true, selection_count: selected.length,
+    };
+    batch = { items: [], refusal };
   } else {
     if (popover) startNoteSend(popover);
     repaintSplitButtons();
-    const generation = listDocumentGeneration;
     try {
       if (view.list) {
         const outcome = await sendListBatchMessage(run.message);
-        const result = listBatchResultView(view.resultIdentity, selected, outcome);
-        renderListBatchResultView(result, view.kind, generation);
-        phase = result.phase;
+        const result = listBatchResultView(selected, outcome);
+        const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
+        batch = { items };
+        phase = items.every(item => item.success === true) ? result.phase : 'error';
       } else {
         await sendButtonMessage(run.message);
       }
     } catch (failure) {
       console.error('command error:', failure);
+      failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+      if (view.list) {
+        batch = { items: [], refusal: failed };
+        failed = null;
+      }
+
       phase = 'error';
     }
   }
+  if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
+  onUrlChange();
   if (popover) settleNoteSend(popover, phase, typed);
+  if (popover && notePopover === popover) {
+    if (batch) {
+      const { kind, counts, copy } = listResultSummary(batch.items, batch.refusal);
+      const { title, action } = copy ? listResultCopy(copy) : {};
+      showNoteStatus(popover, counts ? listResultHeadline(counts) : title, true);
+      const lines = [popover.status.textContent, kind === 'shared' ? title : action].filter(Boolean);
+      popover.status.replaceChildren(...lines.map(line => {
+        const element = document.createElement('div');
+        element.textContent = line;
+        return element;
+      }));
+    } else if (failed) {
+      showNoteStatus(popover, '', true);
+      popover.status.style.display = 'block';
+      renderFailure(popover.status, failed, { inline: true });
+    }
+  } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
+    publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
+  }
   setTimeout(() => {
     if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
   }, view.delays[phase]);
@@ -901,7 +1117,7 @@ function createNoteCaret(view, look) {
   const hover = look === 'filled' ? '#2ea043' : 'rgba(87, 171, 90, 0.1)';
   caret.addEventListener('mouseenter', () => { caret.style.backgroundColor = hover; });
   caret.addEventListener('mouseleave', () => { caret.style.backgroundColor = rest; });
-  onUserClick(caret, () => toggleNotePopover(view));
+  onUserClick(caret, () => { dismissFailureNotice(); toggleNotePopover(view); });
   return caret;
 }
 
@@ -923,7 +1139,7 @@ function noteCaretIcon() {
 function toggleNotePopover(view) {
   if (splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href))) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
-  closeNotePopover();
+  closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
 
@@ -976,7 +1192,7 @@ function openNotePopover(view) {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (isUserGesture(event)) submitNote(popover);
+    if (isUserGesture(event)) submitNote(popover, true);
   });
   // Text a paste or a drop brings is judged as it arrives, from the original the event carries, before
   // the input changes it
@@ -986,11 +1202,7 @@ function openNotePopover(view) {
     showNoteStatus(popover, '', false);
     syncNoteSend(popover);
   });
-  onUserClick(send, () => submitNote(popover));
-  // A focused send button is activated from the keyboard through a click, and a click carries no word of
-  // a repeat; a held key's repeats lose their default here, before they can activate the button again
-  // once a failure has enabled it
-  send.addEventListener('keydown', event => { if (event.repeat) event.preventDefault(); });
+  onUserClick(send, event => submitNote(popover, event.detail === 0));
   popover.onPointerDown = (event) => {
     if (!root.contains(event.target) && !popover.caret.contains(event.target)) closeNotePopover();
   };
@@ -1067,14 +1279,16 @@ function refuseControlCharacterInsert(popover, event, original) {
 
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
-function submitNote(popover) {
+function submitNote(popover, keyboard) {
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
+    dismissFailureNotice();
+
     showNoteStatus(popover, noteRefusalText(claudeNoteRefusalNotice(verdict.error)), true);
     return;
   }
-  runSplitButton(popover.view, { target: popover.target, note: verdict.note, popover, typed });
+  return runSplitButton(popover.view, { target: popover.target, note: verdict.note, popover, typed, keyboard });
 }
 
 // A refused note's message in this page's language, by the message ids `claudeNoteRefusalNotice`
@@ -1119,11 +1333,8 @@ function startNoteSend(popover) {
   syncNoteSend(popover);
 }
 
-// What a note's answer does to its popover. Success closes it and forgets the draft. Failure keeps the
-// typed note — in the popover when it is still the open one, and for the next opening either way —
-// under a line that names no cause: the worker's reason is an English sentence composed where no page
-// language exists, and it goes to the console only. A popover closed in the meantime, or another one
-// open now, is left alone.
+// Success closes the originating popover and clears its draft.
+// Failure keeps the draft and restores editing. The run presents its own result.
 function settleNoteSend(popover, phase, typed) {
   popover.sending = false;
   if (phase === 'done') {
@@ -1134,12 +1345,11 @@ function settleNoteSend(popover, phase, typed) {
   noteDrafts.set(popover.identity, typed);
   if (notePopover !== popover) return;
   popover.input.readOnly = false;
-  popover.send.textContent = tr('ext.claudeNote.send');
-  showNoteStatus(popover, tr('ext.claudeNote.failed'), true);
+  popover.send.textContent = failureText(failureControls.send);
   syncNoteSend(popover);
 }
 
-function closeNotePopover({ restoreFocus = true } = {}) {
+function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   const popover = notePopover;
   if (!popover) return;
   notePopover = null;
@@ -1151,6 +1361,7 @@ function closeNotePopover({ restoreFocus = true } = {}) {
   window.removeEventListener('resize', popover.onResize);
   popover.caret.setAttribute('aria-expanded', 'false');
   if (restoreFocus && popover.caret.isConnected && !popover.caret.disabled) popover.caret.focus();
+  if (showPending) flushPendingFailureNotice();
 }
 
 // Drawings GitHub took away with a rebuilt header, or that a page change removed, are dropped — and a
@@ -1324,8 +1535,22 @@ async function tryInsertRepoButtons(target, generation) {
 // the new one, and the pass started on the new page found buttons there and drew nothing — reproduced by
 // running this script in a DOM harness with the storage read held; the window is one storage read wide.
 async function tryInsertButton() {
+  if (insertionInvalidated || chrome.runtime.id === undefined) return false;
+  try {
+    return await insertButtons();
+  } catch (error) {
+    if (error.message !== 'Extension context invalidated.') throw error;
+    insertionInvalidated = true;
+    return false;
+  }
+}
+
+let insertionInvalidated = false;
+
+async function insertButtons() {
   onUrlChange();
   const generation = pageGeneration;
+  if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
   forgetDetachedSplitButtons();
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
@@ -1347,6 +1572,10 @@ async function tryInsertButton() {
     result = await tryInsertListButtons(target.kind, generation) || result;
   }
 
+  if (!pageChangedSince(generation)) {
+    flushPendingFailureNotice(true);
+    placeFailureNotice({ discardMissing: true });
+  }
   return result;
 }
 
@@ -1354,8 +1583,7 @@ async function tryInsertButton() {
 let lastUrl = location.href;
 let lastTarget = pageTargetOfUrl(location.href);
 // Moved on by every removal, so an insert pass can tell that the page it started on is gone. Not
-// `listDocumentGeneration`: that one also moves when a list's rows change under the same page, which
-// must not cancel a pass whose buttons are still right there.
+// the list run identity, which is independent of row redraws.
 let pageGeneration = 0;
 
 // Our buttons belong to the page they were drawn on. GitHub navigates without a reload, and the
@@ -1377,7 +1605,13 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
+  if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
+    clearListBatchResult();
+    dismissFailureNotice();
+    pendingFailureNotice = null;
+  }
   lastUrl = location.href;
+
   const target = pageTargetOfUrl(location.href);
   // Only when the *target* changed. Reclassification makes moving between the two lists change the
   // target and redraw the buttons; query-only pagination or filtering within one list keeps it stable.
@@ -1441,6 +1675,234 @@ observer.observe(document.body, {
   childList: true,
   subtree: true
 });
+
+const failureControls = {
+  terminal: () => tr('ext.failure.terminal'),
+  close: () => tr('ext.failure.close'),
+  settings: () => tr('ext.failure.settings'),
+  manual: () => tr('ext.failure.manual'),
+  send: () => tr('ext.claudeNote.send'),
+};
+
+const cachedFailureCopy = new Map();
+for (const read of [
+  ...Object.values(failureControls),
+  ...Object.values(FAILURE_COPY.get('extension_reloaded')),
+  FAILURE_COPY.get('unknown').title,
+  unknownTerminalAction,
+  FAILURE_COPY.get('note_rejected').title,
+]) {
+  cachedFailureCopy.set(read, read());
+}
+cachedFailureCopy.set(FAILURE_COPY.get('unknown').action, cachedFailureCopy.get(unknownTerminalAction));
+
+let failureNotice = null;
+let pendingFailureNotice = null;
+let failureAnnouncement = null;
+
+function failureText(read, ...args) {
+  try {
+    return read(...args);
+  } catch (error) {
+    if (error.message !== 'Extension context invalidated.') throw error;
+    return cachedFailureCopy.get(read) || '';
+  }
+}
+
+function failureAnchor(identity) {
+  const target = pageTargetOfUrl(location.href);
+  return [...drawnSplitButtons].find(view => view.body.isConnected &&
+    drawingIdentityOn(view, target) === identity)?.body;
+}
+
+function dismissFailureNotice(restoreFocus = false) {
+  if (!failureNotice) return;
+  const { root, identity, keyboard } = failureNotice;
+  failureNotice = null;
+  root.remove();
+  if (failureAnnouncement) failureAnnouncement.replaceChildren();
+  if (restoreFocus && keyboard) failureAnchor(identity)?.focus();
+}
+
+function placeFailureNotice({ discardMissing = false } = {}) {
+  if (!failureNotice) return;
+  const anchor = failureAnchor(failureNotice.identity);
+  if (!anchor) {
+    if (discardMissing) dismissFailureNotice();
+    return;
+  }
+  const { root } = failureNotice;
+  const rect = anchor.getBoundingClientRect();
+  const { left, top } = failureNoticePosition(rect, root.getBoundingClientRect().width,
+    document.documentElement.clientWidth, window.scrollX, window.scrollY);
+  root.style.left = `${left}px`;
+  root.style.top = `${top}px`;
+}
+
+function createFailureGlyph(glyph) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('width', '16');
+  icon.setAttribute('height', '16');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('focusable', 'false');
+  icon.style.flexShrink = '0';
+  icon.style.color = glyph === 'success' ? 'var(--fgColor-success, light-dark(#1a7f37,#3fb950))'
+    : glyph === 'warning'
+    ? 'var(--fgColor-attention, light-dark(#9a6700,#d29922))'
+    : 'var(--fgColor-danger, light-dark(#cf222e,#f85149))';
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', STATUS_GLYPH_PATHS.get(glyph));
+  path.setAttribute('fill-rule', 'evenodd');
+  path.setAttribute('fill', 'currentColor');
+  icon.append(path);
+  return icon;
+}
+
+function rawFailureText(copy, failure) {
+  return copy?.raw && typeof failure.error === 'string' ? failure.error : '';
+}
+
+function appendRawFailure(container, text) {
+  if (!text) return;
+  const detail = document.createElement('small');
+  detail.style.cssText = 'display:block;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;font:11px/1.5 ui-monospace,monospace;max-height:6em;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));margin-top:6px';
+  detail.textContent = text;
+  container.append(detail);
+}
+
+function renderFailure(container, failure, { inline = false } = {}) {
+  const copy = failurePresentation(failure);
+  const name = copy.terminal || failureText(failureControls.terminal);
+  const heading = document.createElement('b');
+  heading.textContent = failureText(copy.title, copy.variable || name);
+  const icon = createFailureGlyph(copy.glyph);
+  if (inline) {
+    heading.style.color = 'var(--fgColor-default, light-dark(#1f2328,#f0f6fc))';
+    icon.style.verticalAlign = 'middle';
+    icon.style.marginRight = '6px';
+    heading.prepend(icon);
+  } else {
+    icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+  }
+  container.append(heading);
+  const action = document.createElement('p');
+  action.style.cssText = 'margin:2px 0 0;color:var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  if (copy.action) {
+    action.textContent = failureText(copy.action, name);
+    container.append(action);
+  }
+  appendRawFailure(container, rawFailureText(copy, failure));
+  const settings = copy.settings ? createFailureSettingsButton(failure) : null;
+  if (settings) container.append(settings);
+  return { icon, settings, announcement: [heading.textContent, action.textContent] };
+}
+
+function createFailureSettingsButton(failure) {
+  const settings = document.createElement('button');
+  settings.type = 'button';
+  settings.textContent = failureText(failureControls.settings);
+  settings.style.cssText = 'appearance:none;margin:10px 0 0;padding:4px 12px;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;background:light-dark(#f6f8fa,#212830);color:light-dark(#25292e,#f0f6fc);font:600 12px/1.6 -apple-system,sans-serif;cursor:pointer';
+  const manual = failureText(failureControls.manual);
+  onUserClick(settings, async event => {
+    if (settings.disabled) return;
+    settings.disabled = true;
+    try {
+      const answer = await chrome.runtime.sendMessage({
+        action: 'open_settings', failure_code: failure.failure_code, isUserGesture: isUserGesture(event),
+      });
+      if (answer?.success === true) {
+        settings.disabled = false;
+        return;
+      }
+    } catch (error) {
+      console.error('open settings error:', error);
+    }
+    const fallback = document.createElement('p');
+    fallback.textContent = manual;
+    settings.replaceWith(fallback);
+  });
+  return settings;
+}
+
+function flushPendingFailureNotice(discardMissing = false) {
+  if (notePopover || !pendingFailureNotice) return;
+  const pending = pendingFailureNotice;
+  if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
+    pendingFailureNotice = null;
+  } else if (failureAnchor(pending.identity)) {
+    pendingFailureNotice = null;
+    publishFailureNotice(pending);
+  } else if (discardMissing) {
+    pendingFailureNotice = null;
+  }
+}
+
+function publishFailureNotice(notice) {
+  if (notePopover || !failureAnchor(notice.identity)) {
+    pendingFailureNotice = { ...notice, href: location.href };
+    return;
+  }
+  pendingFailureNotice = null;
+  showFailureNotice(notice.identity, notice.failure, notice.keyboard);
+}
+
+function showFailureNotice(identity, failure, keyboard) {
+  dismissFailureNotice();
+  const root = document.createElement('div');
+  root.style.cssText = 'position:absolute;z-index:99999;box-sizing:border-box;width:348px;max-width:calc(100vw - 16px);padding:12px 12px 12px 14px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:8px;background:var(--overlay-bgColor,light-dark(#fff,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));box-shadow:0 6px 14px -4px rgba(1,4,9,.28);font:13px/1.5 -apple-system,sans-serif;display:grid;grid-template-columns:18px minmax(0,1fr) 20px;column-gap:9px;overflow-wrap:anywhere';
+  const content = document.createElement('div');
+  const { icon, settings, announcement } = renderFailure(content, failure);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.style.cssText = 'appearance:none;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));font:16px/1 -apple-system;height:20px;cursor:pointer';
+  onUserClick(close, () => dismissFailureNotice(true));
+  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      dismissFailureNotice(true);
+    }
+  });
+  root.append(icon, content, close);
+  document.body.append(root);
+  const active = document.activeElement;
+  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity));
+  failureNotice = { root, identity, keyboard: moveFocus };
+  placeFailureNotice();
+  // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
+  announceFailure(announcement);
+  if (moveFocus) (settings || close).focus();
+}
+
+function announceFailure(parts) {
+  const blocks = parts.filter(Boolean).map(text => {
+    const block = document.createElement('div');
+    block.textContent = text;
+    return block;
+  });
+  failureAnnouncement.replaceChildren(...blocks);
+}
+
+function installFailureAnnouncement() {
+  failureAnnouncement = document.createElement('div');
+  failureAnnouncement.setAttribute('role', 'alert');
+  failureAnnouncement.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+  document.body.append(failureAnnouncement);
+}
+
+installFailureAnnouncement();
+window.addEventListener('resize', () => placeFailureNotice());
+document.addEventListener('keydown', event => {
+  if (failureNotice && event.key === 'Escape' && !event.isComposing) {
+    event.stopPropagation();
+    event.preventDefault();
+    dismissFailureNotice(true);
+  }
+}, true);
 
 // Periodic polling (backup) - check every second
 setInterval(tryInsertButton, 1000);

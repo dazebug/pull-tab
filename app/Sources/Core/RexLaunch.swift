@@ -1,7 +1,7 @@
 import Foundation
 
 public func runInRex(_ command: String, activation: TabActivation) throws -> TerminalSessionHandle {
-    guard let cliPath = findRexCLI() else { throw TerminalError.rexNotFound }
+    guard let cliPath = findRexCLI() else { throw CommandNotSent(TerminalError.rexNotFound) }
     return try runInRex(
         command, activation: activation, rpc: RexRPC(cliPath: cliPath),
         open: runRexAppOpen,
@@ -21,9 +21,9 @@ func runInRex(
     open: (String, [String]) throws -> Void,
     now: () -> TimeInterval, sleep: (TimeInterval) -> Void
 ) throws -> TerminalSessionHandle {
-    let target = try prepareRexWindow(
+    let target = try withCommandUnsent { try prepareRexWindow(
         layout: rexPaneLayout(itemCount: 1), activation: activation, rpc: rpc, open: open, now: now, sleep: sleep
-    )
+    ) }
     return try sendRexCommand(
         command, sessionID: target.sessionID, blockID: target.window.firstBlockID,
         rpc: rpc, now: now, sleep: sleep
@@ -106,23 +106,25 @@ func sendRexCommand(
     case .send, .sendDespiteCanonical:
         break
     case .refuseTooLong:
-        throw TerminalError.rexRPCFailed(
+        throw CommandNotSent(TerminalError.rexRPCFailed(
             "The Rex tab was left open. Its shell did not confirm raw mode within "
                 + "\(Int(shellReadingWaitTimeout))s, so the \(payload.utf8.count)-byte command was not sent "
                 + "(the canonical line limit is \(darwinCanonicalLineLimit) bytes)."
-        )
+        ))
     case .waitLonger:
-        throw TerminalError.rexRPCFailed("The Rex tab was left open. The shell-reading wait did not finish.")
+        throw CommandNotSent(TerminalError.rexRPCFailed("The Rex tab was left open. The shell-reading wait did not finish."))
     }
 
     do {
         let response = try rpc.call(
             .write, sessionID: sessionID, blockID: blockID,
-            parameters: ["data": payload]
+            parameters: ["data": payload], proveCommandUnsent: true
         )
         try rexValidateWrite(from: response, text: payload)
     } catch {
-        throw TerminalError.rexRPCFailed("The Rex tab was left open after a command write failure: \(errorMessage(error))")
+        let failure = TerminalError.rexRPCFailed("The Rex tab was left open after a command write failure: \(errorMessage(error))")
+        if error is CommandNotSent { throw CommandNotSent(failure) }
+        throw failure
     }
     return .rex(sessionID: sessionID, blockID: blockID, cliPath: rpc.cliPath)
 }

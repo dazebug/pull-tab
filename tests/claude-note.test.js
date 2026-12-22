@@ -544,19 +544,19 @@ test('every split button run goes through one function, held before its first aw
   assert.ok(made !== -1 && held > made && refused > held && firstAwait > refused, 'the run is held after an await, or not at all');
   assert.ok(run.includes('await sendListBatchMessage(run.message)'), 'a list run sends something other than what it holds');
   assert.ok(run.includes('await sendButtonMessage(run.message);'), 'a header run sends something other than what it holds');
-  assert.equal(count(run, 'await '), 2, 'the run waits on something else too');
+  assert.equal(count(run, 'await '), 3, 'the run waits on something else too');
   assert.equal(count(run, 'splitButtonRun('), 1);
   assert.equal(count(run, 'drawingIdentityOn('), 0, 'the run computes a second identity');
   // Declared once, and entered from a body's click — header and list alike — and from a note's send
   assert.equal(count(source, 'runSplitButton('), 3);
-  assert.match(bodyOf(source, 'function splitButton('), /onUserClick\(body, \(\) => runSplitButton\(view, /);
+  assert.match(bodyOf(source, 'function splitButton('), /onUserClick\(body, event => \{/);
   assert.match(bodyOf(source, 'function submitNote('), /runSplitButton\(popover\.view, /);
   // And a split button's message leaves from one of two places, one per kind of message
   assert.equal(count(source, 'sendButtonMessage('), 2, 'declared once and called once');
   assert.equal(count(source, 'sendListBatchMessage('), 2, 'declared once and called once');
   assert.equal(count(source, 'chrome.runtime.sendMessage('), 2, 'a message leaves some other way');
-  assert.ok(bodyOf(source, 'async function sendButtonMessage(').includes('chrome.runtime.sendMessage('));
-  assert.ok(bodyOf(source, 'async function sendListBatchMessage(').includes('chrome.runtime.sendMessage('));
+  assert.ok(bodyOf(source, 'async function sendButtonMessage(').includes('sendExecutionMessage('));
+  assert.ok(bodyOf(source, 'async function sendListBatchMessage(').includes('sendExecutionMessage('));
 });
 
 test('a list button is a split button: its rows are read once as the run starts, before any await (lint)', () => {
@@ -570,12 +570,10 @@ test('a list button is a split button: its rows are read once as the run starts,
   const read = run.indexOf('const selected = view.list ? readSelectedListRows(document, ');
   assert.ok(read !== -1 && read < run.indexOf('splitButtonRuns.start(') && read < run.indexOf('await '), 'the rows are read after the run is held or after an await');
   assert.equal(count(run, 'readSelectedListRows('), 1, 'the rows are read more than once');
-  // A selection the batch cannot take: in the popover, its line and nothing sent; on the body, the marker
-  const refusedInPopover = run.indexOf('showNoteStatus(popover, listSelectionNoticeText(notice), true);');
-  assert.ok(refusedInPopover !== -1 && refusedInPopover < run.indexOf('splitButtonRuns.start('), 'a refused selection reaches the send');
-  // The answer is read the way the list always read it: result view, then row badges
-  assert.ok(run.includes('const result = listBatchResultView(view.resultIdentity, selected, outcome);'));
-  assert.ok(run.includes('renderListBatchResultView(result, view.kind, generation);'));
+  const refusal = run.indexOf('if (notice) {');
+  const send = run.indexOf('await sendListBatchMessage(run.message)');
+  assert.ok(refusal !== -1 && refusal < send, 'a refused selection reaches the send');
+  assert.ok(run.includes('const result = listBatchResultView(selected, outcome);'));
   assert.equal(count(source, 'runListBatchCommand'), 0, 'the old list send path is still there');
 });
 
@@ -589,16 +587,16 @@ test("a run ends in the phase its answer gave, and that one phase is what the bo
   const run = bodyOf(source, 'async function runSplitButton(');
   // Every write of the phase, in order: the default, a refused selection, the list's answer, a failure
   const writes = [...run.matchAll(/^\s*(?:let )?phase = [^;\n]+;/gm)].map(match => match[0].trim());
-  assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", 'phase = result.phase;', "phase = 'error';"], 'the phase is written differently');
-  const view = run.indexOf('const result = listBatchResultView(view.resultIdentity, selected, outcome);');
-  const answer = run.indexOf('        phase = result.phase;\n');
+  assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", "phase = items.every(item => item.success === true) ? result.phase : 'error';", "phase = 'error';"], 'the phase is written differently');
+  const view = run.indexOf('const result = listBatchResultView(selected, outcome);');
+  const answer = run.indexOf('        phase = items.every(');
   const single = run.indexOf('await sendButtonMessage(run.message);');
   assert.ok(view !== -1 && answer > view && single > answer, "a list run's phase is not its result view's, or is taken outside the list branch");
   const end = run.slice(run.indexOf("console.error('command error:', failure);"));
   for (const read of ['splitButtonRuns.finish(run.identity, token, phase, reason);', 'if (popover) settleNoteSend(popover, phase, typed);', '}, view.delays[phase]);']) {
     assert.ok(end.includes(read), `the run does not end with ${read}`);
   }
-  // And the popover closes and forgets the note only on `done`; anything else keeps the note, open or not
+  // Only `done` forgets the draft. A failure keeps it whether the popover is open or closed.
   assert.ok(bodyOf(source, 'function settleNoteSend(').includes(
     "  if (phase === 'done') {\n    if (notePopover === popover) closeNotePopover();\n    noteDrafts.delete(popover.identity);\n    return;\n  }\n  noteDrafts.set(popover.identity, typed);\n",
   ), 'the popover is settled by something other than whether the run is done');
@@ -712,7 +710,7 @@ test('a note is for the page its popover opened on, read once, and judged before
   assert.match(submit, /note: verdict\.note/);
   assert.match(submit, /target: popover\.target/);
   assert.doesNotMatch(submit, /location\.|pageTargetOfUrl/);
-  assert.doesNotMatch(bodyOf(source, 'async function runSplitButton('), /\.value\b|location\.|pageTargetOfUrl/);
+  assert.doesNotMatch(bodyOf(source, 'async function runSplitButton('), /\.value\b|pageTargetOfUrl/);
 });
 
 test('Enter sends only for a person and never mid-composition, and keys stop at the popover (lint)', () => {
@@ -720,13 +718,13 @@ test('Enter sends only for a person and never mid-composition, and keys stop at 
   const enter = open.slice(open.indexOf("input.addEventListener('keydown'"));
   const handler = enter.slice(0, enter.indexOf('});'));
   assert.ok(handler.includes("event.key !== 'Enter' || event.isComposing"), 'Enter is taken while composing');
-  const guarded = handler.indexOf('if (isUserGesture(event)) submitNote(popover);');
+  const guarded = handler.indexOf('if (isUserGesture(event)) submitNote(popover, true);');
   assert.ok(guarded !== -1 && count(handler, 'submitNote(') === 1, 'a synthetic Enter sends');
   assert.ok(open.includes("for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());"));
-  assert.match(open, /onUserClick\(send, \(\) => submitNote\(popover\)\)/);
+  assert.match(open, /onUserClick\(send, event => submitNote\(popover, event.detail === 0\)\)/);
 });
 
-test('a held Enter sends once: its repeats lose their default and send nothing, in the box and on the send button (lint)', () => {
+test('a held Enter sends once: its repeats lose their default and send nothing in the note field (lint)', () => {
   // A key held down repeats its keydown, as trusted as the first one. The note and the focus stay after a
   // failed send and a run in `error` takes a new start, so a repeat that arrived after the answer sent the
   // same note again — a partly failed batch would have run its successful items a second time.
@@ -736,14 +734,11 @@ test('a held Enter sends once: its repeats lose their default and send nothing, 
   const composing = handler.indexOf("if (event.key !== 'Enter' || event.isComposing) return;");
   const prevented = handler.indexOf('event.preventDefault();');
   const repeat = handler.indexOf('if (event.repeat) return;');
-  const sent = handler.indexOf('submitNote(popover)');
+  const sent = handler.indexOf('submitNote(popover, true)');
   // An Enter that ends an IME composition returns before the default is taken, so the page leaves that key
   // to the IME; only a key that got past it loses its default
   assert.ok(composing !== -1 && prevented > composing, 'an Enter that ends a composition loses its default');
   assert.ok(prevented !== -1 && repeat > prevented && sent > repeat, 'a repeated Enter sends, or keeps its default');
-  // The send button is activated from the keyboard through a click, and a click says nothing of repeats,
-  // so the button's own repeated keydown loses its default before it can activate it
-  assert.ok(open.includes("send.addEventListener('keydown', event => { if (event.repeat) event.preventDefault(); });"), 'a held key can activate the send button again');
 });
 
 test('every refusal the notice names is drawn through its own literal lookup (lint)', () => {
@@ -764,7 +759,7 @@ test('every insert pass asks whether the page moved before it draws, so a move t
   // navigations reach an insert pass. The poll is what keeps passes coming — about every second in a
   // foreground tab, an interval rather than a deadline — and it is pinned here too.
   const source = content();
-  const insert = bodyOf(source, 'async function tryInsertButton(');
+  const insert = bodyOf(source, 'async function insertButtons(');
   const reconcile = insert.indexOf('onUrlChange();');
   assert.ok(reconcile !== -1, 'an insert pass does not ask whether the page moved');
   assert.ok(reconcile < insert.indexOf('forgetDetachedSplitButtons();') && reconcile < insert.indexOf('await '), 'the pass draws before it asks');
@@ -790,7 +785,7 @@ test('a pass that started on a page draws nothing once that page is gone: every 
   // The check reconciles first, so a move nothing has reported yet counts as well
   assert.ok(bodyOf(source, 'function pageChangedSince(').startsWith('function pageChangedSince(generation) {\n  onUrlChange();\n  return generation !== pageGeneration;\n}'), 'the page check does not reconcile, or compares something else');
   // The pass holds the generation of the page it has just reconciled to, before anything waits
-  const pass = bodyOf(source, 'async function tryInsertButton(');
+  const pass = bodyOf(source, 'async function insertButtons(');
   const held = pass.indexOf('  onUrlChange();\n  const generation = pageGeneration;\n');
   assert.ok(held !== -1 && held < pass.indexOf('await '), 'the pass holds no generation, or holds it before reconciling or after waiting');
   // After its first await it reads and draws nothing until the page is checked, and what it calls gets its generation
@@ -822,7 +817,7 @@ test('taking the buttons away takes the popover and the split buttons with them 
   const remove = bodyOf(source, 'function removeInsertedButtons(');
   assert.match(remove, /closeNotePopover\(\{ restoreFocus: false \}\)/);
   assert.match(remove, /\.\$\{SPLIT_BUTTON_CLASS\}/);
-  assert.match(bodyOf(source, 'async function tryInsertButton('), /forgetDetachedSplitButtons\(\)/);
+  assert.match(bodyOf(source, 'async function insertButtons('), /forgetDetachedSplitButtons\(\)/);
   assert.match(bodyOf(source, 'function forgetDetachedSplitButtons('), /closeNotePopover\(\{ restoreFocus: false \}\)/);
   assert.match(bodyOf(source, 'function onUrlChange('), /removeInsertedButtons\(\)/);
 });

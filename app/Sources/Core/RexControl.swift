@@ -135,7 +135,8 @@ public struct RexRPC {
         self.init(cliPath: cliPath) { path, arguments, input, timeout in
             try runProcess(
                 path, arguments, input: input,
-                env: rexRPCEnvironment(ProcessInfo.processInfo.environment), timeout: timeout
+                env: rexRPCEnvironment(ProcessInfo.processInfo.environment), timeout: timeout,
+                proveCommandUnsentOnStartFailure: true
             )
         }
     }
@@ -153,28 +154,43 @@ public struct RexRPC {
 
     public func call(
         _ method: RexBlockMethod, sessionID: String, blockID: String,
-        parameters: [String: Any] = [:], timeout: TimeInterval = 5
+        parameters: [String: Any] = [:], timeout: TimeInterval = 5,
+        proveCommandUnsent: Bool = false
     ) throws -> String {
-        try invoke(
-            rexBlockArguments(method, sessionID: sessionID, blockID: blockID),
-            parameters: parameters, timeout: timeout
-        )
+        let arguments: [String]
+        do { arguments = try rexBlockArguments(method, sessionID: sessionID, blockID: blockID) }
+        catch {
+            if proveCommandUnsent { throw CommandNotSent(error) }
+            throw error
+        }
+        return try invoke(arguments, parameters: parameters, timeout: timeout, proveCommandUnsent: proveCommandUnsent)
     }
 
     private func invoke(
-        _ arguments: [String], parameters: [String: Any], timeout: TimeInterval
+        _ arguments: [String], parameters: [String: Any], timeout: TimeInterval,
+        proveCommandUnsent: Bool = false
     ) throws -> String {
-        guard timeout.isFinite, timeout > 0 else { throw RexControlError.invalidTimeout }
-        try validateRexParameterIdentifiers(parameters)
-        guard JSONSerialization.isValidJSONObject(parameters),
-              let data = try? JSONSerialization.data(withJSONObject: parameters) else {
-            throw RexControlError.invalidParameters
+        let input: String
+        do {
+            guard timeout.isFinite, timeout > 0 else { throw RexControlError.invalidTimeout }
+            try validateRexParameterIdentifiers(parameters)
+            guard JSONSerialization.isValidJSONObject(parameters),
+                  let data = try? JSONSerialization.data(withJSONObject: parameters) else {
+                throw RexControlError.invalidParameters
+            }
+            input = String(decoding: data, as: UTF8.self)
+        } catch {
+            if proveCommandUnsent { throw CommandNotSent(error) }
+            throw error
         }
         let result: (status: Int32, stdout: String, stderr: String)
         do {
-            result = try run(cliPath, arguments, String(decoding: data, as: UTF8.self), timeout)
+            result = try run(cliPath, arguments, input, timeout)
         } catch {
-            throw RexControlError.subprocessFailed(error.localizedDescription)
+            let proof = error as? CommandNotSent
+            let failure = RexControlError.subprocessFailed((proof?.underlying ?? error).localizedDescription)
+            if proveCommandUnsent, proof != nil { throw CommandNotSent(failure) }
+            throw failure
         }
         guard result.status == 0 else {
             throw classifyRexFailure(status: result.status, stderr: result.stderr)

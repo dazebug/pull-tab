@@ -82,7 +82,7 @@ final class RexLaunchTests: XCTestCase {
             return (1, "", #"Error: stream response "control-1" failed: Rex.app is not accepting actions. Turn on Remote Control in its Settings under General. (status=403 code=refused)"#)
         }
         XCTAssertThrowsError(try launch(calls, activation: .foreground)) {
-            guard case TerminalError.rexRemoteControlOff = $0 else { return XCTFail("Wrong error: \($0)") }
+            guard case TerminalError.rexRemoteControlOff = ($0 as? CommandNotSent)?.underlying ?? $0 else { return XCTFail("Wrong error: \($0)") }
         }
         XCTAssertEqual(calls.methods, ["client.list", "client.perform"])
         XCTAssertEqual(calls.entries.last?.params["action"] as? String, "client.update.status")
@@ -132,7 +132,7 @@ final class RexLaunchTests: XCTestCase {
             let calls = Calls()
             calls.overrides = { $0 == "client.list" ? result : nil }
             XCTAssertThrowsError(try launch(calls, activation: .background)) {
-                guard case TerminalError.backgroundNeedsARunningTerminal("Rex") = $0 else {
+                guard case TerminalError.backgroundNeedsARunningTerminal("Rex") = ($0 as? CommandNotSent)?.underlying ?? $0 else {
                     return XCTFail("Wrong error: \($0)")
                 }
             }
@@ -168,7 +168,7 @@ final class RexLaunchTests: XCTestCase {
                 return (3, "", #"Error: stream response "control-1" failed: session session:123 not found (status=404 code=session_not_found)"#)
             }
             XCTAssertThrowsError(try launch(calls, activation: .background)) {
-                guard case TerminalError.rexRPCFailed = $0 else { return XCTFail("Wrong error: \($0)") }
+                guard case TerminalError.rexRPCFailed = ($0 as? CommandNotSent)?.underlying ?? $0 else { return XCTFail("Wrong error: \($0)") }
             }
             let requests = calls.entries.filter { $0.method == "session.new_window" }
             XCTAssertEqual(requests.count, shouldRetry ? 2 : 1)
@@ -196,7 +196,7 @@ final class RexLaunchTests: XCTestCase {
                 XCTAssertEqual(actualBlock, block)
             } else {
                 XCTAssertThrowsError(try launch(calls, activation: .background)) {
-                    guard case TerminalError.rexRPCFailed(let message) = $0 else { return XCTFail("Wrong error: \($0)") }
+                    guard case TerminalError.rexRPCFailed(let message) = ($0 as? CommandNotSent)?.underlying ?? $0 else { return XCTFail("Wrong error: \($0)") }
                     XCTAssertTrue(message.contains(lost), message)
                 }
             }
@@ -215,8 +215,9 @@ final class RexLaunchTests: XCTestCase {
         let calls = Calls()
         calls.overrides = { $0 == RexBlockMethod.inputMode.rawValue ? (0, #"{"canonical":true}"#, "") : nil }
         XCTAssertThrowsError(try launch(calls, activation: .background, command: String(repeating: "x", count: 1024))) {
-            guard case TerminalError.rexRPCFailed(let message) = $0 else { return XCTFail("Wrong error: \($0)") }
+            guard case TerminalError.rexRPCFailed(let message) = ($0 as? CommandNotSent)?.underlying ?? $0 else { return XCTFail("Wrong error: \($0)") }
             XCTAssertTrue(message.contains("1025"))
+            XCTAssertEqual(failureResponse($0)["command_not_sent"] as? Bool, true)
         }
         XCTAssertGreaterThanOrEqual(calls.time, 10)
         XCTAssertGreaterThan(calls.methods.filter { $0 == RexBlockMethod.inputMode.rawValue }.count, 1)
@@ -232,7 +233,7 @@ final class RexLaunchTests: XCTestCase {
             }
             if activation == .background {
                 XCTAssertThrowsError(try launch(calls, activation: activation)) {
-                    guard case TerminalError.backgroundNeedsARunningTerminal("Rex") = $0 else {
+                    guard case TerminalError.backgroundNeedsARunningTerminal("Rex") = ($0 as? CommandNotSent)?.underlying ?? $0 else {
                         return XCTFail("Wrong error: \($0)")
                     }
                 }
@@ -278,7 +279,9 @@ final class RexLaunchTests: XCTestCase {
     private func assertDeadlineFailure(
         _ result: Result<TerminalSessionHandle, Error>, file: StaticString = #filePath, line: UInt = #line
     ) {
-        guard case .failure(CommandError.badRequest(let message)) = result else {
+        guard case .failure(let error) = result,
+              let proof = error as? CommandNotSent,
+              case .badRequest(let message) = proof.underlying as? CommandError else {
             return XCTFail("Expected deadline failure, got \(result)", file: file, line: line)
         }
         XCTAssertEqual(message, batchResponseDeadlineExceededMessage, file: file, line: line)
@@ -361,7 +364,9 @@ final class RexLaunchTests: XCTestCase {
         XCTAssertEqual(denied.methods, ["client.list", "client.perform"])
         XCTAssertEqual(results.count, 3)
         for result in results {
-            guard case .failure(TerminalError.rexRemoteControlOff) = result else {
+            guard case .failure(let error) = result,
+                  let proof = error as? CommandNotSent,
+                  case TerminalError.rexRemoteControlOff = proof.underlying else {
                 return XCTFail("Expected Remote Control refusal")
             }
         }
@@ -381,7 +386,9 @@ final class RexLaunchTests: XCTestCase {
             XCTAssertEqual(calls.methods, ["client.list", "session.new_window"])
             XCTAssertEqual(results.count, 3)
             for result in results {
-                guard case .failure(TerminalError.rexRPCFailed(let message)) = result else {
+                guard case .failure(let error) = result,
+                      let proof = error as? CommandNotSent,
+                      case TerminalError.rexRPCFailed(let message) = proof.underlying else {
                     return XCTFail("Expected Rex response failure")
                 }
                 let expected = blockIDs[0] == nil
@@ -406,6 +413,9 @@ final class RexLaunchTests: XCTestCase {
             return XCTFail("Expected write failure for the middle pane")
         }
         XCTAssertTrue(message.contains("write failure"), message)
+        if case .failure(let error) = results[1] {
+            XCTAssertNil(failureResponse(error)["command_not_sent"])
+        }
         XCTAssertEqual(try launchedBlock(results[2]), paneBlocks[2])
         XCTAssertEqual(calls.entries.filter { $0.method == "write" }.map(\.blockID), paneBlocks.map(Optional.some))
     }

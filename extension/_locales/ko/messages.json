@@ -296,20 +296,6 @@
       }
     }
   },
-  "ext_list_batch_result_failure": {
-    "message": "배치 항목 실패: $ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_list_batch_result_success": {
-    "message": "배치 항목 성공"
-  },
-  "ext_list_batch_result_unknown": {
-    "message": "알 수 없는 오류"
-  },
   "ext_list_batch_selection_empty": {
     "message": "행을 하나 이상 선택하세요."
   },
@@ -922,5 +908,260 @@
   },
   "ext_d_replica_presetDescription_repoUpdateMain": {
     "message": "설정된 main 브랜치를 체크아웃한 뒤 fast-forward 방식으로만 pull합니다."
+  },
+  "ext_failure_generic_title": {
+    "message": "명령을 시작하지 못했습니다"
+  },
+  "ext_failure_unknown_title": {
+    "message": "명령이 실행됐는지 확인하지 못했습니다"
+  },
+  "ext_failure_iterm_automation_denied_title": {
+    "message": "Pull Tab에 iTerm2 제어 권한이 필요합니다"
+  },
+  "ext_failure_terminal_missing_title": {
+    "message": "이 맥에서 $ARG1$ 앱을 찾지 못했습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_title": {
+    "message": "$ARG1$에 연결하지 못했습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_title": {
+    "message": "$ARG1$의 외부 제어가 꺼져 있습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_warp_accessibility_required_title": {
+    "message": "Pull Tab에 손쉬운 사용 권한이 필요합니다"
+  },
+  "ext_failure_warp_helper_unavailable_title": {
+    "message": "Warp에 입력을 보낼 준비를 하지 못했습니다"
+  },
+  "ext_failure_variable_missing_title": {
+    "message": "이 페이지에서 $ARG1$ 값을 찾지 못했습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_variable_value_title": {
+    "message": "$ARG1$ 값에 쓸 수 없는 글자가 있습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_command_title": {
+    "message": "버튼의 명령을 실행할 수 없습니다"
+  },
+  "ext_failure_invalid_request_title": {
+    "message": "Pull Tab 앱이 요청을 처리하지 못했습니다"
+  },
+  "ext_failure_repo_directory_unusable_title": {
+    "message": "저장소 폴더 설정을 쓸 수 없습니다"
+  },
+  "ext_failure_app_shutting_down_title": {
+    "message": "Pull Tab이 종료되는 중입니다"
+  },
+  "ext_failure_deadline_exceeded_title": {
+    "message": "제한 시간이 지나 명령을 보내지 못했습니다"
+  },
+  "ext_failure_batch_rejected_title": {
+    "message": "다른 항목의 문제로 시작하지 않았습니다"
+  },
+  "ext_failure_terminal_error_title": {
+    "message": "$ARG1$에서 명령을 시작하지 못했습니다",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_app_unreachable_title": {
+    "message": "Pull Tab 앱을 열지 못했습니다"
+  },
+  "ext_failure_native_host_missing_title": {
+    "message": "Pull Tab 앱에 연결할 수 없습니다"
+  },
+  "ext_failure_extension_reloaded_title": {
+    "message": "Pull Tab 확장이 업데이트되었습니다"
+  },
+  "ext_failure_page_changed_title": {
+    "message": "실행하는 동안 페이지가 바뀌었습니다"
+  },
+  "ext_failure_button_changed_title": {
+    "message": "버튼 설정이 바뀌었습니다"
+  },
+  "ext_failure_selection_changed_title": {
+    "message": "실행하는 동안 선택이 바뀌었습니다"
+  },
+  "ext_failure_branch_missing_title": {
+    "message": "이 페이지에서 브랜치 이름을 찾지 못했습니다"
+  },
+  "ext_failure_list_variable_unavailable_title": {
+    "message": "목록에서 쓸 수 없는 값이 명령에 들어 있습니다"
+  },
+  "ext_failure_unknown_action": {
+    "message": "$ARG1$에서 먼저 확인하세요.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_missing_action": {
+    "message": "Pull Tab 설정에서 다른 터미널을 고르거나 $ARG1$ 앱을 설치하세요.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_action": {
+    "message": "$ARG1$ 창을 연 뒤 버튼을 다시 누르세요.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_action": {
+    "message": "Pull Tab 설정에서 켜는 방법을 확인하세요."
+  },
+  "ext_failure_warp_helper_unavailable_action": {
+    "message": "Pull Tab을 다시 설치한 뒤 버튼을 다시 누르세요."
+  },
+  "ext_failure_invalid_variable_value_action": {
+    "message": "영문, 숫자, - _ . / 만 쓸 수 있습니다."
+  },
+  "ext_failure_invalid_command_action": {
+    "message": "확장 옵션에서 버튼의 명령과 Claude 입력을 확인하세요."
+  },
+  "ext_failure_invalid_request_action": {
+    "message": "앱과 확장을 모두 업데이트한 뒤 버튼을 다시 누르세요."
+  },
+  "ext_failure_repo_directory_unusable_action": {
+    "message": "Pull Tab 설정에서 저장소 폴더를 다시 고르세요."
+  },
+  "ext_failure_app_shutting_down_action": {
+    "message": "잠시 뒤 버튼을 다시 누르세요."
+  },
+  "ext_failure_app_unreachable_action": {
+    "message": "Pull Tab 앱을 직접 연 뒤 버튼을 다시 누르세요."
+  },
+  "ext_failure_native_host_missing_action": {
+    "message": "Pull Tab 앱을 한 번 연 뒤 버튼을 다시 누르세요. 앱이 없으면 먼저 설치하세요."
+  },
+  "ext_failure_page_changed_action": {
+    "message": "명령을 보내지 않았습니다. 버튼을 다시 누르세요."
+  },
+  "ext_failure_selection_changed_action": {
+    "message": "선택을 확인하고 버튼을 다시 누르세요."
+  },
+  "ext_failure_list_variable_unavailable_action": {
+    "message": "확장 옵션에서 버튼의 명령을 확인하세요."
+  },
+  "ext_failure_terminal": {
+    "message": "터미널"
+  },
+  "ext_failure_close": {
+    "message": "닫기"
+  },
+  "ext_failure_settings": {
+    "message": "Pull Tab 설정 열기"
+  },
+  "ext_failure_manual": {
+    "message": "Pull Tab 앱을 직접 여세요."
+  },
+  "ext_failure_pressAgain": {
+    "message": "버튼을 다시 누르세요."
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "허용한 뒤 버튼을 다시 누르세요."
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "페이지를 새로고침한 뒤 버튼을 다시 누르세요."
+  },
+  "ext_list_result_opened": {
+    "message": "열림"
+  },
+  "ext_list_result_failed": {
+    "message": "실패"
+  },
+  "ext_list_result_unconfirmed": {
+    "message": "확인 불가"
+  },
+  "ext_list_result_openedCount": {
+    "message": "$ARG1$개 열림",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedCount": {
+    "message": "$ARG1$개 실패",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_unconfirmedCount": {
+    "message": "$ARG1$개 결과 확인 불가",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_selectFailed": {
+    "message": "먼저 실패한 줄만 선택하세요."
+  },
+  "ext_list_result_failedSelected": {
+    "message": "실패한 $ARG1$개만 선택해 두었습니다.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_deadlineSelected": {
+    "message": "제한 시간이 지나 명령을 보내지 못한 $ARG1$개만 선택해 두었습니다.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_checkRows": {
+    "message": "줄마다 이유를 확인하세요."
+  },
+  "ext_list_result_joined": {
+    "message": "$ARG1$, $ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_failure_unknown_actionUnnamed": {
+    "message": "터미널에서 먼저 확인하세요."
   }
 }

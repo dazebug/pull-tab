@@ -3937,7 +3937,7 @@ final class WezTermWindowTests: XCTestCase {
 
     private func launchCalls(_ activation: TabActivation) -> (pane: String?, calls: [String]) {
         var calls: [String] = []
-        let pane = wezTermLaunchInMux(
+        let pane = try! wezTermLaunchInMux(
             cli: "/wz", focus: WezTermFocus(windowID: "3", paneID: "146"),
             command: "echo hi", activation: activation
         ) { path, args, _ in

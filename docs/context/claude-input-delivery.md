@@ -325,11 +325,11 @@ The app renders every claude input as a template, the note included, so `{repo}`
 
 **Type:** decision
 **Status:** active
-**Evidence:** confirmed; on a live page (the real scripts injected into github.com's main world, `chrome` stubbed with the app's answers written by hand) a batch of one selected row, answered as failed, showed ❌ with that row's ✕ badge and kept the note, and a failed single request kept it too. A batch mixing ✓ and ✕ was not seen there: its mapping to one badge of each is pinned by `tests/list-pages.test.js` (`listBatchResultView maps ordered item results without crossing button identities`), and the worker's answer for it by `tests/worker-note.test.js` (`a batch the app ran in part arrives as the app's own result, keyed in the order the worker read`)
+**Evidence:** confirmed historically; on a live page (the real scripts injected into github.com's main world, `chrome` stubbed with the app's answers written by hand) a batch of one selected row, answered as failed, showed ❌ with that row's ✕ badge and kept the note, and a failed single request kept it too. A batch mixing ✓ and ✕ was not seen there: its mapping to one badge of each is pinned by `tests/list-pages.test.js` (`listBatchResultView maps ordered item results to the matching selected keys`), and the worker's answer for it by `tests/worker-note.test.js` (`a batch the app ran in part arrives as the app's own result, keyed in the order the worker read`)
 **Source:** PR #90; `serve(fd:)` in `app/Sources/App/HostServer.swift`; `handleBatchRequest` in `app/Sources/Core/Request.swift`
 **Revisit when:** the app answers a request only after delivery, or keeps the session handle to report on it later
 
-The app answers as soon as the tab exists and delivers claude input afterwards, on another queue. A button's ✅ — and a popover closing on success — therefore means only that the app accepted the command and opened the terminal; a delivery that fails later is in the app's log and nowhere on the page. A batch can run some of its items and then answer `success:false`, and the page shows that as a failure with a badge on each row.
+The app answers as soon as the tab exists and delivers claude input afterwards, on another queue. A button's ✅ — and a popover closing on success — therefore means only that the app accepted the command and opened the terminal; a delivery that fails later is in the app's log and nowhere on the page. A batch can run some of its items and then answer `success:false`. The current page distinguishes opened, confirmed unsent, and unknown rows. See [actionable failures](actionable-failures.md).
 
 **Rejected alternative — send again automatically after a failure.** A batch that failed part-way has already run the items that succeeded, and a repeat would run them a second time; a single request whose answer was lost may already have opened its session. Sending again stays a person's decision.
 
@@ -371,7 +371,7 @@ Every way into a button — its body, its caret, the popover's send button, Ente
 
 **Rejected alternative — hold the page the button was drawn on.** A button that outlived a move nothing saw held A while sending B, which is how the rebuilt button came back free.
 
-**The same rule closed a second defect.** A refused selection's reason used to be written into the button's tooltip and put back by the refused run's timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳ and outcome. The reason now lives in the run beside its phase, and the paint draws the tooltip from it.
+**The same rule closed a second defect.** A refused selection's reason used to be written into the button's tooltip and put back by the refused run's timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳ and outcome. At the time, the fix drew the tooltip from the active run. The current list summary belongs to the latest run, so an older run cannot restore its refusal after a later press. See [actionable failures](actionable-failures.md).
 
 ## The popover lists the stored inputs a note follows from the list that is sent
 

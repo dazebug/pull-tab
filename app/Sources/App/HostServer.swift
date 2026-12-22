@@ -56,6 +56,7 @@ final class HostServer {
     /// Startup and teardown therefore cannot observe half of the other transition.
     private let lifecycle = NSLock()
     private let acceptQueue = DispatchQueue(label: "terminal-checkout.accept")
+    private let openSettings: ((FailureCode) -> Void)?
     private let execQueue = DispatchQueue(label: "terminal-checkout.exec") // serializes terminal launches
     private let runInTerminalFactory: (
         String, Terminal, ClaudeDelivery.Admission?, TabActivation
@@ -116,9 +117,11 @@ final class HostServer {
             (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction)
         },
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
-        claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable }
+        claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
+        openSettings: ((FailureCode) -> Void)? = nil
     ) {
         self.socketPath = socketPath
+        self.openSettings = openSettings
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
         self.runRexPaneBatchFactory = runRexPaneBatch
@@ -133,8 +136,8 @@ final class HostServer {
         self.claudeExecutableProvider = claudeExecutableProvider
     }
 
-    /// Binds the socket, records the file identity, and then arms the accept loop. Every request is
-    /// a command; no locale state is read or written on this path.
+    /// Binds the socket, records the file identity, and then arms the accept loop.
+    /// No locale state is read or written on this path.
     func start() throws {
         lifecycle.lock()
         defer { lifecycle.unlock() }
@@ -236,6 +239,19 @@ final class HostServer {
         }
     }
 
+    private func settingsReply(_ request: SettingsRequest) -> Data {
+        switch request {
+        case .invalid:
+            return Data(#"{"success":false,"error":"Invalid settings request"}"#.utf8)
+        case .open(let code):
+            guard let openSettings else {
+                return Data(#"{"success":false,"error":"Settings window is unavailable"}"#.utf8)
+            }
+            DispatchQueue.main.async { openSettings(code) }
+            return Data(#"{"success":true}"#.utf8)
+        }
+    }
+
     private func serve(fd: Int32) {
         defer { close(fd) }
         while let data = readFramedMessage(fromFD: fd) {
@@ -243,6 +259,10 @@ final class HostServer {
             // Chrome → relay → socket path works
             Settings.recordRequestEvidence()
             let json = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
+            if let request = parseSettingsRequest(json) {
+                guard writeFramedMessage(settingsReply(request), toFD: fd) else { return }
+                continue
+            }
             // A stopwatch over each item's success path. It starts **when the request arrived**, before
             // the serial launch queue, so every item's "total" stays on the same axis as the wait the
             // user feels after pressing the button.
@@ -251,7 +271,7 @@ final class HostServer {
             let requestArrivalMonotonic = monotonicNow()
             var hasLoggedBatchWarpWarning = false
             beforeExecQueueAdmission?()
-            let response = execQueue.sync {
+            let (response, terminalName) = execQueue.sync {
                 // The terminal choice has the app's settings as its single source — the request's `terminal` field is ignored.
                 let terminal = Settings.terminal
                 // Same single source for whether its tab comes to the front
@@ -292,7 +312,7 @@ final class HostServer {
                         )
                     }
                 }
-                return handleRequest(json: json, baseDirectory: Settings.baseDirectory, run: {
+                let response = handleRequest(json: json, baseDirectory: Settings.baseDirectory, terminalName: terminal.displayName, run: {
                     resolved, position in
                     let timelineLabel = position.map { "item \($0.index)/\($0.total)" }
                     let timeline = self.timelineFactory(requestArrival, timelineLabel)
@@ -300,7 +320,7 @@ final class HostServer {
                        position.index > 1,
                        monotonicNow() - requestArrivalMonotonic >= batchLaunchResponseBudget {
                         timeline.step(batchResponseDeadlineExceededMessage)
-                        throw CommandError.badRequest(batchResponseDeadlineExceededMessage)
+                        throw unsentBatchDeadline()
                     }
                     // Which route the scheduled claude input takes is `prepareRequest`'s verdict —
                     // exactly one plain-text input rides in argv, everything else is typed (a run of
@@ -345,9 +365,12 @@ final class HostServer {
                     runBatch: runBatch,
                     message: localizedErrorMessage
                 )
+                return (response, terminal.displayName)
             }
             let payload = (try? JSONSerialization.data(withJSONObject: response))
-                ?? Data(#"{"success":false,"error":"internal error"}"#.utf8)
+                ?? Data("""
+                    {"success":false,"error":"internal error","failure_code":"terminal_error","terminal_name":"\(terminalName)"}
+                    """.utf8)
             if !writeFramedMessage(payload, toFD: fd) { break }
         }
     }
@@ -415,7 +438,7 @@ final class HostServer {
         // which it could know that the launch has not already passed.
         var admission: ClaudeDelivery.Admission?
         if !prepared.claudeInputs.isEmpty {
-            guard let token = ClaudeDelivery.admit() else { throw TerminalError.goingAway }
+            guard let token = ClaudeDelivery.admit() else { throw CommandNotSent(TerminalError.goingAway) }
             admission = token
         }
         // Every path out of here that is not a started delivery has to give the slot
@@ -505,7 +528,7 @@ final class HostServer {
         )
         for index in preparedItems.indices where !preparedItems[index].claudeInputs.isEmpty {
             guard let admission = ClaudeDelivery.admit() else {
-                let error = TerminalError.goingAway
+                let error = CommandNotSent(TerminalError.goingAway)
                 for admission in admissions { admission?.end() }
                 for timeline in timelines { timeline.step(localizedErrorMessage(error)) }
                 return Array(repeating: .failure(error), count: resolvedItems.count)

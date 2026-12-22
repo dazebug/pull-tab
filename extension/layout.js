@@ -48,3 +48,10 @@ function notePopoverPosition({ anchor, size, viewport, scroll }) {
   const left = Math.max(NOTE_POPOVER_MARGIN, Math.min(anchor.left, viewport.width - NOTE_POPOVER_MARGIN - size.width));
   return { placement: below ? 'below' : 'above', left: left + scroll.x, top: top + scroll.y, maxHeight };
 }
+
+function failureNoticePosition(anchor, width, viewportWidth, scrollX, scrollY) {
+  return {
+    left: Math.max(8, Math.min(anchor.left - 4, viewportWidth - width - 8)) + scrollX,
+    top: anchor.bottom + 8 + scrollY,
+  };
+}

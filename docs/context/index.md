@@ -12,7 +12,8 @@
 - [testing.md](testing.md) — the typed source-audit boundary, the distinction between a source lint and a runtime oracle, why a gate goes on passing after the thing it describes moves, what a harness that drives its own layout stops measuring, what an out-of-tree harness of the content script can and cannot show, and why options-page help is checked against the variable contract rather than as strings
 - [repository-entry.md](repository-entry.md) — why `{cd}` enters the zoxide folder named exactly `{repo}` instead of running `z {repo}`, why z.sh was dropped, and why the appended-prompt scanner judges `{cd}` as one word
 - [github-page-reading.md](github-page-reading.md) — why the repository buttons find GitHub's header as the banner landmark rather than by an attribute, why a PR's branch links are picked by document order rather than screen position, why those selectors reach the worker's injected functions as arguments, how a navigation the history wrappers cannot see is noticed, and why an insert pass that waited through one draws nothing
-- [batch-fan-out.md](batch-fan-out.md) — why a whole-batch rejection keeps the app's own error text and hedges about the app's age instead of asserting it
+- [batch-fan-out.md](batch-fan-out.md) — why whole-batch rejection preserves the app's error text
+- [actionable-failures.md](actionable-failures.md) — why failure copy stays on the page and retry guidance and list selection depend on submission evidence
 - [setup-window-placement.md](setup-window-placement.md) — why the window's measured size is applied outside the pass that measured it, and why one layout cycle gets one screen decision
 - [setup-window-design.md](setup-window-design.md) — why the setup window uses three toolbar panes, shared problems and pane previews
 - [product-name.md](product-name.md) — why Pull Tab keeps its existing identifiers, how the installer replaces the old app, and why the extension and app use different icon artwork

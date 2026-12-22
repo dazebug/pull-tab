@@ -405,6 +405,10 @@ function isUserGesture(event) {
 // lesson as `userAction` on the options page: an order kept by convention at two call sites is an
 // order that gets reversed at the third.
 function onUserClick(element, run) {
+  // A button's default Enter action produces a click on every repeated keydown.
+  element.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+  });
   element.addEventListener('click', (event) => {
     if (!isUserGesture(event)) {
       console.warn('Pull Tab: ignoring a click that did not come from the user.');
@@ -673,18 +677,15 @@ function interpretListBatchResponse(response) {
   }
 
   const batch = response.batch;
-  // Keep the app's own error when it rejected the whole batch. The app answers a malformed batch
-  // request without `items` (it never reached per-item results), and an app that predates batch
-  // requests answers in the same shape — so the hint below cannot assert which one it was. Only a
-  // *missing* `items` key qualifies: a present but non-array `items` did not come from the app
-  // and stays on the generic branch below.
+  // Preserve a request-wide refusal when the app omitted items. A malformed items field
+  // falls through to the invalid-envelope verdict.
   if (batch && typeof batch === 'object' && !Array.isArray(batch) &&
       batch.success === false && typeof batch.error === 'string' && batch.error !== '' &&
       batch.items === undefined) {
     return {
       transportSuccess: true,
       appSuccess: null,
-      error: `${batch.error} — the app rejected the whole batch without per-item results; an app older than this extension answers this way`,
+      error: batch.error,
       items: [],
     };
   }
@@ -708,9 +709,7 @@ function interpretListBatchResponse(response) {
   };
 }
 
-// Local selection failures are shown through the button's existing error marker and a temporary
-// tooltip. Keeping the result as a message id here lets the content script resolve it in the
-// catalogue that is actually painting this page.
+// Local selection refusals provide the button tooltip and the selection count for the summary.
 function listBatchSelectionNotice(status) {
   if (status?.error === 'empty') {
     return { messageKey: 'ext.list.batch.selection.empty', args: [] };
@@ -721,29 +720,23 @@ function listBatchSelectionNotice(status) {
   return null;
 }
 
-// A result belongs to the button that produced it, not merely to the row it happens to decorate.
-// The identity stays in the pure view so a second list button cannot replace the first one's badges.
-function listBatchButtonIdentity(kind, index) {
-  return `${kind}:${index}`;
-}
-
-// App item results are ordered like the selected snapshot. If that shape is absent or malformed,
-// the safe display is the overall phase only; inventing a row verdict from a shorter response would
-// make an incomplete native response look authoritative.
-function listBatchResultView(buttonIdentity, selected, outcome) {
+// Match ordered app responses to the selected keys. Missing or malformed associations
+// leave the row verdicts unknown.
+function listBatchResultView(selected, outcome) {
   const rows = Array.isArray(selected) ? selected : [];
   const items = Array.isArray(outcome?.items) ? outcome.items : [];
   const itemKeys = Array.isArray(outcome?.itemKeys) ? outcome.itemKeys : rows.map(row => row.key);
   const complete = rows.length > 0 && items.length === itemKeys.length &&
+    sameListSelectionKeys(rows, itemKeys.map(key => ({ key }))) &&
     rows.every(row => row && typeof row.key === 'string') &&
     itemKeys.every(key => typeof key === 'string') &&
     items.every(item => item && typeof item === 'object' && !Array.isArray(item) &&
       typeof item.success === 'boolean' &&
       (item.error === undefined || typeof item.error === 'string'));
   return {
-    buttonIdentity,
     phase: outcome?.appSuccess === true ? 'done' : 'error',
     badges: complete ? items.map((item, index) => ({
+      ...item,
       key: itemKeys[index],
       success: item.success,
       error: typeof item.error === 'string' ? item.error : null,
@@ -994,20 +987,9 @@ function clickMatchesWhatWasShown(button, shown) {
   return shown === undefined || buttonFingerprint(button) === shown;
 }
 
-// What a mismatch reports, and where it goes.
-//
-// The content script inspects the `{success:false}` response and throws, but both click handlers
-// catch that throw, put a phase marker on the button (`Error!` / `❌`) and send the message to
-// `console.error`.
-// **No error text is drawn on a GitHub page at all** — the only strings a button ever shows are its
-// face, its tooltip and those phase markers.
-//
-// So this string is a diagnostic today, and it stays English — but it is not an ordinary
-// one, because it is written as an instruction to a user and it will become locale-dependent the
-// moment anything displays it. What that would take is not a translation: the message is composed in
-// the **service worker**, which draws nothing and has no render locale, so displaying it properly
-// means sending a message *id* to the content script and letting the side that knows the language
-// render it. That is a protocol change, and it is the trigger to revisit this.
+// The console's text for a mismatch, in English. Do not draw it on the page: the worker that
+// composes it has no render locale, so it sends `failure_code: 'button_changed'` along and the
+// content script draws the sentence for that code in the page's language (`FAILURE_COPY`).
 const BUTTON_CHANGED_ERROR =
   'This button no longer matches your saved settings — reload the page and try again.';
 
@@ -1280,8 +1262,7 @@ function readStoredMainBranch(raw) {
 
 // What the content script and the service worker read through: validate, say out loud what was
 // dropped, and fall back to the defaults only when nothing usable is left. The warning goes to the
-// console because that is where those two report anything at all (README troubleshooting says so);
-// the options page has a status line and says it there instead.
+// console; the options page has a status line and says it there instead.
 //
 // These two keep the fallback that the options page deliberately gives up. The options page must not
 // invent buttons, because whatever it shows is what the next Save records — inventing there rewrites
@@ -1371,4 +1352,184 @@ function duplicateButton(buttons, index) {
     claudeInputs: [...(source.claudeInputs || [])],
   });
   return next;
+}
+
+const STATUS_GLYPH_PATHS = new Map([
+  ['success', 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM4 8l1-1 2 2 4-4 1 1-5 5Z'],
+  ['warning', 'M7.1 2.5a1 1 0 0 1 1.8 0l6.3 10.3a1 1 0 0 1-.9 1.5H1.7a1 1 0 0 1-.9-1.5Z M7.25 5.5h1.5v4h-1.5Z M7.25 11h1.5v1.5h-1.5Z'],
+  ['error', 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM5 6l1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2Z'],
+]);
+
+const FAILURE_SETTINGS_CODES = new Set([
+  'iterm_automation_denied', 'terminal_missing', 'terminal_control_denied',
+  'warp_accessibility_required', 'warp_helper_unavailable', 'repo_directory_unusable',
+]);
+
+const pressAgainAction = () => tr('ext.failure.pressAgain');
+const grantAndPressAgainAction = () => tr('ext.failure.grantAndPressAgain');
+const reloadAndPressAgainAction = () => tr('ext.failure.reloadAndPressAgain');
+
+const unknownTerminalAction = () => tr('ext.failure.unknown.actionUnnamed');
+
+const FAILURE_COPY = new Map([
+  ['generic', {
+    title: () => tr('ext.failure.generic.title'),
+    action: pressAgainAction,
+  }],
+  ['unknown', {
+    title: () => tr('ext.failure.unknown.title'),
+    action: name => tr('ext.failure.unknown.action', name),
+  }],
+  ['iterm_automation_denied', {
+    title: () => tr('ext.failure.iterm_automation_denied.title'),
+    action: grantAndPressAgainAction,
+  }],
+  ['terminal_missing', {
+    title: name => tr('ext.failure.terminal_missing.title', name),
+    action: name => tr('ext.failure.terminal_missing.action', name),
+  }],
+  ['terminal_unreachable', {
+    title: name => tr('ext.failure.terminal_unreachable.title', name),
+    action: name => tr('ext.failure.terminal_unreachable.action', name),
+  }],
+  ['terminal_control_denied', {
+    title: name => tr('ext.failure.terminal_control_denied.title', name),
+    action: () => tr('ext.failure.terminal_control_denied.action'),
+  }],
+  ['warp_accessibility_required', {
+    title: () => tr('ext.failure.warp_accessibility_required.title'),
+    action: grantAndPressAgainAction,
+  }],
+  ['warp_helper_unavailable', {
+    title: () => tr('ext.failure.warp_helper_unavailable.title'),
+    action: () => tr('ext.failure.warp_helper_unavailable.action'),
+  }],
+  ['variable_missing', {
+    title: name => tr('ext.failure.variable_missing.title', name),
+    action: reloadAndPressAgainAction,
+  }],
+  ['invalid_variable_value', {
+    title: name => tr('ext.failure.invalid_variable_value.title', name),
+    action: () => tr('ext.failure.invalid_variable_value.action'),
+  }],
+  ['invalid_command', {
+    title: () => tr('ext.failure.invalid_command.title'),
+    action: () => tr('ext.failure.invalid_command.action'),
+  }],
+  ['invalid_request', {
+    title: () => tr('ext.failure.invalid_request.title'),
+    action: () => tr('ext.failure.invalid_request.action'),
+  }],
+  ['repo_directory_unusable', {
+    title: () => tr('ext.failure.repo_directory_unusable.title'),
+    action: () => tr('ext.failure.repo_directory_unusable.action'),
+  }],
+  ['app_shutting_down', {
+    title: () => tr('ext.failure.app_shutting_down.title'),
+    action: () => tr('ext.failure.app_shutting_down.action'),
+  }],
+  ['deadline_exceeded', {
+    title: () => tr('ext.failure.deadline_exceeded.title'),
+    action: pressAgainAction,
+  }],
+  ['batch_rejected', {
+    title: () => tr('ext.failure.batch_rejected.title'),
+  }],
+  ['terminal_error', {
+    title: name => tr('ext.failure.terminal_error.title', name),
+    action: pressAgainAction,
+  }],
+  ['app_unreachable', {
+    title: () => tr('ext.failure.app_unreachable.title'),
+    action: () => tr('ext.failure.app_unreachable.action'),
+  }],
+  ['native_host_missing', {
+    title: () => tr('ext.failure.native_host_missing.title'),
+    action: () => tr('ext.failure.native_host_missing.action'),
+  }],
+  ['extension_reloaded', {
+    title: () => tr('ext.failure.extension_reloaded.title'),
+    action: reloadAndPressAgainAction,
+  }],
+  ['page_changed', {
+    title: () => tr('ext.failure.page_changed.title'),
+    action: () => tr('ext.failure.page_changed.action'),
+  }],
+  ['button_changed', {
+    title: () => tr('ext.failure.button_changed.title'),
+    action: reloadAndPressAgainAction,
+  }],
+  ['selection_changed', {
+    title: () => tr('ext.failure.selection_changed.title'),
+    action: () => tr('ext.failure.selection_changed.action'),
+  }],
+  ['branch_missing', {
+    title: () => tr('ext.failure.branch_missing.title'),
+    action: reloadAndPressAgainAction,
+  }],
+  ['list_variable_unavailable', {
+    title: () => tr('ext.failure.list_variable_unavailable.title'),
+    action: () => tr('ext.failure.list_variable_unavailable.action'),
+  }],
+  ['note_rejected', {
+    title: () => tr('ext.claudeNote.failed'),
+  }],
+  ['selection_empty', {
+    title: () => tr('ext.list.batch.selection.empty'),
+  }],
+  ['selection_limit', {
+    title: count => tr('ext.list.batch.selection.tooMany', count, MAX_BATCH_ITEMS),
+  }],
+]);
+
+function failurePresentation(failure) {
+  const unknown = failure.command_not_sent !== true || failure.failure_code === 'app_reply_lost';
+  const terminal = typeof failure.terminal_name === 'string' && failure.terminal_name || null;
+  const variable = typeof failure.variable_name === 'string' && failure.variable_name
+    ? `{${failure.variable_name}}` : null;
+  let code = unknown ? 'unknown' : failure.failure_code;
+  if (!FAILURE_COPY.has(code) || code === 'unknown' && !unknown ||
+      (!variable && (code === 'variable_missing' || code === 'invalid_variable_value'))) {
+    code = 'generic';
+  }
+  return {
+    ...FAILURE_COPY.get(code),
+    ...(unknown && !terminal ? { action: unknownTerminalAction } : {}),
+    glyph: unknown ? 'warning' : 'error',
+    terminal, variable,
+    ...(code === 'selection_limit' ? { args: [failure.selection_count ?? MAX_BATCH_ITEMS + 1] } : {}),
+    settings: FAILURE_SETTINGS_CODES.has(code),
+    raw: ['unknown', 'generic', 'terminal_error', 'invalid_command'].includes(code),
+  };
+}
+
+function listResultSummary(items, refusal, repaired) {
+  if (refusal) return { kind: 'refusal', copy: failurePresentation(refusal) };
+  const counts = { success: 0, error: 0, warning: 0 };
+  const failures = items.filter(item => item.success !== true);
+  for (const item of items) counts[item.success === true ? 'success' : failurePresentation(item).glyph]++;
+  if (!failures.length) return { kind: 'opened', counts };
+  if (counts.warning) {
+    const unknown = failures.filter(item => failurePresentation(item).glyph === 'warning');
+    const named = new Set(unknown.map(item => item.terminal_name || null));
+    return { kind: 'unknown', counts, copy: failurePresentation(named.size === 1 ? unknown[0] : {}) };
+  }
+  if (repaired && failures.every(item => item.failure_code === 'deadline_exceeded')) {
+    return { kind: 'deadline', counts };
+  }
+  const causes = failures.filter(item => item.failure_code !== 'batch_rejected');
+  const cause = causes[0];
+  if (cause && causes.every(item => item.failure_code === cause.failure_code &&
+      item.terminal_name === cause.terminal_name && item.variable_name === cause.variable_name)) {
+    return { kind: 'shared', counts, copy: failurePresentation(cause), cause };
+  }
+  return { kind: 'multiple', counts };
+}
+
+function listSelectionRepair(snapshot, current, items) {
+  if (!sameListSelectionKeys(snapshot, current) || !sameListSelectionKeys(snapshot, items)) return null;
+  const opened = items.filter(item => item.success === true).map(item => item.key);
+  const remaining = items.filter(item => item.success !== true);
+  if (!opened.length || !remaining.length || remaining.some(item => failurePresentation(item).glyph === 'warning')) return null;
+  return { opened, remaining: remaining.map(item => item.key) };
 }

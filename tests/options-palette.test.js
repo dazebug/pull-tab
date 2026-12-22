@@ -21,6 +21,7 @@ test('options colors come from tokens and notices have no colored left strips', 
 
 test('status renderer draws distinct filled glyphs with cutouts and leaves information unmarked', () => {
   const context = vm.createContext({ window: {} });
+  vm.runInContext(read('defaults.js'), context, { filename: 'defaults.js' });
   vm.runInContext(shell, context);
   const glyph = vm.runInContext('optionsStatusGlyph', context);
   const icons = ['success', 'warning', 'error'].map(glyph);

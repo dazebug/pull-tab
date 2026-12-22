@@ -435,7 +435,7 @@ final class AppTerminationAdmissionTests: XCTestCase {
             "the launch no longer registers the address it is about to create"
         ).lowerBound
         let write = try XCTUnwrap(body.range(of: "try writeNewFile(path: path")).lowerBound
-        let open = try XCTUnwrap(body.range(of: #"try runProcess("/usr/bin/open""#)).lowerBound
+        let open = try XCTUnwrap(body.range(of: #"try runProcess\(\s*"/usr/bin/open""#, options: .regularExpression)).lowerBound
         XCTAssertLessThan(record, write, "the Tab Config is written before the register is asked")
         XCTAssertLessThan(record, open, "the tab is opened before the register is asked")
     }

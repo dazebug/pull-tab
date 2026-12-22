@@ -1,19 +1,6 @@
 function optionsStatusGlyph(tone) {
-  const circle = 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Z';
-  let path;
-  switch (tone) {
-    case 'success':
-      path = circle + 'M4 8l1-1 2 2 4-4 1 1-5 5Z';
-      break;
-    case 'warning':
-      path = 'M7.1 2.5a1 1 0 0 1 1.8 0l6.3 10.3a1 1 0 0 1-.9 1.5H1.7a1 1 0 0 1-.9-1.5Z M7.25 5.5h1.5v4h-1.5Z M7.25 11h1.5v1.5h-1.5Z';
-      break;
-    case 'error':
-      path = circle + 'M5 6l1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2Z';
-      break;
-    default:
-      return '';
-  }
+  const path = STATUS_GLYPH_PATHS.get(tone);
+  if (!path) return '';
   return `<svg class="options-status-glyph ${tone}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="${path}"/></svg>`;
 }
 

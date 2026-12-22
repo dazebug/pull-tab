@@ -25,7 +25,6 @@ const {
   interpretListBatchResponse,
   validateListBatchResultKeyProtocol,
   listBatchSelectionNotice,
-  listBatchButtonIdentity,
   listBatchResultView,
 } = vm.runInThisContext(`({
   parseListRowAnchor,
@@ -43,7 +42,6 @@ const {
   interpretListBatchResponse,
   validateListBatchResultKeyProtocol,
   listBatchSelectionNotice,
-  listBatchButtonIdentity,
   listBatchResultView,
 })`);
 
@@ -259,7 +257,7 @@ test('interpretListBatchResponse preserves an older app whole-batch rejection', 
     {
       transportSuccess: true,
       appSuccess: null,
-      error: 'command_template is required — the app rejected the whole batch without per-item results; an app older than this extension answers this way',
+      error: 'command_template is required',
       items: [],
     },
   );
@@ -274,7 +272,7 @@ test('interpretListBatchResponse preserves a current app whole-batch rejection',
     {
       transportSuccess: true,
       appSuccess: null,
-      error: 'items must contain at most 25 item(s) — the app rejected the whole batch without per-item results; an app older than this extension answers this way',
+      error: 'items must contain at most 25 item(s)',
       items: [],
     },
   );
@@ -389,12 +387,12 @@ test('listBatchSelectionNotice turns empty and cap verdicts into localized butto
   assert.equal(listBatchSelectionNotice({ count: 2, valid: true, error: null }), null);
 });
 
-test('listBatchResultView maps ordered item results without crossing button identities', () => {
+test('listBatchResultView maps ordered item results to the matching selected keys', () => {
   const selected = [
     { key: 'owner/repo/pr/7', title: 'first' },
     { key: 'owner/repo/pr/8', title: 'second' },
   ];
-  const first = listBatchResultView('pr-list:0', selected, {
+  const first = listBatchResultView(selected, {
     appSuccess: false,
     itemKeys: ['owner/repo/pr/8', 'owner/repo/pr/7'],
     items: [
@@ -403,17 +401,24 @@ test('listBatchResultView maps ordered item results without crossing button iden
     ],
   });
   assert.deepEqual(first, {
-    buttonIdentity: 'pr-list:0',
     phase: 'error',
     badges: [
       { key: 'owner/repo/pr/8', success: true, error: null },
       { key: 'owner/repo/pr/7', success: false, error: 'not launched — response deadline exceeded' },
     ],
   });
-  assert.notEqual(listBatchButtonIdentity('pr-list', 0), listBatchButtonIdentity('pr-list', 1));
-  assert.notEqual(listBatchButtonIdentity('pr-list', 0), listBatchButtonIdentity('issue-list', 0));
   assert.deepEqual(
-    listBatchResultView('pr-list:0', selected, { appSuccess: null, items: [] }),
-    { buttonIdentity: 'pr-list:0', phase: 'error', badges: [] },
+    listBatchResultView(selected, { appSuccess: null, items: [] }),
+    { phase: 'error', badges: [] },
   );
+});
+
+test('a skipped batch item does not hide the shared cause, and an unknown item overrides a repaired deadline', () => {
+  const summary = vm.runInThisContext('listResultSummary');
+  const opened = { success: true };
+  const deadline = { failure_code: 'deadline_exceeded', command_not_sent: true };
+  const rejected = { failure_code: 'batch_rejected', command_not_sent: true };
+  const unknown = { failure_code: 'app_reply_lost', terminal_name: 'Rex' };
+  assert.equal(summary([opened, deadline, unknown], null, true).kind, 'unknown');
+  assert.equal(summary([deadline, rejected], null, false).kind, 'shared');
 });

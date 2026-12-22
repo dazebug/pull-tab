@@ -1,0 +1,41 @@
+{
+  "app": [
+    "iterm_automation_denied",
+    "terminal_missing",
+    "terminal_unreachable",
+    "terminal_control_denied",
+    "warp_accessibility_required",
+    "warp_helper_unavailable",
+    "variable_missing",
+    "invalid_variable_value",
+    "invalid_command",
+    "invalid_request",
+    "repo_directory_unusable",
+    "app_shutting_down",
+    "deadline_exceeded",
+    "batch_rejected",
+    "terminal_error",
+    "app_unreachable",
+    "app_reply_lost"
+  ],
+  "extension": [
+    "native_host_missing",
+    "extension_reloaded",
+    "page_changed",
+    "button_changed",
+    "selection_changed",
+    "branch_missing",
+    "list_variable_unavailable",
+    "note_rejected",
+    "selection_empty",
+    "selection_limit"
+  ],
+  "settings": [
+    "iterm_automation_denied",
+    "terminal_missing",
+    "terminal_control_denied",
+    "warp_accessibility_required",
+    "warp_helper_unavailable",
+    "repo_directory_unusable"
+  ]
+}

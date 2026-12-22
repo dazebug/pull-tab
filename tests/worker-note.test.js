@@ -148,7 +148,7 @@ test('a refused note never reaches the native host, and is refused before anythi
       const worker = workerWith(kind, subject);
       const response = await worker.dispatch(click(kind, subject, { note }));
       const label = `${kind} ${JSON.stringify(note).slice(0, 30)}`;
-      assert.deepEqual(response, { success: false, error: refusals(worker).get(code) }, label);
+      assert.deepEqual(response, { success: false, error: refusals(worker).get(code), failure_code: 'note_rejected', command_not_sent: true }, label);
       assert.equal(worker.calls.native.length, 0, `${label}: sent anyway`);
       assert.deepEqual(worker.calls.storage, [], `${label}: storage was read before the note was judged`);
       assert.deepEqual(worker.calls.scripting, [], `${label}: the page was read before the note was judged`);
@@ -162,7 +162,7 @@ test('a note is refused by a button whose command does not start claude', async 
   for (const [kind, button] of notTaking) {
     const worker = workerWith(kind, button);
     const response = await worker.dispatch(click(kind, button, { note: 'please' }));
-    assert.deepEqual(response, { success: false, error: worker.get('CLAUDE_NOTE_NOT_TAKEN_ERROR') }, button.command);
+    assert.deepEqual(response, { success: false, error: worker.get('CLAUDE_NOTE_NOT_TAKEN_ERROR'), failure_code: 'note_rejected', command_not_sent: true }, button.command);
     assert.equal(worker.calls.native.length, 0, `${button.command}: sent anyway`);
     assert.ok(worker.calls.storage.length > 0, 'refused before storage was read');
   }
@@ -174,14 +174,14 @@ test('a note does not get past a changed button or a click from another page', a
 
   const changed = workerWith('pr', button);
   const refusedButton = await changed.dispatch(click('pr', button, { note: 'hi', shown: buttonFingerprint(drawn) }));
-  assert.deepEqual(refusedButton, { success: false, error: changed.get('BUTTON_CHANGED_ERROR') });
+  assert.deepEqual(refusedButton, { success: false, error: changed.get('BUTTON_CHANGED_ERROR'), failure_code: 'button_changed', command_not_sent: true });
   assert.equal(changed.calls.native.length, 0);
 
   // Clicked on PR 7, but the tab — and so every value read from it — is on PR 8
   const moved = workerWith('pr', button);
   moved.navigate('https://github.com/o/r/pull/8');
   const refusedPage = await moved.dispatch(click('pr', button, { note: 'hi' }), { url: 'https://github.com/o/r/pull/8' });
-  assert.deepEqual(refusedPage, { success: false, error: moved.get('PAGE_CHANGED_ERROR') });
+  assert.deepEqual(refusedPage, { success: false, error: moved.get('PAGE_CHANGED_ERROR'), failure_code: 'page_changed', command_not_sent: true });
   assert.equal(moved.calls.native.length, 0);
 });
 
@@ -207,7 +207,7 @@ test('the final gate refuses a note whose page moved after every earlier read ha
     const response = await worker.dispatch(click(kind, button, { note: 'hi' }));
     assert.equal(moved, true, `${kind}: the page never moved`);
     assert.deepEqual(worker.native(), [], `${kind}: sent past a moved page`);
-    assert.deepEqual(response, { success: false, error: worker.get('PAGE_CHANGED_ERROR') }, kind);
+    assert.deepEqual(response, { success: false, error: worker.get('PAGE_CHANGED_ERROR'), failure_code: 'page_changed', command_not_sent: true }, kind);
     assert.equal(worker.calls.scripting.at(-1), 'readCurrentHref', `${kind}: the gate was not the last read`);
   }
 });
@@ -219,7 +219,7 @@ test('a list note does not survive a selection the worker reads differently', as
     page: { ...PAGES['pr-list'], selected: [{ key: 'o/r/pr/7', title: 'Seven' }] },
   });
   const response = await worker.dispatch(click('pr-list', button, { note: 'hi', selected: PAGES['pr-list'].selected }));
-  assert.deepEqual(response, { success: false, error: worker.get('LIST_SELECTION_CHANGED_ERROR') });
+  assert.deepEqual(response, { success: false, error: worker.get('LIST_SELECTION_CHANGED_ERROR'), failure_code: 'selection_changed', command_not_sent: true });
   assert.equal(worker.calls.native.length, 0);
 });
 
@@ -277,4 +277,79 @@ test('every refusal code has one English diagnostic, and none is a message id', 
     assert.equal(typeof text, 'string');
     assert.ok(text.length > 0 && !/^ext\./.test(text), JSON.stringify(text));
   }
+});
+
+for (const [error, missing] of [
+  ['Specified native messaging host not found.', true],
+  ['Access to the specified native messaging host is forbidden.', true],
+  ['Native host has exited.', false],
+  ['Error when communicating with the native messaging host.', false],
+  ['Unexpected transport error', false],
+]) {
+  test(`Native failure preserves the transport verdict: ${error}`, async () => {
+    const button = stored({ command: 'echo ok' });
+    const worker = loadWorker({
+      store: { [BUTTON_KINDS.pr.storageKey]: [button] },
+      reply: () => { throw new Error(error); },
+    });
+    assert.deepEqual(await worker.dispatch(click('pr', button)), {
+      success: false, error, failure_code: missing ? 'native_host_missing' : 'app_reply_lost',
+      ...(missing ? { command_not_sent: true } : {}),
+    });
+  });
+}
+
+test('Legacy native refusal keeps the original error without send proof', async () => {
+  const button = stored({ command: 'echo ok' });
+  const response = { success: false, error: '<img onerror=alert(1)>' };
+  const worker = loadWorker({ store: { [BUTTON_KINDS.pr.storageKey]: [button] }, reply: () => response });
+  assert.deepEqual(await worker.dispatch(click('pr', button)), response);
+});
+
+test('Failure catalogue covers the contract and requires literal send proof', () => {
+  const fixture = require('./fixtures/failure-contract.json');
+  const present = vm.runInThisContext('failurePresentation');
+  const generic = present({ failure_code: 'future', command_not_sent: true });
+  const settings = [];
+  for (const code of [...fixture.app, ...fixture.extension]) {
+    const result = present({ failure_code: code, command_not_sent: true, variable_name: 'branch' });
+    assert.notEqual(result.title, generic.title, code);
+    if (result.settings) settings.push(code);
+  }
+  assert.deepEqual(settings.sort(), [...fixture.settings].sort());
+  const unknown = present({ failure_code: 'app_reply_lost', command_not_sent: true });
+  for (const value of [1, 'true', false, undefined]) {
+    assert.deepEqual(present({ failure_code: 'terminal_missing', command_not_sent: value }), unknown);
+  }
+});
+
+test('settings sends only the allowlisted action and code after a user gesture', async () => {
+  const worker = loadWorker({ reply: () => ({ success: false, error: 'command_template is required' }) });
+  const request = { action: 'open_settings', failure_code: 'terminal_missing', command_template: 'ignore' };
+  assert.equal((await worker.dispatch(request)).success, false);
+  assert.equal((await worker.dispatch({ ...request, isUserGesture: true, failure_code: 'app_reply_lost' })).success, false);
+  assert.deepEqual(worker.native(), []);
+  assert.deepEqual(await worker.dispatch({ ...request, isUserGesture: true }),
+    { success: false, error: 'command_template is required' });
+  assert.deepEqual(worker.native(), [
+    { host: NATIVE_HOST, message: { action: 'open_settings', failure_code: 'terminal_missing' } },
+  ]);
+});
+
+test('a batch refusal preserves the envelope, row metadata and key order', async () => {
+  const kind = 'pr-list';
+  const button = stored({ command: 'echo {number}' });
+  const batch = {
+    success: false, error: 'missing value', failure_code: 'variable_missing', command_not_sent: true,
+    items: [
+      { success: false, error: 'missing value', failure_code: 'variable_missing', command_not_sent: true, variable_name: 'repo' },
+      { success: false, error: 'rejected batch', failure_code: 'batch_rejected', command_not_sent: true },
+    ],
+  };
+  const worker = loadWorker({
+    page: PAGES[kind], store: { [BUTTON_KINDS[kind].storageKey]: [button] }, reply: () => batch,
+  });
+  assert.deepEqual(await worker.dispatch(click(kind, button)), {
+    success: true, batch, itemKeys: PAGES[kind].selected.map(row => row.key),
+  });
 });

@@ -170,17 +170,68 @@ final class CatalogueOwnershipTests: XCTestCase {
         )
     }
 
+    private struct CrossStorePair: Hashable {
+        let appKey: String
+        let extensionKey: String
+    }
+
+    private enum CrossStoreAgreement {
+        case required(reason: String)
+        case allowed(reason: String)
+    }
+
+    private let declaredCrossStoreAgreement: [CrossStorePair: CrossStoreAgreement] = [
+        CrossStorePair(
+            appKey: "app.setup.problem.iterm.denied.title",
+            extensionKey: "ext_failure_iterm_automation_denied_title"
+        ): .required(reason: "People coming from the page should recognize the same problem in the app."),
+        CrossStorePair(
+            appKey: "app.menu.close", extensionKey: "ext_failure_close"
+        ): .allowed(reason: "A menu command and a notice dismiss button can share a short label."),
+        CrossStorePair(
+            appKey: "app.setup.general.terminal.title", extensionKey: "ext_failure_terminal"
+        ): .allowed(reason: "A settings heading can match the word inserted when the terminal name is unknown."),
+        CrossStorePair(
+            appKey: "app.setup.general.status.iterm.cannotCheck", extensionKey: "ext_list_result_unconfirmed"
+        ): .allowed(reason: "The settings status means permission could not be checked; the row label means command execution could not be confirmed."),
+    ]
+
     func testNoValueHasTwoHomes() throws {
-        for locale in try filledLocales() {
+        var seen: Set<CrossStorePair> = []
+        for locale in supportedLocales {
             let app = try appCatalogue(locale)
-            let chrome = try chromeMessages(chromeLocaleDirectories[locale] ?? locale)
-                .compactMap { value in
-                    (value as? [String: Any])?["message"] as? String
+            let chromeTag = try XCTUnwrap(chromeLocaleDirectories[locale])
+            let chrome = try chromeMessageValues(chromeTag)
+            XCTAssertFalse(app.isEmpty, "\(locale): the app catalogue has no messages")
+            XCTAssertFalse(chrome.isEmpty, "\(locale): the extension catalogue has no messages")
+
+            for (pair, agreement) in declaredCrossStoreAgreement {
+                guard case .required(let reason) = agreement else { continue }
+                let appValue = try XCTUnwrap(app[pair.appKey], "\(locale): missing \(pair.appKey)")
+                let extensionValue = try XCTUnwrap(chrome[pair.extensionKey], "\(locale): missing \(pair.extensionKey)")
+                XCTAssertEqual(
+                    appValue, extensionValue,
+                    "\(locale): \(pair.appKey) must match \(pair.extensionKey). \(reason)"
+                )
+            }
+
+            let chromeByValue = Dictionary(grouping: chrome, by: \.value)
+            for (appKey, value) in app.sorted(by: { $0.key < $1.key }) {
+                for entry in (chromeByValue[value] ?? []).sorted(by: { $0.key < $1.key }) {
+                    let pair = CrossStorePair(appKey: appKey, extensionKey: entry.key)
+                    seen.insert(pair)
+                    XCTAssertNotNil(
+                        declaredCrossStoreAgreement[pair],
+                        "\(locale): \(appKey) and \(entry.key) share \(value) with no reason recorded"
+                    )
                 }
-            let shared = Set(app.values).intersection(chrome)
-            XCTAssertEqual(
-                shared.sorted(), [],
-                "\(locale): the app and the extension both own \(shared.sorted())"
+            }
+        }
+        for (pair, agreement) in declaredCrossStoreAgreement {
+            guard case .allowed(let reason) = agreement else { continue }
+            XCTAssertTrue(
+                seen.contains(pair),
+                "\(pair.appKey) and \(pair.extensionKey) no longer agree in any locale. \(reason)"
             )
         }
     }

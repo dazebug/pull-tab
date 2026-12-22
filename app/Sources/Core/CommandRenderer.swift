@@ -9,18 +9,19 @@ public enum BaseDirectoryProblem {
 }
 
 public enum CommandError: Error, CustomStringConvertible {
-    case invalidCharacters(String)
+    case invalidCharacters(String, variable: String? = nil)
     case unknownVariable(String)
     case variableNotProvided(String)
     case badRequest(String)
+    case invalidCommand(String)
     case invalidBaseDirectory(BaseDirectoryProblem, String)
 
     public var description: String {
         switch self {
-        case .invalidCharacters(let value): return "Invalid characters in input: \(value)"
+        case .invalidCharacters(let value, _): return "Invalid characters in input: \(value)"
         case .unknownVariable(let name): return "Unknown variable: {\(name)}"
         case .variableNotProvided(let name): return "Variable {\(name)} not provided"
-        case .badRequest(let message): return message
+        case .badRequest(let message), .invalidCommand(let message): return message
         case .invalidBaseDirectory(.notAbsolute, let value):
             return "Base directory must be an absolute path: \(value)"
         case .invalidBaseDirectory(.invalidCharacters, let value):
@@ -47,9 +48,9 @@ private let allowedValueScalars: Set<Unicode.Scalar> = {
 /// The single place a value is validated. The base directory (`BaseDirectory.swift`) runs through
 /// this very function, which is why it is visible module-wide — the moment the verdict exists in
 /// two copies, only one of them getting fixed is a matter of time.
-func sanitizeValue(_ value: String) throws -> String {
+func sanitizeValue(_ value: String, variable: String? = nil) throws -> String {
     guard !value.isEmpty, value.unicodeScalars.allSatisfy({ allowedValueScalars.contains($0) }) else {
-        throw CommandError.invalidCharacters(value)
+        throw CommandError.invalidCharacters(value, variable: variable)
     }
     return value
 }
@@ -86,7 +87,7 @@ func renderCommand(
     var values: [String: String] = [:]
     for (key, value) in variables {
         guard allowedVariables.contains(key) else { throw CommandError.unknownVariable(key) }
-        values[key] = try sanitizeValue(value)
+        values[key] = try sanitizeValue(value, variable: key)
     }
     for (key, value) in appVariables { values[key] = value }
 

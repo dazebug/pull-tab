@@ -32,13 +32,13 @@ public struct CmuxGroupedExecution {
     }
 }
 
-/// The grouped executor receives the one cmux RPC door and the existing shell-reading gate as
-/// dependencies. Tests can record the complete sequence without opening a cmux socket; production
-/// supplies closures that call cmuxRPC and cmuxAwaitShellReading with the shared runtime context.
+/// Command carriers may prove non-submission. Observation and preparation RPCs cannot.
+/// Both use the same runtime context and shell-reading gate.
 public struct CmuxPlacementExecutionDependencies {
     public let cliPath: String
     public let currentSocketPath: () -> String?
     public let rpc: CmuxPlacementRPC
+    public let sendCommand: CmuxPlacementRPC
     public let createWorkspace: ([String: Any]) throws -> [String: Any]
     public let shellGate: CmuxPlacementShellGate
     public let deadlineExceeded: () -> Bool
@@ -49,11 +49,16 @@ public struct CmuxPlacementExecutionDependencies {
         rpc: @escaping CmuxPlacementRPC,
         createWorkspace: @escaping ([String: Any]) throws -> [String: Any],
         shellGate: @escaping CmuxPlacementShellGate,
-        deadlineExceeded: @escaping () -> Bool = { false }
+        deadlineExceeded: @escaping () -> Bool = { false },
+        sendCommand: CmuxPlacementRPC? = nil
     ) {
         self.cliPath = cliPath
         self.currentSocketPath = currentSocketPath
-        self.rpc = rpc
+        self.rpc = { method, parameters in
+            do { return try rpc(method, parameters) }
+            catch let proof as CommandNotSent { throw proof.underlying }
+        }
+        self.sendCommand = sendCommand ?? rpc
         self.createWorkspace = createWorkspace
         self.shellGate = shellGate
         self.deadlineExceeded = deadlineExceeded
@@ -364,22 +369,22 @@ private func sendGuardedCommand(
                 + " bytes inside the canonical line limit without waiting for raw mode"
         )
     case .waitLonger:
-        throw TerminalError.cmuxRPCFailed(
+        throw CommandNotSent(TerminalError.cmuxRPCFailed(
             cmuxSurfaceSendTextMethod + ": shell-reading gate returned waitLonger"
-        )
+        ))
     case .refuseTooLong:
-        throw TerminalError.cmuxRPCFailed(
+        throw CommandNotSent(TerminalError.cmuxRPCFailed(
             cmuxSurfaceSendTextMethod + ": payload exceeds the canonical line buffer; nothing was sent"
-        )
+        ))
     }
 
     // The shell gate may wait for raw mode. Recheck immediately before the RPC so a wait that
     // crosses the response deadline still fails closed without sending the command.
     if dependencies.deadlineExceeded() {
-        throw CommandError.badRequest(batchResponseDeadlineExceededMessage)
+        throw unsentBatchDeadline()
     }
 
-    let response = try dependencies.rpc(
+    let response = try dependencies.sendCommand(
         cmuxSurfaceSendTextMethod,
         cmuxSurfaceSendTextParameters(surfaceID: surfaceID, text: payload)
     )
@@ -407,13 +412,12 @@ private func itemResults(
     results.reserveCapacity(commands.count)
     for index in commands.indices {
         if let error = itemErrors.isEmpty ? nil : itemErrors[index] {
-            results.append(.failure(error))
+            results.append(.failure(CommandNotSent(error)))
             continue
         }
         guard let surfaceID = surfaceIDs[index], !surfaceID.isEmpty else {
-            results.append(.failure(
-                CmuxPlacementResponseError.invalidShape("surface for item \(index)")
-            ))
+            let error = CmuxPlacementResponseError.invalidShape("surface for item \(index)")
+            results.append(.failure(itemRoutes[index] == .guardedSurfaceSend ? CommandNotSent(error) : error))
             continue
         }
         do {
@@ -422,7 +426,7 @@ private func itemResults(
                 // already submitted by a successful workspace.create and must not be relabeled.
                 if dependencies.deadlineExceeded() {
                     results.append(
-                        .failure(CommandError.badRequest(batchResponseDeadlineExceededMessage))
+                        .failure(unsentBatchDeadline())
                     )
                     continue
                 }
@@ -472,12 +476,14 @@ private func executeCreatedLayout(
     plan: CmuxPlacementPlan,
     using dependencies: CmuxPlacementExecutionDependencies
 ) -> CmuxGroupedExecution {
+    var inlineCreateAttempted = false
     do {
         guard layoutCommandsAreSafe(createPlan.layout.tree, commands: commands) else {
             throw CmuxPlacementResponseError.invalidShape("layout command byte bound")
         }
         // This grouped create is the launch point for inline leaves. Once it returns, those
         // commands have run; a later deadline check must not relabel their results.
+        inlineCreateAttempted = true
         let response = try dependencies.createWorkspace(
             cmuxWorkspaceCreateParameters(for: createPlan, commands: commands, activation: activation)
         )
@@ -504,7 +510,13 @@ private func executeCreatedLayout(
             didFallbackToTabs: plan.didFallbackToTabs
         )
     } catch {
-        return failedExecution(plan: plan, path: path, error: error)
+        return CmuxGroupedExecution(
+            results: itemRoutes.map { route in
+                .failure(!inlineCreateAttempted || route == .guardedSurfaceSend ? CommandNotSent(error) : error)
+            },
+            path: path,
+            didFallbackToTabs: plan.didFallbackToTabs
+        )
     }
 }
 
@@ -574,7 +586,7 @@ private func executeFoundSplit(
     } catch {
         // A split can have already changed the found workspace. Without a measured subtree-to-item
         // oracle, keep the workspace and conservatively close every item result.
-        return failedExecution(plan: plan, path: .foundSplit, error: error)
+        return failedExecution(plan: plan, path: .foundSplit, error: CommandNotSent(error))
     }
 }
 
@@ -602,7 +614,7 @@ private func executePanePlacement(
             return failedExecution(
                 plan: plan,
                 path: .layoutCreate,
-                error: CmuxPlacementResponseError.invalidShape("pane create plan")
+                error: CommandNotSent(CmuxPlacementResponseError.invalidShape("pane create plan"))
             )
         }
         return executeCreatedLayout(
@@ -621,7 +633,7 @@ private func executePanePlacement(
                     return failedExecution(
                         plan: plan,
                         path: .foundSplit,
-                        error: CmuxPlacementResponseError.invalidShape("found pane plan")
+                        error: CommandNotSent(CmuxPlacementResponseError.invalidShape("found pane plan"))
                     )
                 }
                 return executeFoundSplit(
@@ -637,7 +649,7 @@ private func executePanePlacement(
                 return failedExecution(
                     plan: plan,
                     path: .layoutCreate,
-                    error: CmuxPlacementResponseError.invalidShape("pane create plan")
+                    error: CommandNotSent(CmuxPlacementResponseError.invalidShape("pane create plan"))
                 )
             }
             return executeCreatedLayout(
@@ -650,7 +662,7 @@ private func executePanePlacement(
                 using: dependencies
             )
         } catch {
-            return failedExecution(plan: plan, path: .layoutCreate, error: error)
+            return failedExecution(plan: plan, path: .layoutCreate, error: CommandNotSent(error))
         }
     }
 }
@@ -676,7 +688,7 @@ private func executeTabPlacement(
                 return failedExecution(
                     plan: plan,
                     path: .tabCreate,
-                    error: CmuxPlacementResponseError.invalidShape("tab create plan")
+                    error: CommandNotSent(CmuxPlacementResponseError.invalidShape("tab create plan"))
                 )
             }
             guard layoutCommandsAreSafe(createPlan.layout.tree, commands: commands) else {
@@ -720,7 +732,7 @@ private func executeTabPlacement(
                     return failedExecution(
                         plan: plan,
                         path: .tabCreate,
-                        error: CmuxPlacementResponseError.invalidShape("tab create plan")
+                        error: CommandNotSent(CmuxPlacementResponseError.invalidShape("tab create plan"))
                     )
                 }
                 guard layoutCommandsAreSafe(createPlan.layout.tree, commands: commands) else {
@@ -777,7 +789,8 @@ private func executeTabPlacement(
             didFallbackToTabs: plan.didFallbackToTabs
         )
     } catch {
-        return failedExecution(plan: plan, path: selectedPath, error: error)
+        // Tab creation carries no commands, and per-item sends only follow successful preparation.
+        return failedExecution(plan: plan, path: selectedPath, error: CommandNotSent(error))
     }
 }
 
@@ -793,7 +806,7 @@ private func executeWorkspacePerItem(
         return failedExecution(
             plan: plan,
             path: .workspacePerItem,
-            error: CmuxPlacementResponseError.invalidShape("workspace-per-item plan")
+            error: CommandNotSent(CmuxPlacementResponseError.invalidShape("workspace-per-item plan"))
         )
     }
 
@@ -804,16 +817,18 @@ private func executeWorkspacePerItem(
         // this and all later workspace-per-item side effects before they are issued.
         if dependencies.deadlineExceeded() {
             results.append(
-                .failure(CommandError.badRequest(batchResponseDeadlineExceededMessage))
+                .failure(unsentBatchDeadline())
             )
             continue
         }
+        var inlineCreateAttempted = false
         do {
             guard layoutCommandsAreSafe(
                 workspacePlan.creates[index].layout.tree, commands: commands
             ) else {
                 throw CmuxPlacementResponseError.invalidShape("layout command byte bound")
             }
+            inlineCreateAttempted = workspacePlan.itemRoutes[index] != .guardedSurfaceSend
             let response = try dependencies.createWorkspace(
                 cmuxWorkspaceCreateParameters(
                     for: workspacePlan.creates[index], commands: commands, activation: activation
@@ -832,7 +847,7 @@ private func executeWorkspacePerItem(
                 using: dependencies
             ))
         } catch {
-            results.append(.failure(error))
+            results.append(.failure(inlineCreateAttempted ? error : CommandNotSent(error)))
         }
     }
     return CmuxGroupedExecution(
@@ -866,7 +881,7 @@ public func executeCmuxPlacementPlan(
         return failedExecution(
             plan: plan,
             path: failurePath(for: plan),
-            error: CmuxPlacementResponseError.invalidShape("command count")
+            error: CommandNotSent(CmuxPlacementResponseError.invalidShape("command count"))
         )
     }
 
@@ -917,7 +932,7 @@ public func runCmuxBatch(
         return failedExecution(
             plan: plan,
             path: failurePath(for: plan),
-            error: CmuxPlacementResponseError.invalidShape("command count")
+            error: CommandNotSent(CmuxPlacementResponseError.invalidShape("command count"))
         )
     }
 
@@ -928,13 +943,15 @@ public func runCmuxBatch(
                 cli: context.cliPath,
                 method: method,
                 params: params,
-                socketPath: socketPath
+                socketPath: socketPath, proveCommandUnsent: true
             )
         }
         let dependencies = CmuxPlacementExecutionDependencies(
             cliPath: context.cliPath,
             currentSocketPath: { context.socketPath },
-            rpc: { method, params in try invoke(method, params, context.socketPath) },
+            rpc: { method, params in
+                try cmuxRPC(cli: context.cliPath, method: method, params: params, socketPath: context.socketPath)
+            },
             createWorkspace: { params in
                 try cmuxCreateWorkspaceWithRecovery(
                     context: context, params: params, rpc: invoke
@@ -948,14 +965,15 @@ public func runCmuxBatch(
                     payloadByteCount: byteCount
                 )
             },
-            deadlineExceeded: deadlineExceeded
+            deadlineExceeded: deadlineExceeded,
+            sendCommand: { method, params in try invoke(method, params, context.socketPath) }
         )
         return executeCmuxPlacementPlan(plan, commands: commands, activation: activation, using: dependencies)
     } catch {
         return failedExecution(
             plan: plan,
             path: failurePath(for: plan),
-            error: error
+            error: CommandNotSent(error)
         )
     }
 }

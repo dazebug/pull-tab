@@ -51,10 +51,10 @@ public func runRexPaneBatch(
     do {
         try checkRexBatchDeadline(deadlineExceeded)
     } catch {
-        return Array(repeating: .failure(error), count: commands.count)
+        return Array(repeating: .failure(CommandNotSent(error)), count: commands.count)
     }
     guard let cliPath = findRexCLI() else {
-        return Array(repeating: .failure(TerminalError.rexNotFound), count: commands.count)
+        return Array(repeating: .failure(CommandNotSent(TerminalError.rexNotFound)), count: commands.count)
     }
     return runRexPaneBatch(
         commands, activation: activation, rpc: RexRPC(cliPath: cliPath), open: runRexAppOpen,
@@ -94,13 +94,13 @@ func runRexPaneBatch(
             }
         }
     } catch {
-        return Array(repeating: .failure(error), count: commands.count)
+        return Array(repeating: .failure(CommandNotSent(error)), count: commands.count)
     }
 }
 
 func checkRexBatchDeadline(_ deadlineExceeded: () -> Bool) throws {
     if deadlineExceeded() {
-        throw CommandError.badRequest(batchResponseDeadlineExceededMessage)
+        throw unsentBatchDeadline()
     }
 }
 

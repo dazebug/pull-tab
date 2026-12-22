@@ -3,6 +3,7 @@ import Foundation
 
 public enum TerminalError: Error, CustomStringConvertible {
     case appleScriptFailed(String)
+    case wezTermCommandWriteFailed
     case wezTermNotFound
     case warpNotFound
     case warpTabConfigFailed(String)
@@ -32,6 +33,7 @@ public enum TerminalError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .appleScriptFailed(let message): return "AppleScript error: \(message)"
+        case .wezTermCommandWriteFailed: return "WezTerm command write failed."
         case .wezTermNotFound: return "WezTerm not found. Install WezTerm or check your PATH."
         case .warpNotFound: return "Warp not found. Install Warp in /Applications or ~/Applications."
         case .warpTabConfigFailed(let message): return "Warp tab config error: \(message)"
@@ -185,8 +187,8 @@ public enum ClaudeInputGuidance {
 }
 
 /// Puts rejection and explanation through **one door**, so that however many rejection sites
-/// appear, none of them can become "a ❌ with the reason nowhere" — the extension only sends the
-/// `error` string to the console (issue #29).
+/// appear, none of them can become "a ❌ with the reason nowhere" — an extension from before the
+/// failure notice only sends the `error` string to the console (issue #29).
 public func claudeInputRejection(_ blocker: ClaudeInputBlocker) -> TerminalError {
     if blocker.setupWindowCanHelp { ClaudeInputGuidance.present?(blocker) }
     return .claudeInputNotDeliverable(blocker)
@@ -204,7 +206,8 @@ public func runProcess(
     env: [String: String]? = nil,
     timeout: TimeInterval = 10,
     terminationGrace: TimeInterval = 2,
-    killWait: TimeInterval = 2
+    killWait: TimeInterval = 2,
+    proveCommandUnsentOnStartFailure: Bool = false
 ) throws -> (status: Int32, stdout: String, stderr: String) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: path)
@@ -222,7 +225,12 @@ public func runProcess(
     // docs/context/subprocess-execution.md). Set before `run()` so a child that exits at once is not missed
     let exited = DispatchSemaphore(value: 0)
     process.terminationHandler = { _ in exited.signal() }
-    try process.run()
+    do {
+        try process.run()
+    } catch {
+        if proveCommandUnsentOnStartFailure { throw CommandNotSent(error) }
+        throw error
+    }
     let processID = process.processIdentifier
     // Keep timeout cleanup from leaving a descendant with the pipes open. Foundation exposes only
     // the process id: its public API has no child-side posix_spawn attribute hook. On Darwin 25.4.0,
@@ -352,7 +360,7 @@ public func runInTerminal(
         accessibilityTrusted: accessibilityIsTrusted(),
         injectionHelperReady: warpInjectionHelperIsReady()
     ) {
-        throw claudeInputRejection(blocker)
+        throw CommandNotSent(claudeInputRejection(blocker))
     }
     switch terminal {
     case .iterm: return try runInITerm(command, activation: activation)
@@ -614,20 +622,24 @@ func cmuxCreateWorkspaceWithRecovery(
 ) throws -> [String: Any] {
     do {
         return try rpc(cmuxWorkspaceCreateMethod, params, context.socketPath)
-    } catch let firstFailure as TerminalError {
+    } catch {
+        let proof = error as? CommandNotSent
+        guard let firstFailure = (proof?.underlying ?? error) as? TerminalError else { throw error }
         switch cmuxRecoveryAction(
             afterFirstFailure: firstFailure, launchAttempted: context.launchAttempted
         ) {
         case .rethrow:
-            throw firstFailure
+            throw error
         case .launchAndRetry:
             context.launchAttempted = true
-            try launch()
+            do { try launch() }
+            catch {
+                if proof != nil { throw CommandNotSent(error) }
+                throw error
+            }
             context.socketPath = refreshedSocketPath()
             return try rpc(cmuxWorkspaceCreateMethod, params, context.socketPath)
         }
-    } catch {
-        throw error
     }
 }
 
@@ -655,28 +667,30 @@ func cmuxCreateWorkspaceWithRecovery(
 public func runInCmux(
     _ command: String, channel: CmuxChannel = .stable, activation: TabActivation = .foreground
 ) throws -> TerminalSessionHandle {
-    let context = try makeCmuxRuntimeContext(channel: channel)
+    let context = try withCommandUnsent { try makeCmuxRuntimeContext(channel: channel) }
 
     // The execution path deliberately does not ping first: workspace.create is the authoritative
     // diagnosis for the request, and a normal run stays at two RPCs. A first denial is final;
     // only another first failure gets one launch and one workspace retry, never a second workspace
     // creation after a successful first response.
-    let workspace = try cmuxCreateWorkspaceWithRecovery(
-        context: context,
-        params: cmuxWorkspaceCreateParameters(activation: activation),
-        rpc: { method, params, socketPath in
-            try cmuxRPC(
-                cli: context.cliPath,
-                method: method,
-                params: params,
-                socketPath: socketPath
-            )
-        }
-    )
-    guard let identifiers = cmuxWorkspaceIdentifiers(from: workspace) else {
-        throw TerminalError.cmuxRPCFailed(
-            "\(cmuxWorkspaceCreateMethod): response missing workspace_id or surface_id"
+    let workspace = try withCommandUnsent {
+        try cmuxCreateWorkspaceWithRecovery(
+            context: context,
+            params: cmuxWorkspaceCreateParameters(activation: activation),
+            rpc: { method, params, socketPath in
+                try cmuxRPC(
+                    cli: context.cliPath,
+                    method: method,
+                    params: params,
+                    socketPath: socketPath
+                )
+            }
         )
+    }
+    guard let identifiers = cmuxWorkspaceIdentifiers(from: workspace) else {
+        throw CommandNotSent(TerminalError.cmuxRPCFailed(
+            "\(cmuxWorkspaceCreateMethod): response missing workspace_id or surface_id"
+        ))
     }
 
     let payload = command + claudeSubmitKey
@@ -690,10 +704,10 @@ public func runInCmux(
         // cmuxAwaitShellReading only returns when the gate is not .waitLonger, so this case is
         // unreachable; re-deciding by size here would duplicate the gate's judgment, so an
         // impossible return fails visibly instead.
-        throw TerminalError.cmuxRPCFailed(
+        throw CommandNotSent(TerminalError.cmuxRPCFailed(
             "\(cmuxSurfaceSendTextMethod): internal inconsistency — the shell-reading wait "
                 + "returned waitLonger"
-        )
+        ))
     case .sendDespiteCanonical:
         checkoutLog(
             "cmux pane has not confirmed raw mode; sending "
@@ -701,12 +715,12 @@ public func runInCmux(
                 + "for raw mode"
         )
     case .refuseTooLong:
-        throw TerminalError.cmuxRPCFailed(
+        throw CommandNotSent(TerminalError.cmuxRPCFailed(
             "\(cmuxSurfaceSendTextMethod): the pane's shell did not start reading within "
                 + "\(Int(shellReadingWaitTimeout))s, and \(payload.utf8.count) bytes exceed "
                 + "the canonical line buffer (\(darwinCanonicalLineLimit) bytes) — the tail would "
                 + "be silently dropped, so nothing was sent"
-        )
+        ))
     }
 
     let sendResponse = try cmuxRPC(
@@ -714,7 +728,7 @@ public func runInCmux(
         params: cmuxSurfaceSendTextParameters(
             surfaceID: identifiers.surfaceID, text: payload
         ),
-        socketPath: context.socketPath
+        socketPath: context.socketPath, proveCommandUnsent: true
     )
     if sendResponse["queued"] as? Bool == true {
         checkoutLog("cmux \(cmuxSurfaceSendTextMethod) queued=true")
@@ -727,14 +741,32 @@ public func runInCmux(
     )
 }
 
+func iTermLaunchFailure(stderr: String) -> Error {
+    let diagnostic = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+    let error = TerminalError.appleScriptFailed(diagnostic)
+    let prefix = #"^(?:[0-9]+:[0-9]+: )?"#
+    if diagnostic.range(of: prefix + "execution error:", options: .regularExpression) != nil,
+       diagnostic.hasSuffix("(-1743)") {
+        // All events target iTerm2. The authorized count of windows must precede write text.
+        return CommandNotSent(error, code: .itermAutomationDenied)
+    }
+    if diagnostic.range(of: prefix + "syntax error:", options: .regularExpression) != nil {
+        return CommandNotSent(error, code: diagnostic.hasSuffix("(-1728)") ? .terminalMissing : .terminalError)
+    }
+    return error
+}
+
 /// Opens a new tab in iTerm2 and runs the command.
 /// osascript is a child process of this app, so the TCC automation permission is attributed to this app.
 @discardableResult
 public func runInITerm(_ command: String, activation: TabActivation = .foreground) throws -> TerminalSessionHandle {
     // Generous timeout: on the first run the automation permission prompt appears and blocks until the user answers
-    let result = try runAppleScript(iTermScript(for: command, activation: activation), timeout: 180)
+    let result = try runAppleScript(
+        iTermScript(for: command, activation: activation), timeout: 180,
+        proveCommandUnsentOnStartFailure: true
+    )
     guard result.status == 0 else {
-        throw TerminalError.appleScriptFailed(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines))
+        throw iTermLaunchFailure(stderr: result.stderr)
     }
     // The "session id|tty" the script returned — on a malformed shape the run still counts as a success and only the handle is given up
     let parts = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -755,7 +787,7 @@ public func runInITerm(_ command: String, activation: TabActivation = .foregroun
 public func runInWarp(
     _ command: String, claudeInput: ClaudeDelivery.Admission? = nil
 ) throws -> TerminalSessionHandle {
-    guard findWarpAppBundle() != nil else { throw TerminalError.warpNotFound }
+    guard findWarpAppBundle() != nil else { throw CommandNotSent(TerminalError.warpNotFound) }
 
     // Reclaim leftovers from an earlier run the app died during (live ones are left alone)
     reclaimStaleWarpTabConfigs()
@@ -763,7 +795,7 @@ public func runInWarp(
 
     let token = warpHelperToken()
     // The precondition is checked once more **immediately before** the side effect — between `runInTerminal`'s verdict and this point the permission can be revoked or a reinstall can swap the bundle, and the old code then merely logged, ran the command and answered `{success:true}` (with the input silently evaporating). Throwing here means no tab is opened either — nothing has been created yet
-    let injection = try warpInjectionSetup(token: token, injectsClaudeInput: claudeInput != nil)
+    let injection = try withCommandUnsent { try warpInjectionSetup(token: token, injectsClaudeInput: claudeInput != nil) }
     let socketPath = injection?.socket
     let commands = [injection?.line, command].compactMap { $0 }
     // What follows is what creates: the Tab Config, and then the tab that runs the helper. So the
@@ -774,7 +806,7 @@ public func runInWarp(
         // address is in hand here. The impossible pairing lands on the rejection that names it
         // instead of skipping the record, which is how "no address" would become "launched
         // unregistered"
-        guard let socketPath else { throw claudeInputRejection(.warpHelperUnavailable) }
+        guard let socketPath else { throw CommandNotSent(claudeInputRejection(.warpHelperUnavailable)) }
         // The file the app will link from if it has to take this address back. Made **here**, with
         // the register entry, because making it at termination would put an allocation into the one
         // moment that must not fail — which is the sliver `mkdir` left.
@@ -784,7 +816,7 @@ public func runInWarp(
         // nothing left to dismiss it — the failure this guard prevents. Refusing costs the
         // user this delivery; not refusing costs them a helper the app cannot reach
         guard createWarpHelperPin(forAdvertised: socketPath) else {
-            throw claudeInputRejection(.warpHelperUnavailable)
+            throw CommandNotSent(claudeInputRejection(.warpHelperUnavailable))
         }
         // **Before `record`, and cleaned up if `record` throws.** The order is not swappable: a
         // registered address whose pin does not exist yet is an address a departure cannot take back,
@@ -794,7 +826,7 @@ public func runInWarp(
             try claudeInput.record(.warp(helperSocket: socketPath))
         } catch {
             removeWarpHelperPin(forAdvertised: socketPath)
-            throw error
+            throw CommandNotSent(error)
         }
     }
 
@@ -808,9 +840,9 @@ public func runInWarp(
         // Creating with `O_CREAT|O_EXCL` removes the "check then write" window: the check and the creation are one syscall
         try writeNewFile(path: path, contents: warpTabConfigTOML(commands: commands))
     } catch let error as TerminalError {
-        throw error
+        throw CommandNotSent(error)
     } catch {
-        throw TerminalError.warpTabConfigFailed(errorMessage(error))
+        throw CommandNotSent(TerminalError.warpTabConfigFailed(errorMessage(error)))
     }
     // The reclaim is scheduled the moment the file is written — the file must not survive even the branch where `open` throws.
     // Warp reads the file after `open` returns (measured 0.5∼0.7s until the pane appears), so it must not be deleted immediately
@@ -818,7 +850,10 @@ public func runInWarp(
         removeWarpTabConfigIfOurs(path: path)
     }
 
-    let result = try runProcess("/usr/bin/open", [warpTabConfigURL(stem: stem)], timeout: 15)
+    let result = try runProcess(
+        "/usr/bin/open", [warpTabConfigURL(stem: stem)], timeout: 15,
+        proveCommandUnsentOnStartFailure: true
+    )
     guard result.status == 0 else {
         throw TerminalError.warpTabConfigFailed(
             result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1017,12 +1052,12 @@ func wezTermFallbackArguments(command: String) -> [String] {
 public func runInWezTerm(
     _ command: String, injectsClaudeInput: Bool = false, activation: TabActivation = .foreground
 ) throws -> TerminalSessionHandle {
-    guard let cli = findWezTermCLI() else { throw TerminalError.wezTermNotFound }
+    guard let cli = findWezTermCLI() else { throw CommandNotSent(TerminalError.wezTermNotFound) }
 
     if let sock = findWezTermSocket() {
         let env = wezTermEnvironment(socketPath: sock)
         let focus = findWezTermFocus(cli: cli, env: env)
-        let paneID = wezTermLaunchInMux(
+        let paneID = try wezTermLaunchInMux(
             cli: cli, focus: focus, command: command, activation: activation
         ) { path, args, input in
             (try? runProcess(path, args, input: input, env: path == cli ? env : nil, timeout: 5))
@@ -1034,7 +1069,7 @@ public func runInWezTerm(
     // Fallback: a new WezTerm process = a new window (with no mux there is no window to attach to).
     // It does not wait for exit, and since the pane cannot be identified there is no handle either — which is why a run with input to type cannot come here. There is no **fallback-process** side effect to undo at this point; a spawn attempt above that timed out may already have opened a tab we cannot identify, and that one is not undone either
     if let rejection = wezTermFallbackRejection(injectsClaudeInput: injectsClaudeInput, activation: activation) {
-        throw rejection
+        throw CommandNotSent(rejection)
     }
     let process = Process()
     process.executableURL = URL(fileURLWithPath: cli)
@@ -1042,7 +1077,7 @@ public func runInWezTerm(
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     process.standardInput = FileHandle.nullDevice
-    try process.run()
+    try withCommandUnsent { try process.run() }
     return .none
 }
 
@@ -1053,7 +1088,7 @@ public func runInWezTerm(
 func wezTermLaunchInMux(
     cli: String, focus: WezTermFocus?, command: String, activation: TabActivation,
     run: (_ path: String, _ args: [String], _ input: String?) -> (status: Int32, stdout: String)?
-) -> String? {
+) throws -> String? {
     for args in wezTermSpawnAttempts(windowID: focus?.windowID) {
         guard let spawn = run(cli, args, nil), spawn.status == 0 else {
             checkoutLog("wezterm \(args.joined(separator: " ")) failed")
@@ -1065,9 +1100,12 @@ func wezTermLaunchInMux(
         if let refocus = wezTermRefocusArguments(activation: activation, focusedPaneID: focus?.paneID) {
             _ = run(cli, refocus, nil)
         }
-        _ = run(cli, ["cli", "send-text", "--pane-id", paneID, "--no-paste"], command + "\n")
+        let sent = run(cli, ["cli", "send-text", "--pane-id", paneID, "--no-paste"], command + "\n")
         if activation == .foreground {
             _ = run("/usr/bin/open", ["-a", "WezTerm"], nil)
+        }
+        guard sent?.status == 0 else {
+            throw TerminalError.wezTermCommandWriteFailed
         }
         return paneID
     }

@@ -296,20 +296,6 @@
       }
     }
   },
-  "ext_list_batch_result_failure": {
-    "message": "批处理项目失败：$ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_list_batch_result_success": {
-    "message": "批处理项目成功"
-  },
-  "ext_list_batch_result_unknown": {
-    "message": "未知错误"
-  },
   "ext_list_batch_selection_empty": {
     "message": "请至少选择一行。"
   },
@@ -922,5 +908,260 @@
   },
   "ext_d_replica_presetDescription_repoUpdateMain": {
     "message": "检出已配置的 main 分支，然后仅执行快进 pull。"
+  },
+  "ext_failure_generic_title": {
+    "message": "未能启动命令"
+  },
+  "ext_failure_unknown_title": {
+    "message": "无法确认命令是否已执行"
+  },
+  "ext_failure_iterm_automation_denied_title": {
+    "message": "Pull Tab 需要控制 iTerm2 的权限"
+  },
+  "ext_failure_terminal_missing_title": {
+    "message": "在这台 Mac 上找不到 $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_title": {
+    "message": "无法连接到 $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_title": {
+    "message": "$ARG1$ 的外部控制已关闭",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_warp_accessibility_required_title": {
+    "message": "Pull Tab 需要辅助功能权限"
+  },
+  "ext_failure_warp_helper_unavailable_title": {
+    "message": "未能准备好向 Warp 发送输入"
+  },
+  "ext_failure_variable_missing_title": {
+    "message": "在此页面上找不到 $ARG1$ 的值",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_variable_value_title": {
+    "message": "$ARG1$ 包含不支持的字符",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_command_title": {
+    "message": "无法运行此按钮的命令"
+  },
+  "ext_failure_invalid_request_title": {
+    "message": "Pull Tab 无法处理请求"
+  },
+  "ext_failure_repo_directory_unusable_title": {
+    "message": "无法使用设置的仓库文件夹"
+  },
+  "ext_failure_app_shutting_down_title": {
+    "message": "Pull Tab 正在退出"
+  },
+  "ext_failure_deadline_exceeded_title": {
+    "message": "超时，命令未发送"
+  },
+  "ext_failure_batch_rejected_title": {
+    "message": "因其他项目有问题而未启动"
+  },
+  "ext_failure_terminal_error_title": {
+    "message": "未能在 $ARG1$ 中启动命令",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_app_unreachable_title": {
+    "message": "无法打开 Pull Tab"
+  },
+  "ext_failure_native_host_missing_title": {
+    "message": "无法连接到 Pull Tab"
+  },
+  "ext_failure_extension_reloaded_title": {
+    "message": "Pull Tab 扩展程序已更新"
+  },
+  "ext_failure_page_changed_title": {
+    "message": "请求期间页面已更改"
+  },
+  "ext_failure_button_changed_title": {
+    "message": "按钮设置已更改"
+  },
+  "ext_failure_selection_changed_title": {
+    "message": "请求期间所选项目已更改"
+  },
+  "ext_failure_branch_missing_title": {
+    "message": "在此页面上找不到分支名称"
+  },
+  "ext_failure_list_variable_unavailable_title": {
+    "message": "命令使用了此列表中不可用的值"
+  },
+  "ext_failure_unknown_action": {
+    "message": "请先在 $ARG1$ 中确认。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_missing_action": {
+    "message": "请在 Pull Tab 设置中选择其他终端，或安装 $ARG1$。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_action": {
+    "message": "请打开 $ARG1$ 窗口，然后再次按下按钮。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_action": {
+    "message": "请在 Pull Tab 设置中查看开启方法。"
+  },
+  "ext_failure_warp_helper_unavailable_action": {
+    "message": "请重新安装 Pull Tab，然后再次按下按钮。"
+  },
+  "ext_failure_invalid_variable_value_action": {
+    "message": "只能使用英文字母、数字和 - _ . /。"
+  },
+  "ext_failure_invalid_command_action": {
+    "message": "请在扩展程序选项中检查按钮命令和 Claude 输入。"
+  },
+  "ext_failure_invalid_request_action": {
+    "message": "请更新应用和扩展程序，然后再次按下按钮。"
+  },
+  "ext_failure_repo_directory_unusable_action": {
+    "message": "请在 Pull Tab 设置中重新选择仓库文件夹。"
+  },
+  "ext_failure_app_shutting_down_action": {
+    "message": "请稍候，然后再次按下按钮。"
+  },
+  "ext_failure_app_unreachable_action": {
+    "message": "请手动打开 Pull Tab，然后再次按下按钮。"
+  },
+  "ext_failure_native_host_missing_action": {
+    "message": "请先打开一次 Pull Tab，再次按下按钮。如果尚未安装，请先安装。"
+  },
+  "ext_failure_page_changed_action": {
+    "message": "命令未发送。请再次按下按钮。"
+  },
+  "ext_failure_selection_changed_action": {
+    "message": "请检查所选项目，然后再次按下按钮。"
+  },
+  "ext_failure_list_variable_unavailable_action": {
+    "message": "请在扩展程序选项中检查按钮命令。"
+  },
+  "ext_failure_terminal": {
+    "message": "终端"
+  },
+  "ext_failure_close": {
+    "message": "关闭"
+  },
+  "ext_failure_settings": {
+    "message": "打开 Pull Tab 设置"
+  },
+  "ext_failure_manual": {
+    "message": "请手动打开 Pull Tab。"
+  },
+  "ext_failure_pressAgain": {
+    "message": "请再次按下按钮。"
+  },
+  "ext_failure_grantAndPressAgain": {
+    "message": "请授予权限，然后再次按下按钮。"
+  },
+  "ext_failure_reloadAndPressAgain": {
+    "message": "请刷新页面，然后再次按下按钮。"
+  },
+  "ext_list_result_opened": {
+    "message": "已打开"
+  },
+  "ext_list_result_failed": {
+    "message": "失败"
+  },
+  "ext_list_result_unconfirmed": {
+    "message": "无法确认"
+  },
+  "ext_list_result_openedCount": {
+    "message": "已打开 $ARG1$ 项",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_failedCount": {
+    "message": "$ARG1$ 项失败",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_unconfirmedCount": {
+    "message": "$ARG1$ 项结果无法确认",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_selectFailed": {
+    "message": "请先只选中失败的行。"
+  },
+  "ext_list_result_failedSelected": {
+    "message": "已将选择缩小到失败的 $ARG1$ 项。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_deadlineSelected": {
+    "message": "因超时，已将选择缩小到未能发送命令的 $ARG1$ 项。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_list_result_checkRows": {
+    "message": "请查看各行的原因。"
+  },
+  "ext_list_result_joined": {
+    "message": "$ARG1$，$ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_failure_unknown_actionUnnamed": {
+    "message": "请先在终端中确认。"
   }
 }

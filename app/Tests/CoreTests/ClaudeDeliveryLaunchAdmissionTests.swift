@@ -360,7 +360,7 @@ final class ClaudeDeliveryLaunchAdmissionTests: XCTestCase {
         let record = try XCTUnwrap(source.range(of: "try claudeInput.record(.warp(helperSocket: socketPath))"))
         XCTAssertLessThan(create.lowerBound, record.lowerBound, "the pin is made after the register entry")
         XCTAssertTrue(
-            source[create.upperBound...].hasPrefix("\n            throw claudeInputRejection("),
+            source[create.upperBound...].hasPrefix("\n            throw CommandNotSent(claudeInputRejection("),
             "a request whose pin could not be made is launched anyway"
         )
 
