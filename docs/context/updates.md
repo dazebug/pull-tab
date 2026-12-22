@@ -10,7 +10,7 @@
 
 Replacing the app used to end it at once, in the middle of a list run, a reply, or input still being typed into claude. The page then reported an unknown outcome for commands that would have finished. On `SIGTERM` the app now refuses new work as proven unsent and leaves after its last reply and delivery. The installer stages the new bundle, waits, and swaps with two renames, so the install path is empty only between them. A second wait follows the swap because a button pressed in between can make Chrome's relay start the app again.
 
-The wait ends after five minutes. Without a limit a stuck app could never be replaced, and reinstalling is the usual way out of a stuck app.
+The wait ends after five minutes. Without a limit a stuck app could never be replaced, and reinstalling is the usual way out of a stuck app. When the first wait expires, the installed app has not been replaced.
 
 An app from before this change has no such handling, so the update away from it still ends running work at once. `uninstall.sh` sends `KILL` because removal must not wait.
 
