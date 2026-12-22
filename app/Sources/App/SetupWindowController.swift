@@ -1370,6 +1370,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         }
     }
 
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard !isRebuildingForLanguageChange,
+              notification.object as? NSTextField === slackPane.instructionField else { return }
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
+    }
+
     @objc private func recordSlackHotKey() {
         guard !isRecordingHotKey else { endHotKeyRecording(); refresh(); return }
         guard makeSlackState().canRecordHotKey else { return }
@@ -1494,8 +1500,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openTerminalSettings() {
-        selectPane(.general)
-        window?.makeFirstResponder(generalPane.terminalPopup)
+        revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
     }
 
     private func slackRecovery(for error: Error) -> SetupWindowSlackRecovery? {
@@ -1514,14 +1519,29 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func recoverSlackRequest(_ sender: NSButton) {
         guard let recovery = slackRecoveryByOrder[sender.tag] else { return }
-        selectPane(.slack)
-        let field = recovery == .workDirectory ? slackPane.workDirectoryField : slackPane.instructionField
-        window?.makeFirstResponder(field)
+        if recovery == .workDirectory {
+            revealSetting(slackPane.workDirectoryField, in: slackPane.workDirectorySection, pane: .slack)
+        } else {
+            revealSetting(slackPane.instructionField, in: slackPane.instructionSection, pane: .slack)
+        }
     }
 
     @objc private func openBaseDirectorySettings() {
-        selectPane(.github)
-        window?.makeFirstResponder(githubPane.baseDirectoryField)
+        revealSetting(githubPane.baseDirectoryField, in: githubPane.folderSection, pane: .github)
+    }
+
+    private func revealSetting(_ control: NSControl, in section: NSView, pane: SetupWindowPane) {
+        selectPane(pane)
+        window?.makeFirstResponder(control)
+        rootStack.afterNextWindowUpdate { [weak self, weak control, weak section] in
+            guard self?.selectedPane == pane, let control, let section,
+                  let scroll = self?.window?.contentView as? NSScrollView,
+                  let document = scroll.documentView else { return }
+            let group = section.convert(section.bounds, to: document)
+            let target = group.height <= scroll.documentVisibleRect.height
+                ? group : control.convert(control.bounds, to: document)
+            document.scrollToVisible(target)
+        }
     }
 
     @objc private func restartApp() {

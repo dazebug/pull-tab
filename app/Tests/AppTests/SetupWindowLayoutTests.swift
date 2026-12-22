@@ -73,11 +73,12 @@ final class SetupWindowLayoutTests: XCTestCase {
         blocker: ClaudeInputBlocker? = nil,
         slackFailure: Error? = nil,
         manifest: SetupWindowManifestStatus = .registered,
-        extensionFolder: SetupWindowExtensionFolderStatus = .present
+        extensionFolder: SetupWindowExtensionFolderStatus = .present,
+        hotKey: StubSlackThreadHotKey = StubSlackThreadHotKey()
     ) -> SetupWindowController {
         Settings.terminal = terminal
         return SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
-            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+            slackHotKey: hotKey, loginItem: StubLoginItem(),
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
             extensionFolderStatusProvider: { extensionFolder }
@@ -534,6 +535,67 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(pane.hotKeyButton.isEnabled)
     }
 
+    func testRecoveryButtonsScrollTheirSettingsIntoView() throws {
+        Settings.baseDirectory = ""
+        Settings.toolAvailability = ["zoxide": false, "gh": false]
+        Settings.lastRequestAt = Date()
+        PermissionChecker.terminalInstallationStatusProvider = { _ in false }
+        let controller = makeController(.wezterm, slackFailure: SlackThreadRequestError.workDirectoryUnavailable)
+        controller.rootStack.visibleFrameOverride = NSRect(x: 0, y: 0, width: 1600, height: 420)
+        let window = try XCTUnwrap(controller.window)
+        let scroll = try XCTUnwrap(window.contentView as? NSScrollView)
+        let document = try XCTUnwrap(scroll.documentView)
+        let slack = controller.slackPaneForTesting
+        let github = controller.githubPaneForTesting
+        let general = controller.generalPaneForTesting
+        for (selector, field, section): (String, NSControl, NSView) in [
+            ("recoverSlackRequest:", slack.workDirectoryField, slack.workDirectorySection),
+            ("openBaseDirectorySettings", github.baseDirectoryField, github.folderSection),
+            ("openTerminalSettings", general.terminalPopup, general.terminalRow),
+        ] {
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            scroll.contentView.scroll(NSPoint(x: 0, y: document.isFlipped ? 0 : document.bounds.height - scroll.documentVisibleRect.height))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let button = try XCTUnwrap(controller.sharedPanelForTesting.problemBlockViews
+                .flatMap(\.actionButtons).first { $0.action == NSSelectorFromString(selector) && !$0.isHidden })
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertTrue(scroll.documentVisibleRect.contains(field.convert(field.bounds, to: document)), selector)
+            XCTAssertTrue(scroll.documentVisibleRect.contains(section.convert(section.bounds, to: document)), selector)
+        }
+    }
+
+    func testClearingSlackMessageKeepsTheEditorUntilEditingEnds() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        Settings.slackThreadWorkDirectory = ""
+        Settings.slackThreadInstruction = "Read this"
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("slack", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let field = controller.slackPaneForTesting.instructionField
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        func replaceMessage(_ message: String) {
+            editor.insertText(message, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        }
+        replaceMessage("")
+        XCTAssertFalse(field.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(window.firstResponder === editor)
+        replaceMessage("Rewritten")
+        XCTAssertEqual(Settings.slackThreadInstruction, "Rewritten")
+        replaceMessage("")
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertTrue(field.isHiddenOrHasHiddenAncestor)
+    }
+
     func testSlackPreviewAndFieldNoticesUseIndependentValidation() throws {
         let savedFolder = Settings.slackThreadWorkDirectory
         let savedMessage = Settings.slackThreadInstruction
@@ -551,11 +613,16 @@ final class SetupWindowLayoutTests: XCTestCase {
             (missing, "Read this thread", true, false, false),
             (missing, "", true, false, false),
             ("", "", false, false, true),
+            ("", "Read this thread", true, false, false),
             (home, "Read this thread", false, false, true),
         ] {
             Settings.slackThreadWorkDirectory = folder
             Settings.slackThreadInstruction = message
-            let controller = makeController()
+            let hotKey = StubSlackThreadHotKey()
+            if folder.isEmpty && message == "Read this thread" {
+                hotKey.combination = HotKeyCombination(keyCode: 8, modifiers: [.command, .control])
+            }
+            let controller = makeController(hotKey: hotKey)
             let window = try XCTUnwrap(controller.window)
             try select("slack", in: window)
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))

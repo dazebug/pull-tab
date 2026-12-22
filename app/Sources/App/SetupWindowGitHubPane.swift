@@ -220,7 +220,7 @@ final class SetupWindowGitHubPane: NSView {
         return window.firstResponder === editor
     }
 
-    private let folderSection = NSStackView()
+    let folderSection = NSStackView()
     private let placementTerminalLabel = NSTextField(labelWithString: "")
     private let identityRow = NSStackView()
     private let previewColumn = NSStackView()

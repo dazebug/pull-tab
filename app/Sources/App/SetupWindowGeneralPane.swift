@@ -282,7 +282,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     private let requestStatusRow = NSStackView()
-    private let terminalRow = NSStackView()
+    let terminalRow = NSStackView()
     private let activationRow = NSStackView()
     private let hintLabel = makeSetupWindowWrappingLabel()
     private let previewColumn = NSStackView()

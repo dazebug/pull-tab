@@ -72,8 +72,8 @@ final class SetupWindowSlackPane: NSView {
     private let selectors: [SetupWindowSlackAction: Selector]
     private let contentStack = NSStackView()
     private let leftColumn = NSStackView()
-    private let workDirectorySection = NSStackView()
-    private let instructionSection = NSStackView()
+    let workDirectorySection = NSStackView()
+    let instructionSection = NSStackView()
     private let hotKeySection = NSStackView()
     private let loginItemSection = NSStackView()
     private let previewColumn = NSStackView()
@@ -151,14 +151,15 @@ final class SetupWindowSlackPane: NSView {
 
         updateHotKey(state)
         updateLoginItem(state)
-        instructionSection.isHidden = !revealInstruction && state.workDirectory.raw.isEmpty && state.instruction.raw.isEmpty
+        instructionSection.isHidden = !revealInstruction && !isEditing(instructionField)
+            && state.workDirectory.raw.isEmpty && state.instruction.raw.isEmpty
         loginItemSection.isHidden = state.hotKeyDisplayString == nil && state.loginItemStatus == .disabled
             && state.loginItemFailureMessage?.isEmpty != false
         let folder = state.workDirectory.value
         previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
         previewFolder.isHidden = folder == nil
         let message = state.instruction.value
-        previewCard.isHidden = message == nil || (folder == nil && !state.workDirectory.raw.isEmpty)
+        previewCard.isHidden = !workDirectoryValidationStatusRow.isHidden || !instructionValidationStatusRow.isHidden
         previewInstruction.stringValue = message ?? ""
         previewInstruction.isHidden = message?.isEmpty != false
 
