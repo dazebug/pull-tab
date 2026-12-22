@@ -1,13 +1,14 @@
-<!-- Translated from README.md at commit 59a640c. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit fd167fe. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <b>🇹🇼 繁體中文</b> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
-  <h1>Terminal Checkout</h1>
+  <h1>Pull Tab</h1>
   <p><strong>從 GitHub 一鍵進入儲存庫、分支或工作樹。</strong></p>
   <p>啟動 Claude Code 並交給它 PR 或 issue 的脈絡，還能為這次執行附上一句話。</p>
   <p>由 Chrome 擴充功能與原生 macOS 應用程式組成。Claude Code 為選用。</p>
+  <p><sub>舊名為 Terminal Checkout — <a href="#更新">更新後有哪些變更</a></sub></p>
   <p>
-    <a href="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml"><img src="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml"><img src="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="#系統需求"><img src="https://img.shields.io/badge/macOS-13%2B-333333" alt="macOS 13+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
   </p>
@@ -36,7 +37,7 @@
 
 | 終端機 | 必要設定 | 鍵入 Claude 輸入的條件 |
 |:---|:---|:---|
-| iTerm2 | 自動化權限，只授予 Terminal Checkout | 除了這項權限，沒有其他條件 |
+| iTerm2 | 自動化權限，只授予 Pull Tab | 除了這項權限，沒有其他條件 |
 | WezTerm | 不需要 macOS 權限 | 必須已有開啟的 WezTerm 視窗 |
 | Warp | 不需要自動化權限 | 需要輔助使用權限，且傳送輸入期間目標分頁必須保持可見 |
 | cmux | 通訊端控制模式設為 `automation`（`password` 與 `allowAll` 也可以） | shell 整合必須提供該 surface 的 tty；分頁在背景時也能繼續傳送 |
@@ -48,12 +49,12 @@
 ### <a name="2-build-and-install-the-app"></a>1. 建置並安裝應用程式
 
 ```bash
-git clone https://github.com/dazebug/terminal-checkout.git
-cd terminal-checkout
+git clone https://github.com/dazebug/pull-tab.git
+cd pull-tab
 ./install.sh
 ```
 
-`install.sh` 會建置應用程式、安裝到 `~/Applications/Terminal Checkout.app`，然後啟動它。不需要 sudo、不需互動，而且是冪等的。
+`install.sh` 會建置應用程式、安裝到 `~/Applications/Pull Tab.app`，然後啟動它。不需要 sudo、不需互動，而且是冪等的。
 
 ### <a name="3-finish-in-the-setup-window"></a>2. 在設定視窗中完成設定
 
@@ -68,14 +69,14 @@ cd terminal-checkout
 <details>
 <summary>設定視窗補充說明</summary>
 
-- **首次安裝指南**：應用程式會在啟動時檢查並修復 Native Host 註冊。載入擴充功能後，請開啟 GitHub PR 頁面並按一次 Terminal Checkout 按鈕。記錄到要求只代表擴充功能的執行環境抵達應用程式，不代表命令已成功執行。
+- **首次安裝指南**：應用程式會在啟動時檢查並修復 Native Host 註冊。載入擴充功能後，請開啟 GitHub PR 頁面並按一次 Pull Tab 按鈕。記錄到要求只代表擴充功能的執行環境抵達應用程式，不代表命令已成功執行。
 - 「一般」的**連線詳細資料**會顯示 Chrome 要求記錄、Native Host、應用程式通訊端、所選終端機，以及登入 shell 找到的工具。使用 cmux 時，可按[複製 cmux 設定並開啟檔案]或[再次檢查 cmux 狀態]。 Rex 會顯示下列其中一種狀態：**Rex 未安裝**、**無法連線至 Rex**、**前景分頁需要 Remote Control**、**可連線**。
 - **權限與問題**：需要處理 iTerm2 自動化、cmux 通訊端存取或 Warp 輔助使用權限時，問題區會顯示問題區塊。cmux 存取遭拒不會被視為「未執行」。cmux 通訊端控制建議使用 automation 模式；password 與 allowAll 也可使用。
 - **Warp claude 輸入**：只有需要鍵入 claude 輸入的按鈕才需要輔助使用權限。隨附且設定 claude 輸入的四個預設都走這條路徑。傳送期間必須讓 Warp 分頁保持在畫面上；沒有權限時，應用程式會在開啟分頁前拒絕該按鈕。
 - **儲存庫基礎資料夾**：留白時命令會使用 zoxide。若 zoxide 找不到儲存庫，則改用已設定的基準資料夾；若儲存庫尚未存在，會在那裡使用 `gh` 複製。gh 必須先安裝並完成驗證。
 - 「一般」中的[編輯 GitHub 按鈕…]會在應用程式收到擴充功能要求後開啟擴充功能選項頁。完成設定後，三個工具列項目仍可使用；首次安裝指南可從「一般」重新開啟。
 - 平常使用時看不到應用程式：選單列沒有圖示，只有設定視窗開著時才會出現在 Dock。可從 Spotlight（⌘Space）或 Launchpad 重新開啟；應用程式未執行時，按下擴充功能按鈕會自動啟動它。
-- 已經在另一台電腦上使用 Terminal Checkout？只要 Chrome 以同一個 Google 帳號同步，載入擴充功能後，按鈕與指令就會自動同步過來，不必重新設定。
+- 已經在另一台電腦上使用 Pull Tab？只要 Chrome 以同一個 Google 帳號同步，載入擴充功能後，按鈕與指令就會自動同步過來，不必重新設定。
 
 </details>
 ### 3. 按下第一個按鈕
@@ -89,7 +90,9 @@ git pull --ff-only
 ./install.sh
 ```
 
-接著在 `chrome://extensions` 重新整理擴充功能（按 Terminal Checkout 卡片上的 ↻），並重新載入 GitHub 分頁。只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
+接著在 `chrome://extensions` 重新整理擴充功能（按擴充功能卡片上的 ↻），並重新載入 GitHub 分頁。只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
+
+**從 Terminal Checkout 更新？** 執行上方相同的兩個指令即可。`install.sh` 會安裝 `Pull Tab.app` 並移除 `Terminal Checkout.app`。按鈕、指令與應用程式設定都會保留。擴充功能卡片在重新整理前仍會顯示舊名。如果你原本設定在登入時開啟應用程式，請到 Slack 項目確認一次 **登入時開啟 Pull Tab**。我們尚未確認 macOS 是否會將這項設定沿用到更名後的應用程式。GitHub 會將舊的儲存庫網址重新導向新網址。若要更新本機複本的遠端網址，請執行 `git remote set-url origin https://github.com/dazebug/pull-tab.git`。
 
 <details>
 <summary>上次儲存後，預設又改進了？</summary>
@@ -110,7 +113,7 @@ git pull --ff-only
 | PR 清單 | 清單上方 | 🤖 **簽出 PR + Claude**：透過 `gh pr checkout`，為每個選取的 PR 各開一個 HEAD 處於分離狀態的工作樹（`../{repo}-pr-{number}`）與 claude 工作階段 |
 | issue 清單 | 清單上方 | 📋 **分流 issue**：為每個選取的 issue 各開一個 claude 工作階段，並附上留言 |
 
-- **清單頁面**：用 GitHub 的核取方塊選取列（GitHub 沒顯示核取方塊的地方，Terminal Checkout 會自行加上）；每個選取的列各開一個工作階段，每批最多 25 個。在清單頁面上，擴充功能圖示看不到你選了什麼，所以會執行第一個*儲存庫*按鈕。
+- **清單頁面**：用 GitHub 的核取方塊選取列（GitHub 沒顯示核取方塊的地方，Pull Tab 會自行加上）；每個選取的列各開一個工作階段，每批最多 25 個。在清單頁面上，擴充功能圖示看不到你選了什麼，所以會執行第一個*儲存庫*按鈕。
 - **預設的 PR 簽出**假設分支位於 `origin`，因此無法處理來自 fork 的 PR；PR 清單的預設使用 `gh pr checkout`，可以處理這種 PR。
 - **呼叫 `gh` 的預設**（審查 PR (claude)、簽出 PR + Claude、閱讀 issue (claude)、開始處理 issue 與分流 issue）需要先安裝並登入 gh（`brew install gh`，接著 `gh auth login`）；缺少 gh 時會顯示在共用問題區域。
 
@@ -213,7 +216,7 @@ git pull --ff-only
 ### 已知限制
 
 - Rex 若開了多個視窗，新分頁可能會開在最近連接的視窗工作階段中。Rex 不會回報哪個視窗位於最前方。
-- 若要使用**保留目前畫面**，請先開啟 Rex。Rex 關閉時，Terminal Checkout 會拒絕背景分頁要求。
+- 若要使用**保留目前畫面**，請先開啟 Rex。Rex 關閉時，Pull Tab 會拒絕背景分頁要求。
 - 輸入只能是單行。
 - 應用程式會在每則輸入前清空輸入框，並在傳送結束時嘗試清理，因此可能會抹掉你在傳送期間輸入的草稿。清理也可能失敗，留下按 Enter 就會被送出的文字。
 - 需要以鍵入方式傳送輸入的按鈕，只要應用程式能判斷自己無法傳送，就會**在開啟任何東西之前被拒絕**（顯示 ❌，不開分頁），也就是：Warp 上沒有輔助使用權限或缺少隨附的注入協助程式時，以及選用 WezTerm 且未開啟任何 WezTerm 視窗時。沒有 claude 輸入、或唯一一則輸入隨開場訊息送出的按鈕不受影響；若點擊時附上一句話，應用程式也會將它納入判斷。
@@ -229,16 +232,16 @@ git pull --ff-only
 
 ### 在 claude 中開啟 Slack 討論串
 
-1. 在 Terminal Checkout 的 Slack 項目設定工作資料夾與指示。
+1. 在 Pull Tab 的 Slack 項目設定工作資料夾與指示。
 2. 按下**設定快速鍵**，再按下想用的按鍵組合（例如 ⌃⇧⌘C）。組合必須包含 ⌘、⌃ 或 ⌥。
-3. 勾選**登入時開啟 Terminal Checkout**。快速鍵只在 App 執行時可用，勾選後登入時會開啟 App。
-4. 在 Slack 中選擇訊息的**複製連結**，再按下該快速鍵。Terminal Checkout 會從剪貼簿讀取連結，在設定的資料夾啟動 claude，並傳入一個開場引數，先放連結，有設定指示時再接在後面。claude 必須能使用你的 Slack MCP 才能讀取討論串。
+3. 勾選**登入時開啟 Pull Tab**。快速鍵只在 App 執行時可用，勾選後登入時會開啟 App。
+4. 在 Slack 中選擇訊息的**複製連結**，再按下該快速鍵。Pull Tab 會從剪貼簿讀取連結，在設定的資料夾啟動 claude，並傳入一個開場引數，先放連結，有設定指示時再接在後面。claude 必須能使用你的 Slack MCP 才能讀取討論串。
 
 無論哪個 App 在前景（包括 Slack），快速鍵都能使用。剪貼簿只能選擇 claude 要讀取哪則 Slack 訊息。工作資料夾、指示和命令都由應用程式設定。
 
 ## 設定
 
-應用程式設定分為「一般」、「GitHub」與「Slack」項目。按鈕、指令與 main 分支則在擴充功能選項頁設定；應用程式收到擴充功能要求後，可從「一般」選擇[編輯 GitHub 按鈕…]，或前往 `chrome://extensions` → Terminal Checkout → 擴充功能選項。頁面會顯示供編輯用的 GitHub 範例畫面，不是真正的 GitHub 頁面。
+應用程式設定分為「一般」、「GitHub」與「Slack」項目。按鈕、指令與 main 分支則在擴充功能選項頁設定；應用程式收到擴充功能要求後，可從「一般」選擇[編輯 GitHub 按鈕…]，或前往 `chrome://extensions` → Pull Tab → 擴充功能選項。頁面會顯示供編輯用的 GitHub 範例畫面，不是真正的 GitHub 頁面。
 
 - 儲存列會顯示編輯尚未儲存、正在儲存或已儲存。[捨棄變更] 會捨棄未儲存的編輯，只有[儲存]會寫入擴充功能設定。
 - 選取按鈕會開啟彈出編輯器，可編輯顯示、工具提示與命令，也可複製、刪除或移動按鈕。拖曳按鈕或使用 `←`/`→` 可調整順序；此順序會套用到 GitHub，而擴充功能圖示會執行第一個按鈕。
@@ -306,7 +309,7 @@ echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 
 ### 語言
 
-Terminal Checkout 提供**英文、韓文、日文、簡體中文與繁體中文**。應用程式依「一般」中的**語言**列決定語言，預設跟隨 macOS 的語言；擴充功能則依 **Chrome 的**顯示語言，因此兩者可能不同。
+Pull Tab 提供**英文、韓文、日文、簡體中文與繁體中文**。應用程式依「一般」中的**語言**列決定語言，預設跟隨 macOS 的語言；擴充功能則依 **Chrome 的**顯示語言，因此兩者可能不同。
 
 > **翻譯說明**：應用程式與擴充功能的英文、韓文介面文字由人工撰寫。**兩者的日文、簡體中文與繁體中文介面文字則是機器翻譯的初版，尚未經過這些語言的使用者審閱**。歡迎透過 issue 或 PR 提供修正。我們翻譯的任何內容都不會傳到 shell。
 
@@ -327,11 +330,11 @@ Terminal Checkout 提供**英文、韓文、日文、簡體中文與繁體中文
 ```mermaid
 flowchart LR
     EXT["Chrome extension"] -->|stdio| RELAY["relay<br>(forwarding only)"]
-    RELAY -->|unix socket| APP["Terminal Checkout.app"]
+    RELAY -->|unix socket| APP["Pull Tab.app"]
     APP --> TERM["your terminal"]
 ```
 
-macOS 會把自動化權限歸屬於*負責的處理程序*，因此如果由 Chrome 啟動的 native host 自己操控終端機，這項權限就會落在 Chrome 身上。這裡的做法是：Chrome 啟動的 relay 只負責把位元組轉送到應用程式的 unix 通訊端，應用程式沒在執行時，就在背景啟動它。應用程式透過 LaunchServices 啟動，因此負責處理程序就是應用程式本身。它會驗證請求、產生指令、決定 claude 輸入的傳送方式並操控終端機，所以權限歸屬於 Terminal Checkout，絕不會落在瀏覽器身上。各部分為什麼這樣設計，都記錄在 [`docs/context/`](docs/context/index.md)。 Rex 使用自己的 Remote Control 設定來顯示前景分頁，不需要 macOS 自動化權限。
+macOS 會把自動化權限歸屬於*負責的處理程序*，因此如果由 Chrome 啟動的 native host 自己操控終端機，這項權限就會落在 Chrome 身上。這裡的做法是：Chrome 啟動的 relay 只負責把位元組轉送到應用程式的 unix 通訊端，應用程式沒在執行時，就在背景啟動它。應用程式透過 LaunchServices 啟動，因此負責處理程序就是應用程式本身。它會驗證請求、產生指令、決定 claude 輸入的傳送方式並操控終端機，所以權限歸屬於 Pull Tab，絕不會落在瀏覽器身上。各部分為什麼這樣設計，都記錄在 [`docs/context/`](docs/context/index.md)。 Rex 使用自己的 Remote Control 設定來顯示前景分頁，不需要 macOS 自動化權限。
 
 ## 安全性
 
@@ -355,14 +358,14 @@ macOS 會把自動化權限歸屬於*負責的處理程序*，因此如果由 Ch
 <details>
 <summary><b>出現「Native host has exited」，或擴充功能沒有反應</b></summary>
 
-打開設定視窗（從 Spotlight 啟動 Terminal Checkout），問題會顯示在共用問題區域。Native Host 註冊需要處理時，請按[註冊或更新 Native Host]。如果你搬移過儲存庫或重新安裝過應用程式，請再執行一次 `./install.sh`。
+打開設定視窗（從 Spotlight 啟動 Pull Tab），問題會顯示在共用問題區域。Native Host 註冊需要處理時，請按[註冊或更新 Native Host]。如果你搬移過儲存庫或重新安裝過應用程式，請再執行一次 `./install.sh`。
 
 </details>
 
 <details>
 <summary><b>你拒絕了權限</b></summary>
 
-使用對應問題區塊中的按鈕開啟自動化或輔助使用設定。iTerm2 請在**隱私權與安全性 → 自動化**允許 Terminal Checkout；Warp 畫面讀取需要**輔助使用**權限。
+使用對應問題區塊中的按鈕開啟自動化或輔助使用設定。iTerm2 請在**隱私權與安全性 → 自動化**允許 Pull Tab；Warp 畫面讀取需要**輔助使用**權限。
 
 </details>
 
@@ -448,7 +451,7 @@ GitHub 的介面更新可能會移動按鈕的錨點。點選擴充功能圖示�
 ```bash
 swift test --package-path app   # Core unit tests
 node --test                     # extension (JS) unit tests — no dependencies
-app/build.sh                    # build the app bundle (app/build/Terminal Checkout.app)
+app/build.sh                    # build the app bundle (app/build/Pull Tab.app)
 app/e2e.sh                      # relay ↔ socket ↔ server round-trip regression test (after building)
 node tools/check-locales.js     # _locales structure: name parity and argument bindings against en
 ```

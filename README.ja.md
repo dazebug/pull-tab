@@ -1,13 +1,14 @@
-<!-- Translated from README.md at commit 59a640c. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit fd167fe. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <b>🇯🇵 日本語</b></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
-  <h1>Terminal Checkout</h1>
+  <h1>Pull Tab</h1>
   <p><strong>GitHub からワンクリックで、リポジトリ、ブランチ、ワークツリーへ。</strong></p>
   <p>Claude Code を起動して、PR や issue のコンテキストを渡せます。その回だけのひとことを添えることもできます。</p>
   <p>Chrome 拡張機能とネイティブ macOS アプリで構成されています。Claude Code は必須ではありません。</p>
+  <p><sub>旧名称は Terminal Checkout です — <a href="#アップデート">アップデートで変わること</a></sub></p>
   <p>
-    <a href="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml"><img src="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml"><img src="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="#動作要件"><img src="https://img.shields.io/badge/macOS-13%2B-333333" alt="macOS 13+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
   </p>
@@ -36,7 +37,7 @@
 
 | ターミナル | 必要な設定 | Claude 入力をタイプ入力する場合の条件 |
 |:---|:---|:---|
-| iTerm2 | オートメーション権限（Terminal Checkout だけに付与） | 権限以外は不要 |
+| iTerm2 | オートメーション権限（Pull Tab だけに付与） | 権限以外は不要 |
 | WezTerm | macOS の権限は不要 | WezTerm のウィンドウがすでに開いていること |
 | Warp | オートメーション権限は不要 | アクセシビリティ権限。加えて、入力の配信中は対象のタブが表示されたままであること |
 | cmux | ソケット制御モード `automation`（`password` や `allowAll` でも可） | シェル統合が surface の tty を公開していること。配信はバックグラウンドのタブでも続行できます |
@@ -48,12 +49,12 @@
 ### <a name="2-build-and-install-the-app"></a>1. アプリをビルドしてインストールする
 
 ```bash
-git clone https://github.com/dazebug/terminal-checkout.git
-cd terminal-checkout
+git clone https://github.com/dazebug/pull-tab.git
+cd pull-tab
 ./install.sh
 ```
 
-`install.sh` はアプリをビルドして `~/Applications/Terminal Checkout.app` にインストールし、そのまま起動します。sudo は不要で、対話的な操作もなく、冪等です。
+`install.sh` はアプリをビルドして `~/Applications/Pull Tab.app` にインストールし、そのまま起動します。sudo は不要で、対話的な操作もなく、冪等です。
 
 ### <a name="3-finish-in-the-setup-window"></a>2. 設定ウィンドウで仕上げる
 
@@ -68,14 +69,14 @@ cd terminal-checkout
 <details>
 <summary>設定ウィンドウについて</summary>
 
-- **初回インストール案内** — アプリは起動時に Native Host の登録を確認して修復します。拡張機能を読み込んだあと、GitHub のプルリクエストページで Terminal Checkout のボタンを 1 回押してください。記録されたリクエストが示すのは拡張機能のコンテキストがアプリに届いたことだけで、コマンドの成功ではありません。
+- **初回インストール案内** — アプリは起動時に Native Host の登録を確認して修復します。拡張機能を読み込んだあと、GitHub のプルリクエストページで Pull Tab のボタンを 1 回押してください。記録されたリクエストが示すのは拡張機能のコンテキストがアプリに届いたことだけで、コマンドの成功ではありません。
 - 「一般」の **接続の詳細**には、Chrome のリクエスト記録、Native Host、アプリのソケット、選択中のターミナル、ログインシェルから見つかったツールが表示されます。cmux では [cmux の設定をコピーしてファイルを開く] または [cmux の状態をもう一度確認] を使えます。 Rex の状態は **Rex 未インストール**、**Rex に接続できません**、**前面に表示するタブには Remote Control が必要**、**接続可能** のいずれかで表示されます。
 - **権限と問題** — iTerm2 のオートメーション、cmux ソケットへのアクセス、Warp のアクセシビリティが必要な場合は問題ブロックに表示されます。cmux のアクセス拒否を「起動していない」とは扱いません。cmux のソケット制御では automation を推奨しますが、password と allowAll も使えます。
 - **Warp の claude 入力** — アクセシビリティが必要なのは claude 入力をタイプ送信するボタンだけです。claude 入力を予約する同梱プリセット 4 つはすべてこの経路を使います。配信中は Warp のタブを表示しておく必要があり、権限がない場合はタブを開く前にボタンが拒否されます。
 - **リポジトリのベースフォルダ** — 空の場合、コマンドは zoxide を使います。zoxide にリポジトリが見つからない場合は設定したベースフォルダを使い、まだなければ `gh` で clone します。gh はインストールして認証しておく必要があります。
 - 「一般」の [GitHub ボタンを編集…] は、アプリが拡張機能からリクエストを受け取ったあとにオプションページを開きます。セットアップ後も 3 つのツールバー項目は利用でき、初回インストール案内は「一般」から再表示できます。
 - アプリは普段は表示されません。メニューバーのアイコンはなく、Dock に表示されるのは設定ウィンドウが開いている間だけです。Spotlight（⌘Space）または Launchpad から開き直せます。アプリが終了していても、拡張機能のボタンを押せば自動で起動します。
-- 別のマシンですでに Terminal Checkout を使っている場合、Chrome が同じ Google アカウントで同期していれば、拡張機能を読み込んだあとにボタンとコマンドが自動的に反映されます。設定し直す必要はありません。
+- 別のマシンですでに Pull Tab を使っている場合、Chrome が同じ Google アカウントで同期していれば、拡張機能を読み込んだあとにボタンとコマンドが自動的に反映されます。設定し直す必要はありません。
 
 </details>
 ### 3. 最初のボタンを押す
@@ -89,7 +90,9 @@ git pull --ff-only
 ./install.sh
 ```
 
-そのあと `chrome://extensions` で拡張機能を再読み込みし（Terminal Checkout のカードの ↻）、GitHub のタブも再読み込みします。コードに変更がある状態で再ビルドするとアプリのアドホック署名の ID も変わるため、iTerm2 を使っている場合はオートメーションの確認をもう一度許可し、Warp でタイプ入力される claude 入力を使っている場合はアクセシビリティをもう一度許可する必要があります（[トラブルシューティング](#トラブルシューティング)）。 Rex は macOS の権限を必要としないため、再ビルドしても Rex への影響はありません。
+そのあと `chrome://extensions` で拡張機能を再読み込みし（拡張機能のカードの ↻）、GitHub のタブも再読み込みします。コードに変更がある状態で再ビルドするとアプリのアドホック署名の ID も変わるため、iTerm2 を使っている場合はオートメーションの確認をもう一度許可し、Warp でタイプ入力される claude 入力を使っている場合はアクセシビリティをもう一度許可する必要があります（[トラブルシューティング](#トラブルシューティング)）。 Rex は macOS の権限を必要としないため、再ビルドしても Rex への影響はありません。
+
+**Terminal Checkout からアップデートする場合** 上の 2 つのコマンドをそのまま実行してください。`install.sh` は `Pull Tab.app` をインストールし、`Terminal Checkout.app` を削除します。ボタン、コマンド、アプリの設定は引き継がれます。拡張機能のカードには、再読み込みするまで旧名称が表示されます。ログイン時にアプリを開く設定にしていた場合は、Slack 項目で **ログイン時に Pull Tab を開く** を一度確認してください。macOS がこの設定を名前変更後のアプリに引き継ぐかどうかは確認できていません。GitHub は以前のリポジトリのアドレスを新しいアドレスにリダイレクトします。クローンのリモートを更新するには、`git remote set-url origin https://github.com/dazebug/pull-tab.git` を実行してください。
 
 <details>
 <summary>前回の保存以降にプリセットが改善された場合</summary>
@@ -110,7 +113,7 @@ git pull --ff-only
 | PR リスト | リストの上 | 🤖 **PR をチェックアウト + Claude** — 選択した PR ごとに、`gh pr checkout` で detached HEAD 状態のワークツリー（`../{repo}-pr-{number}`）と claude セッションを 1 つずつ作ります |
 | issue リスト | リストの上 | 📋 **issue をトリアージ** — 選択した issue ごとに、コメント付きで claude セッションを 1 つずつ開きます |
 
-- **リストページ** — GitHub のチェックボックスで行を選択します（GitHub がチェックボックスを表示しない場合は、Terminal Checkout が独自に追加します）。選択した行ごとに専用のセッションが開き、1 回のバッチで最大 25 件です。リストページでは拡張機能のアイコンが選択を読み取れないため、アイコンを押すと最初の*リポジトリ*ボタンが実行されます。
+- **リストページ** — GitHub のチェックボックスで行を選択します（GitHub がチェックボックスを表示しない場合は、Pull Tab が独自に追加します）。選択した行ごとに専用のセッションが開き、1 回のバッチで最大 25 件です。リストページでは拡張機能のアイコンが選択を読み取れないため、アイコンを押すと最初の*リポジトリ*ボタンが実行されます。
 - **既定の PR チェックアウト**はブランチが `origin` にあることを前提としているため、フォークからの PR には対応していません。PR リストのプリセットは `gh pr checkout` を使うので、こちらは対応しています。
 - **`gh` を呼び出すプリセット**（「PR をレビュー (claude)」「PR をチェックアウト + Claude」「issue を読む (claude)」「issue の作業を開始」「issue をトリアージ」）を使うには、gh をインストールしてログインしておく必要があります（`brew install gh` のあと `gh auth login`）。gh がない場合は共通の問題領域に表示されます。
 
@@ -213,7 +216,7 @@ Enter キーか送信ボタンで送信します。ボタンには ⏳ が表示
 ### 既知の制限
 
 - Rex のウィンドウが複数ある場合、新しいタブは最後に接続されたウィンドウのセッションに開くことがあります。Rex はどのウィンドウが最前面かを通知しません。
-- **現在の画面を維持** を使うには、先に Rex を開いてください。Rex が閉じている間は、Terminal Checkout がバックグラウンドのタブのリクエストを拒否します。
+- **現在の画面を維持** を使うには、先に Rex を開いてください。Rex が閉じている間は、Pull Tab がバックグラウンドのタブのリクエストを拒否します。
 - 入力は 1 行のものに限られます。
 - アプリは各入力の前に入力ボックスをクリアし、配信が終わると後片付けを試みます。そのため、配信中に入力した下書きが消えることがあります。後片付けは失敗することもあり、その場合は Enter を押すと送信されてしまうテキストが残ります。
 - 入力がタイプ入力されるボタンは、アプリが配信できないと判断できる場合、**何も開く前に拒否されます**（❌ が表示され、タブは開きません）。対象は、Warp でアクセシビリティ権限か同梱の注入ヘルパーがない場合と、WezTerm で WezTerm のウィンドウが開いていない場合です。claude 入力のないボタンや、入力が 1 つだけで、それを最初のメッセージとして渡すボタンは影響を受けません。ひとことを添えたクリックは、ひとことも含めて判断されます。
@@ -229,16 +232,16 @@ Enter キーか送信ボタンで送信します。ボタンには ⏳ が表示
 
 ### Slack のスレッドを claude で開く
 
-1. Terminal Checkout の Slack 項目で作業フォルダと指示文を設定します。
+1. Pull Tab の Slack 項目で作業フォルダと指示文を設定します。
 2. **ショートカットを設定**を押し、使いたいキーの組み合わせ（例: ⌃⇧⌘C）を押します。⌘、⌃、⌥ のいずれかを含める必要があります。
-3. **ログイン時に Terminal Checkout を開く**をオンにします。ショートカットはアプリの実行中だけ使えるため、オンにするとログイン時にアプリが開きます。
-4. Slack でメッセージの**リンクをコピー**を選び、そのショートカットを押します。Terminal Checkout はクリップボードからリンクを読み取り、設定したフォルダで claude を起動し、リンクを先頭に、設定していれば指示文を後ろに続けた 1 つの開始引数を渡します。claude がスレッドを読むには、Slack MCP を利用できる必要があります。
+3. **ログイン時に Pull Tab を開く**をオンにします。ショートカットはアプリの実行中だけ使えるため、オンにするとログイン時にアプリが開きます。
+4. Slack でメッセージの**リンクをコピー**を選び、そのショートカットを押します。Pull Tab はクリップボードからリンクを読み取り、設定したフォルダで claude を起動し、リンクを先頭に、設定していれば指示文を後ろに続けた 1 つの開始引数を渡します。claude がスレッドを読むには、Slack MCP を利用できる必要があります。
 
-ショートカットは Slack を含め、どのアプリが前面にあっても使えます。クリップボードが選ぶのは claude が読む Slack メッセージだけで、作業フォルダ・指示文・コマンドは Terminal Checkout の設定から取得します。
+ショートカットは Slack を含め、どのアプリが前面にあっても使えます。クリップボードが選ぶのは claude が読む Slack メッセージだけで、作業フォルダ・指示文・コマンドは Pull Tab の設定から取得します。
 
 ## 設定
 
-アプリの設定は「一般」「GitHub」「Slack」の各項目にあります。ボタン、コマンド、main ブランチは拡張機能のオプションページで設定します。アプリが拡張機能からリクエストを受け取ったあと、「一般」の [GitHub ボタンを編集…] を選ぶか、`chrome://extensions` → Terminal Checkout → 拡張機能のオプション から開けます。ページには編集用の GitHub サンプルが表示され、実際の GitHub ページではありません。
+アプリの設定は「一般」「GitHub」「Slack」の各項目にあります。ボタン、コマンド、main ブランチは拡張機能のオプションページで設定します。アプリが拡張機能からリクエストを受け取ったあと、「一般」の [GitHub ボタンを編集…] を選ぶか、`chrome://extensions` → Pull Tab → 拡張機能のオプション から開けます。ページには編集用の GitHub サンプルが表示され、実際の GitHub ページではありません。
 
 - 保存バーには未保存・保存中・保存済みの状態が表示されます。[変更を破棄] は未保存の編集を破棄し、[保存] だけが拡張機能の設定を書き込みます。
 - ボタンを選ぶとポップオーバーが開き、表示・ツールチップ・コマンドの編集、複製、削除、移動ができます。ボタンをドラッグするか `←`/`→` で並べ替えます。この順序が GitHub 上での順番になり、拡張機能のアイコンでは最初のボタンが実行されます。
@@ -306,7 +309,7 @@ echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 
 ### 言語
 
-Terminal Checkout は**英語、韓国語、日本語、簡体字中国語、繁体字中国語**に対応しています。アプリは「一般」の**言語**行に従い、既定では macOS の言語を使います。拡張機能は **Chrome の**表示言語に従うため、アプリと拡張機能で言語が異なる場合があります。
+Pull Tab は**英語、韓国語、日本語、簡体字中国語、繁体字中国語**に対応しています。アプリは「一般」の**言語**行に従い、既定では macOS の言語を使います。拡張機能は **Chrome の**表示言語に従うため、アプリと拡張機能で言語が異なる場合があります。
 
 > **翻訳について**：アプリと拡張機能のテキストのうち、英語と韓国語は人の手で書かれています。**日本語、簡体字中国語、繁体字中国語は機械翻訳による初稿で、各言語の話者によるレビューを受けていません**。修正の issue や PR を歓迎します。私たちが翻訳した文字列がシェルに渡ることはありません。
 
@@ -327,11 +330,11 @@ Terminal Checkout は**英語、韓国語、日本語、簡体字中国語、繁
 ```mermaid
 flowchart LR
     EXT["Chrome extension"] -->|stdio| RELAY["relay<br>(forwarding only)"]
-    RELAY -->|unix socket| APP["Terminal Checkout.app"]
+    RELAY -->|unix socket| APP["Pull Tab.app"]
     APP --> TERM["your terminal"]
 ```
 
-macOS のオートメーション権限は、*responsible process*（権限の帰属先となるプロセス）に付与されます。そのため、Chrome が起動したネイティブホストが自分でターミナルを操作すると、その権限は Chrome に付いてしまいます。この構成では、Chrome が起動する relay はアプリの unix ソケットにバイトを転送するだけで、アプリが起動していなければバックグラウンドで起動します。LaunchServices 経由で起動され、自身が responsible process となるアプリが、リクエストの検証、コマンドのレンダリング、claude 入力の配信方法の決定、ターミナルの操作を担います。そのため権限は Terminal Checkout に付き、ブラウザに付くことは決してありません。各部分がこの形になっている理由は [`docs/context/`](docs/context/index.md) に記録しています。 Rex はタブを前面に表示するために独自の Remote Control 設定を使います。macOS のオートメーション権限は不要です。
+macOS のオートメーション権限は、*responsible process*（権限の帰属先となるプロセス）に付与されます。そのため、Chrome が起動したネイティブホストが自分でターミナルを操作すると、その権限は Chrome に付いてしまいます。この構成では、Chrome が起動する relay はアプリの unix ソケットにバイトを転送するだけで、アプリが起動していなければバックグラウンドで起動します。LaunchServices 経由で起動され、自身が responsible process となるアプリが、リクエストの検証、コマンドのレンダリング、claude 入力の配信方法の決定、ターミナルの操作を担います。そのため権限は Pull Tab に付き、ブラウザに付くことは決してありません。各部分がこの形になっている理由は [`docs/context/`](docs/context/index.md) に記録しています。 Rex はタブを前面に表示するために独自の Remote Control 設定を使います。macOS のオートメーション権限は不要です。
 
 ## セキュリティ
 
@@ -355,14 +358,14 @@ macOS のオートメーション権限は、*responsible process*（権限の�
 <details>
 <summary><b>「Native host has exited」と表示される、または拡張機能が反応しない</b></summary>
 
-設定ウィンドウを開きます（Spotlight から Terminal Checkout を起動）。問題は共通の問題領域に表示されます。Native Host の登録に対応が必要な場合は、[Native Host を登録／更新] を押してください。リポジトリを移動した場合やアプリを再インストールした場合は、`./install.sh` をもう一度実行してください。
+設定ウィンドウを開きます（Spotlight から Pull Tab を起動）。問題は共通の問題領域に表示されます。Native Host の登録に対応が必要な場合は、[Native Host を登録／更新] を押してください。リポジトリを移動した場合やアプリを再インストールした場合は、`./install.sh` をもう一度実行してください。
 
 </details>
 
 <details>
 <summary><b>権限を拒否してしまった</b></summary>
 
-該当する問題ブロックのボタンからオートメーションまたはアクセシビリティの設定を開きます。iTerm2 は **プライバシーとセキュリティ → オートメーション**で Terminal Checkout を許可し、Warp の画面読み取りには**アクセシビリティ**が必要です。
+該当する問題ブロックのボタンからオートメーションまたはアクセシビリティの設定を開きます。iTerm2 は **プライバシーとセキュリティ → オートメーション**で Pull Tab を許可し、Warp の画面読み取りには**アクセシビリティ**が必要です。
 
 </details>
 
@@ -448,7 +451,7 @@ GitHub の UI が更新されると、ボタンを差し込む位置が変わる
 ```bash
 swift test --package-path app   # Core unit tests
 node --test                     # extension (JS) unit tests — no dependencies
-app/build.sh                    # build the app bundle (app/build/Terminal Checkout.app)
+app/build.sh                    # build the app bundle (app/build/Pull Tab.app)
 app/e2e.sh                      # relay ↔ socket ↔ server round-trip regression test (after building)
 node tools/check-locales.js     # _locales structure: name parity and argument bindings against en
 ```

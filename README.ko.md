@@ -1,13 +1,14 @@
-<!-- Translated from README.md at commit 59a640c. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit fd167fe. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><b>🇰🇷 한국어</b> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
-  <h1>Terminal Checkout</h1>
+  <h1>Pull Tab</h1>
   <p><strong>GitHub에서 클릭 한 번으로 저장소, 브랜치, 워크트리로 이동합니다.</strong></p>
   <p>Claude Code를 시작해 PR이나 이슈의 컨텍스트를 전달하고, 원하면 이번 실행에 붙일 한 마디도 함께 보냅니다.</p>
   <p>Chrome 확장 프로그램과 macOS 네이티브 앱으로 이루어져 있습니다. Claude Code는 없어도 됩니다.</p>
+  <p><sub>이전 이름은 Terminal Checkout입니다 — <a href="#업데이트">업데이트하면 달라지는 점</a></sub></p>
   <p>
-    <a href="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml"><img src="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml"><img src="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="#요구-사항"><img src="https://img.shields.io/badge/macOS-13%2B-333333" alt="macOS 13+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
   </p>
@@ -36,7 +37,7 @@
 
 | 터미널 | 필요한 설정 | Claude 입력을 타이핑하기 위한 조건 |
 |:---|:---|:---|
-| iTerm2 | Terminal Checkout에만 부여하는 자동화 권한 | 권한 외에는 없음 |
+| iTerm2 | Pull Tab에만 부여하는 자동화 권한 | 권한 외에는 없음 |
 | WezTerm | macOS 권한 필요 없음 | 실행 중인 WezTerm 창이 있어야 합니다 |
 | Warp | 자동화 권한 필요 없음 | 손쉬운 사용 권한이 있어야 하고, 입력을 전달하는 동안 대상 탭이 화면에 계속 보여야 합니다 |
 | cmux | 소켓 제어 모드 `automation`(`password`, `allowAll`도 가능) | 셸 통합이 surface의 tty를 노출해야 합니다. 탭이 백그라운드에 있어도 전달이 이어질 수 있습니다 |
@@ -48,12 +49,12 @@
 ### <a name="2-build-and-install-the-app"></a>1. 앱 빌드와 설치
 
 ```bash
-git clone https://github.com/dazebug/terminal-checkout.git
-cd terminal-checkout
+git clone https://github.com/dazebug/pull-tab.git
+cd pull-tab
 ./install.sh
 ```
 
-`install.sh`는 앱을 빌드해 `~/Applications/Terminal Checkout.app`에 설치하고 실행합니다. sudo가 필요 없고, 중간에 아무것도 묻지 않으며, 여러 번 실행해도 결과가 같습니다.
+`install.sh`는 앱을 빌드해 `~/Applications/Pull Tab.app`에 설치하고 실행합니다. sudo가 필요 없고, 중간에 아무것도 묻지 않으며, 여러 번 실행해도 결과가 같습니다.
 
 ### <a name="3-finish-in-the-setup-window"></a>2. 설정 창에서 마무리하기
 
@@ -68,14 +69,14 @@ cd terminal-checkout
 <details>
 <summary>설정 창 자세히 보기</summary>
 
-- **처음 설치 안내** — 앱은 시작할 때 Native Host 등록을 확인하고 고칩니다. 확장 프로그램을 불러온 뒤 GitHub PR 페이지에서 Terminal Checkout 버튼을 한 번 누르세요. 기록된 요청은 확장 프로그램 문맥이 앱에 도착했다는 뜻이며, 명령이 성공했다는 뜻은 아닙니다.
+- **처음 설치 안내** — 앱은 시작할 때 Native Host 등록을 확인하고 고칩니다. 확장 프로그램을 불러온 뒤 GitHub PR 페이지에서 Pull Tab 버튼을 한 번 누르세요. 기록된 요청은 확장 프로그램 문맥이 앱에 도착했다는 뜻이며, 명령이 성공했다는 뜻은 아닙니다.
 - 일반 항목의 **연결 상세**에는 Chrome 요청 기록, Native Host, 앱 소켓, 선택한 터미널, 로그인 셸에서 찾은 도구가 표시됩니다. cmux에서는 [cmux 설정 복사하고 파일 열기] 또는 [cmux 상태 다시 확인]을 사용할 수 있습니다. Rex 상태는 **Rex 미설치** · **Rex에 연결할 수 없음** · **앞에 표시할 탭에는 Remote Control 필요** · **연결 가능** 중 하나로 표시됩니다.
 - **권한과 문제** — iTerm2 자동화, cmux 소켓 접근, Warp 손쉬운 사용 권한은 조치가 필요할 때 문제 블록으로 표시됩니다. cmux 접근 거부는 “실행 중 아님”으로 취급하지 않습니다. cmux 소켓 제어에는 automation 모드를 권장하며 password와 allowAll도 사용할 수 있습니다.
 - **Warp claude 입력** — claude 입력을 타이핑하는 버튼에만 손쉬운 사용 권한이 필요합니다. claude 입력을 예약하는 기본 프리셋 네 개는 모두 이 경로를 씁니다. 전달하는 동안 Warp 탭이 화면에 보여야 하며, 권한이 없으면 앱은 탭을 열기 전에 버튼을 거부합니다.
 - **저장소 기본 폴더** — 비워 두면 명령은 zoxide를 사용합니다. zoxide가 저장소를 찾지 못하면 설정한 기본 폴더를 대신 사용하며, 저장소가 없으면 `gh`로 clone합니다. gh는 설치하고 인증해야 합니다.
 - 일반 항목의 [GitHub 버튼 편집…]은 앱이 확장 요청을 받은 뒤 확장 프로그램 옵션 페이지를 엽니다. 설정을 마친 뒤에도 툴바의 세 항목은 계속 사용할 수 있으며, 처음 설치 안내는 일반에서 다시 열 수 있습니다.
 - 평소에는 앱이 눈에 띄지 않습니다. 메뉴 막대 아이콘이 없고 Dock에는 설정 창이 열려 있을 때만 나타납니다. Spotlight(⌘Space)나 Launchpad에서 다시 열 수 있으며, 앱이 꺼져 있어도 확장 프로그램 버튼을 누르면 자동으로 시작됩니다.
-- 다른 기기에서 이미 Terminal Checkout을 쓰고 있나요? Chrome이 같은 Google 계정으로 동기화되고 있다면 확장 프로그램을 불러온 뒤 버튼과 명령이 자동으로 내려오므로, 다시 설정할 필요가 없습니다.
+- 다른 기기에서 이미 Pull Tab을 쓰고 있나요? Chrome이 같은 Google 계정으로 동기화되고 있다면 확장 프로그램을 불러온 뒤 버튼과 명령이 자동으로 내려오므로, 다시 설정할 필요가 없습니다.
 
 </details>
 ### 3. 첫 버튼 누르기
@@ -89,7 +90,9 @@ git pull --ff-only
 ./install.sh
 ```
 
-그런 다음 `chrome://extensions`에서 확장 프로그램을 새로고침하고(Terminal Checkout 카드의 ↻), 열려 있는 GitHub 탭도 새로고침하세요. 코드가 바뀐 채로 다시 빌드하면 앱의 ad-hoc 서명 ID도 바뀝니다. 그래서 iTerm2 사용자는 자동화 프롬프트를 한 번 더 허용해야 하고, Warp에서 타이핑 방식의 claude 입력을 쓰는 사용자는 손쉬운 사용 권한을 다시 허용해야 합니다([문제 해결](#문제-해결)). Rex는 macOS 권한이 필요 없으므로 앱을 다시 빌드해도 Rex에는 달라지는 점이 없습니다.
+그런 다음 `chrome://extensions`에서 확장 프로그램을 새로고침하고(확장 프로그램 카드의 ↻), 열려 있는 GitHub 탭도 새로고침하세요. 코드가 바뀐 채로 다시 빌드하면 앱의 ad-hoc 서명 ID도 바뀝니다. 그래서 iTerm2 사용자는 자동화 프롬프트를 한 번 더 허용해야 하고, Warp에서 타이핑 방식의 claude 입력을 쓰는 사용자는 손쉬운 사용 권한을 다시 허용해야 합니다([문제 해결](#문제-해결)). Rex는 macOS 권한이 필요 없으므로 앱을 다시 빌드해도 Rex에는 달라지는 점이 없습니다.
+
+**Terminal Checkout에서 넘어오셨나요?** 위의 두 명령을 그대로 실행하면 됩니다. `install.sh`가 `Pull Tab.app`을 설치하고 `Terminal Checkout.app`을 지웁니다. 버튼, 명령, 앱 설정은 그대로 유지됩니다. 확장 프로그램 카드에는 새로고침하기 전까지 이전 이름이 표시됩니다. 로그인할 때 앱이 열리도록 해 두었다면 Slack 패널에서 **로그인할 때 Pull Tab 열기**가 켜져 있는지 한 번 확인하세요. macOS가 이 설정을 이름이 바뀐 앱으로 이어 주는지는 확인하지 못했습니다. GitHub는 이전 저장소 주소를 새 주소로 연결합니다. clone의 원격 주소를 바꾸려면 `git remote set-url origin https://github.com/dazebug/pull-tab.git`을 실행하세요.
 
 <details>
 <summary>마지막 저장 이후 프리셋이 개선되었나요?</summary>
@@ -110,7 +113,7 @@ git pull --ff-only
 | PR 목록 | 목록 위 | 🤖 **PR 체크아웃 + Claude** — 선택한 PR마다 `gh pr checkout`으로 detached 워크트리(`../{repo}-pr-{number}`) 하나와 claude 세션 하나를 엽니다 |
 | 이슈 목록 | 목록 위 | 📋 **이슈 분류** — 선택한 이슈마다 댓글과 함께 claude 세션을 하나씩 엽니다 |
 
-- **목록 페이지** — GitHub의 체크박스로 행을 선택합니다(GitHub에 체크박스가 없는 곳에는 Terminal Checkout이 직접 추가합니다). 선택한 행마다 세션이 따로 열리며, 한 번에 최대 25개까지입니다. 목록 페이지에서는 확장 프로그램 아이콘이 선택 상태를 볼 수 없으므로 첫 번째 *저장소* 버튼을 실행합니다.
+- **목록 페이지** — GitHub의 체크박스로 행을 선택합니다(GitHub에 체크박스가 없는 곳에는 Pull Tab이 직접 추가합니다). 선택한 행마다 세션이 따로 열리며, 한 번에 최대 25개까지입니다. 목록 페이지에서는 확장 프로그램 아이콘이 선택 상태를 볼 수 없으므로 첫 번째 *저장소* 버튼을 실행합니다.
 - **기본 PR 체크아웃**은 브랜치가 `origin`에 있다고 가정하므로 포크에서 온 PR은 처리하지 못합니다. PR 목록 프리셋이 쓰는 `gh pr checkout`은 포크 PR도 처리합니다.
 - **`gh`를 호출하는 프리셋** — PR 리뷰 (claude), PR 체크아웃 + Claude, 이슈 읽기 (claude), 이슈 작업 시작, 이슈 분류. 이 프리셋을 쓰려면 gh를 설치하고 로그인해야 합니다(`brew install gh` 후 `gh auth login`). gh가 없으면 공통 문제 영역에 표시됩니다.
 
@@ -213,7 +216,7 @@ Enter나 보내기 버튼으로 보냅니다. 버튼에는 ⏳가 뜬 다음 ✅
 ### 알려진 제약
 
 - Rex 창이 여러 개면 새 탭이 가장 최근에 연결된 창의 세션에 열릴 수 있습니다. Rex는 어느 창이 맨 앞에 있는지 알려 주지 않습니다.
-- **지금 화면 유지**를 사용하려면 Rex를 먼저 여세요. Rex가 닫혀 있으면 Terminal Checkout은 백그라운드 탭 요청을 거부합니다.
+- **지금 화면 유지**를 사용하려면 Rex를 먼저 여세요. Rex가 닫혀 있으면 Pull Tab은 백그라운드 탭 요청을 거부합니다.
 - 입력은 한 줄짜리만 가능합니다.
 - 앱은 입력을 하나 보낼 때마다 먼저 입력창을 비우고, 전달이 끝나면 정리를 시도합니다. 그래서 전달 중에 쓰던 초안이 지워질 수 있습니다. 정리는 실패할 수도 있으며, 그러면 Enter를 누르는 순간 제출될 텍스트가 남습니다.
 - 입력을 타이핑해야 하는 버튼은, 앱이 전달할 수 없다는 것을 알 수 있으면 **아무것도 열기 전에 거부됩니다**(❌, 탭 없음). 손쉬운 사용 권한이나 번들된 주입 헬퍼가 없는 Warp, 그리고 실행 중인 WezTerm 창이 없는 WezTerm이 그런 경우입니다. claude 입력이 없는 버튼이나 입력 하나를 첫 메시지에 실어 보내는 버튼은 영향을 받지 않습니다. 한 마디를 붙인 클릭은 한 마디까지 포함해서 판단합니다.
@@ -229,16 +232,16 @@ Enter나 보내기 버튼으로 보냅니다. 버튼에는 ⏳가 뜬 다음 ✅
 
 ### Slack 스레드를 claude로 열기
 
-1. Terminal Checkout의 Slack 항목에서 작업 폴더와 지시문을 정합니다.
+1. Pull Tab의 Slack 항목에서 작업 폴더와 지시문을 정합니다.
 2. **단축키 지정**을 누르고 쓸 키 조합(예: ⌃⇧⌘C)을 누릅니다. ⌘, ⌃, ⌥ 중 하나가 들어가야 합니다.
-3. **로그인할 때 Terminal Checkout 열기**를 켭니다. 단축키는 앱이 실행 중일 때만 동작하므로, 켜 두면 로그인할 때 앱이 열립니다.
-4. Slack에서 메시지의 **링크 복사**를 선택한 뒤 그 단축키를 누릅니다. Terminal Checkout은 클립보드에서 링크를 읽어 설정한 폴더에서 claude를 시작하고, 링크를 먼저 넣고 지시문이 있으면 뒤에 붙인 단일 시작 인자를 전달합니다. claude가 스레드를 읽으려면 Slack MCP를 사용할 수 있어야 합니다.
+3. **로그인할 때 Pull Tab 열기**를 켭니다. 단축키는 앱이 실행 중일 때만 동작하므로, 켜 두면 로그인할 때 앱이 열립니다.
+4. Slack에서 메시지의 **링크 복사**를 선택한 뒤 그 단축키를 누릅니다. Pull Tab은 클립보드에서 링크를 읽어 설정한 폴더에서 claude를 시작하고, 링크를 먼저 넣고 지시문이 있으면 뒤에 붙인 단일 시작 인자를 전달합니다. claude가 스레드를 읽으려면 Slack MCP를 사용할 수 있어야 합니다.
 
 단축키는 Slack을 포함해 어느 앱이 앞에 있든 동작합니다. 클립보드가 정하는 것은 claude가 읽을 Slack 메시지뿐이며 작업 폴더·지시문·명령은 앱 설정에서 옵니다.
 
 ## 설정
 
-앱 설정은 일반 · GitHub · Slack 항목에 있습니다. 버튼, 명령, main 브랜치는 확장 프로그램 옵션 페이지에서 다루며, 앱이 확장 요청을 받은 뒤 일반의 [GitHub 버튼 편집…]을 누르거나 `chrome://extensions` → Terminal Checkout → 확장 프로그램 옵션에서 열 수 있습니다. 이 페이지의 GitHub 화면은 설정을 위한 예시이며 실제 GitHub 페이지가 아닙니다.
+앱 설정은 일반 · GitHub · Slack 항목에 있습니다. 버튼, 명령, main 브랜치는 확장 프로그램 옵션 페이지에서 다루며, 앱이 확장 요청을 받은 뒤 일반의 [GitHub 버튼 편집…]을 누르거나 `chrome://extensions` → Pull Tab → 확장 프로그램 옵션에서 열 수 있습니다. 이 페이지의 GitHub 화면은 설정을 위한 예시이며 실제 GitHub 페이지가 아닙니다.
 
 - 저장 막대에는 편집 상태가 저장 전인지, 저장 중인지, 저장되었는지가 표시됩니다. [변경 취소]는 저장하지 않은 편집을 버리고, [저장]만 확장 프로그램 설정을 기록합니다.
 - 버튼을 선택하면 팝오버가 열려 표시·툴팁·명령을 편집하고 복제·삭제·이동할 수 있습니다. 버튼을 끌어 놓거나 `←`/`→`를 눌러 순서를 바꾸세요. 이 순서대로 GitHub에 표시되며, 확장 프로그램 아이콘은 첫 번째 버튼을 실행합니다.
@@ -306,7 +309,7 @@ echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 
 ### 언어
 
-Terminal Checkout은 **영어, 한국어, 일본어, 중국어 간체, 중국어 번체**를 지원합니다. 앱은 일반 항목의 **언어** 행을 따르며 기본값은 macOS 언어입니다. 확장 프로그램은 **Chrome의** 표시 언어를 따르므로 둘이 다를 수 있습니다.
+Pull Tab은 **영어, 한국어, 일본어, 중국어 간체, 중국어 번체**를 지원합니다. 앱은 일반 항목의 **언어** 행을 따르며 기본값은 macOS 언어입니다. 확장 프로그램은 **Chrome의** 표시 언어를 따르므로 둘이 다를 수 있습니다.
 
 > **번역 안내.** 앱과 확장 프로그램의 영어·한국어 문구는 사람이 직접 썼습니다. **일본어, 중국어 간체, 중국어 번체 문구는 기계 번역 초안이며, 해당 언어 사용자의 검토를 거치지 않았습니다.** 수정 제안은 이슈나 PR로 환영합니다. 번역 대상 텍스트는 셸로 넘어가지 않습니다.
 
@@ -327,11 +330,11 @@ Terminal Checkout은 **영어, 한국어, 일본어, 중국어 간체, 중국어
 ```mermaid
 flowchart LR
     EXT["Chrome extension"] -->|stdio| RELAY["relay<br>(forwarding only)"]
-    RELAY -->|unix socket| APP["Terminal Checkout.app"]
+    RELAY -->|unix socket| APP["Pull Tab.app"]
     APP --> TERM["your terminal"]
 ```
 
-macOS는 자동화 권한을 *책임 프로세스*(responsible process)에 귀속시킵니다. 그래서 Chrome이 띄운 네이티브 호스트가 터미널을 직접 조작한다면 그 권한은 Chrome에 귀속됩니다. 여기서는 Chrome이 띄우는 relay가 바이트를 앱의 unix 소켓으로 전달하기만 하고, 앱이 실행 중이 아니면 백그라운드에서 앱을 실행합니다. 앱은 LaunchServices를 통해 스스로 책임 프로세스가 되도록 시작되며, 요청을 검증하고, 명령을 렌더링하고, claude 입력을 어떻게 전달할지 정하고, 터미널을 조작합니다. 그래서 권한은 Terminal Checkout에 귀속되고, 브라우저에는 절대 귀속되지 않습니다. 각 부분이 왜 이런 형태인지는 [`docs/context/`](docs/context/index.md)에 기록되어 있습니다. Rex는 탭을 앞에 표시할 때 자체 Remote Control 설정을 사용합니다. macOS 자동화 권한은 필요 없습니다.
+macOS는 자동화 권한을 *책임 프로세스*(responsible process)에 귀속시킵니다. 그래서 Chrome이 띄운 네이티브 호스트가 터미널을 직접 조작한다면 그 권한은 Chrome에 귀속됩니다. 여기서는 Chrome이 띄우는 relay가 바이트를 앱의 unix 소켓으로 전달하기만 하고, 앱이 실행 중이 아니면 백그라운드에서 앱을 실행합니다. 앱은 LaunchServices를 통해 스스로 책임 프로세스가 되도록 시작되며, 요청을 검증하고, 명령을 렌더링하고, claude 입력을 어떻게 전달할지 정하고, 터미널을 조작합니다. 그래서 권한은 Pull Tab에 귀속되고, 브라우저에는 절대 귀속되지 않습니다. 각 부분이 왜 이런 형태인지는 [`docs/context/`](docs/context/index.md)에 기록되어 있습니다. Rex는 탭을 앞에 표시할 때 자체 Remote Control 설정을 사용합니다. macOS 자동화 권한은 필요 없습니다.
 
 ## 보안
 
@@ -355,14 +358,14 @@ macOS는 자동화 권한을 *책임 프로세스*(responsible process)에 귀�
 <details>
 <summary><b>"Native host has exited"가 뜨거나 확장 프로그램이 반응하지 않을 때</b></summary>
 
-설정 창을 여세요(Spotlight에서 Terminal Checkout 실행). 공통 문제 영역에 문제가 표시됩니다. Native Host 등록에 조치가 필요하면 [Native Host 등록/갱신]을 누르세요. 저장소를 옮겼거나 앱을 다시 설치했다면 `./install.sh`를 다시 실행하세요.
+설정 창을 여세요(Spotlight에서 Pull Tab 실행). 공통 문제 영역에 문제가 표시됩니다. Native Host 등록에 조치가 필요하면 [Native Host 등록/갱신]을 누르세요. 저장소를 옮겼거나 앱을 다시 설치했다면 `./install.sh`를 다시 실행하세요.
 
 </details>
 
 <details>
 <summary><b>권한을 거부했을 때</b></summary>
 
-문제 블록의 동작 버튼으로 자동화 또는 손쉬운 사용 설정을 여세요. iTerm2는 **개인정보 보호 및 보안 → 자동화**에서 Terminal Checkout을 허용하고, Warp 화면 읽기에는 **손쉬운 사용** 권한이 필요합니다.
+문제 블록의 동작 버튼으로 자동화 또는 손쉬운 사용 설정을 여세요. iTerm2는 **개인정보 보호 및 보안 → 자동화**에서 Pull Tab을 허용하고, Warp 화면 읽기에는 **손쉬운 사용** 권한이 필요합니다.
 
 </details>
 
@@ -448,7 +451,7 @@ GitHub UI가 업데이트되면 버튼 앵커가 달라질 수 있습니다. 확
 ```bash
 swift test --package-path app   # Core unit tests
 node --test                     # extension (JS) unit tests — no dependencies
-app/build.sh                    # build the app bundle (app/build/Terminal Checkout.app)
+app/build.sh                    # build the app bundle (app/build/Pull Tab.app)
 app/e2e.sh                      # relay ↔ socket ↔ server round-trip regression test (after building)
 node tools/check-locales.js     # _locales structure: name parity and argument bindings against en
 ```
