@@ -405,6 +405,10 @@ function isUserGesture(event) {
 // lesson as `userAction` on the options page: an order kept by convention at two call sites is an
 // order that gets reversed at the third.
 function onUserClick(element, run) {
+  // A button's default Enter action produces a click on every repeated keydown.
+  element.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+  });
   element.addEventListener('click', (event) => {
     if (!isUserGesture(event)) {
       console.warn('Pull Tab: ignoring a click that did not come from the user.');

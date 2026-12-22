@@ -297,7 +297,7 @@ function listPage({ native = true, acceptsClick = true } = {}) {
     control.clicks = 0;
     control.click = () => {
       control.clicks++;
-      if (acceptsClick) control.checked = false;
+      if (acceptsClick) control.checked = !control.checked;
     };
     const title = new Element('a');
     title.insertAdjacentElement = (_, badge) => { title.badge = badge; };
@@ -517,7 +517,7 @@ test('a fragment change keeps the list run and a query change leaves its note an
   assert.equal(run('listRun'), null);
 });
 
-test('transition to native clicks only carried selections that are not already checked', () => {
+test('transition to native clicks only controls that differ from the carried selection', () => {
   const { run, context, row, Element } = listPage();
   context.rows.push(row('o/r/pr/9', '9'));
   context.rows.forEach((entry, index) => {
@@ -528,7 +528,8 @@ test('transition to native clicks only carried selections that are not already c
     entry.control.getAttribute = () => null;
   });
   run("listSelectionState = { kind: 'pr-list', mode: 'owned', rows }; syncListSelectionControls('pr-list', rows, 'native');");
-  assert.deepEqual(context.rows.map(entry => entry.control.clicks), [1, 0, 0]);
+  assert.deepEqual(context.rows.map(entry => entry.control.clicks), [1, 0, 1]);
+  assert.deepEqual(context.rows.map(entry => entry.control.checked), [true, true, false]);
 });
 
 test('the latest list button owns badges and summary while an older run settles its own face', async () => {
@@ -706,10 +707,12 @@ test('a list note shows its summary even when a changed search suppresses row re
   const sent = run('Object.assign(view, { list: true, kind: "pr-list", action: LIST_BATCH_ACTION }); openNotePopover(view); notePopover.input.value = "draft"; submitNote(notePopover)');
   context.location.href += '?q=changed';
   reply({ success: true, itemKeys: context.snapshot.map(row => row.key), batch: {
-    success: false, items: [{ success: true }, { success: false, failure_code: 'deadline_exceeded', command_not_sent: true }],
+    success: false, items: [{ success: true }, { success: false, failure_code: 'app_reply_lost' }],
   } });
   await sent;
-  assert.equal(run('notePopover.status.textContent'), '1 opened, 1 failed');
+  assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), [
+    '1 opened, 1 unconfirmed', 'Check the terminal first.',
+  ]);
   assert.equal(summaryAnchor.summary, undefined);
 });
 
@@ -747,4 +750,73 @@ test('fragment navigation keeps an existing notice and one deferred by a note', 
   context.location.href += '-second';
   run('onUrlChange(); closeNotePopover()');
   assert.match(run('failureNotice.root.textContent'), /Could not confirm/);
+});
+
+const trustedClick = { isTrusted: true, detail: 0, preventDefault() {}, stopPropagation() {} };
+
+test('held Enter does not dismiss the lost-reply notice and send the command again', async () => {
+  let sent = 0;
+  const { run, context, focused } = page(async () => {
+    sent++;
+    return { success: false, error: 'lost reply', failure_code: 'app_reply_lost' };
+  });
+  context.timers = [];
+  run(`
+    setTimeout = callback => timers.push(callback);
+    splitButton(view.body, { command: 'echo test' }, 0, view);
+  `);
+  await context.view.body.events.click(trustedClick);
+  await new Promise(resolve => setImmediate(resolve));
+  const close = focused();
+  assert.ok(close);
+  const repeatEnter = async button => {
+    let prevented = false;
+    button.events.keydown?.({
+      key: 'Enter', repeat: true, stopPropagation() {},
+      preventDefault() { prevented = true; },
+    });
+    if (!prevented) await button.events.click(trustedClick);
+  };
+  await repeatEnter(close);
+  context.timers.forEach(callback => callback());
+  await repeatEnter(focused());
+  assert.equal(sent, 1);
+  assert.equal(focused(), close);
+  assert.equal(run('failureNotice.root').children[2], close);
+});
+
+test('returning to native selection keeps opened rows unchecked after a list run', async () => {
+  const { run, context, Element } = listPage({ native: false });
+  for (const row of context.rows) {
+    const native = Object.assign(new Element('input'), { checked: true, clicks: 0 });
+    native.getAttribute = () => null;
+    native.click = () => { native.clicks++; native.checked = !native.checked; };
+    row.nativeCheckboxes = [native];
+    row.element.contains = node => node === row.control || node === native;
+  }
+  context.chrome.runtime.sendMessage = async () => ({
+    success: true, itemKeys: context.snapshot.map(row => row.key), batch: {
+      success: false, items: [{ success: true }, { success: false, failure_code: 'deadline_exceeded', command_not_sent: true }],
+    },
+  });
+  run("Object.assign(view, { kind: 'pr-list', list: true, action: LIST_BATCH_ACTION })");
+  await press(run);
+  assert.equal(context.rows[0].control.checked, false);
+  run("listSelectionState = { kind: 'pr', mode: 'owned', rows }; syncListSelectionControls('pr', rows, 'native')");
+  assert.deepEqual(context.rows.map(row => row.nativeCheckboxes[0].checked), [false, true]);
+  assert.deepEqual(context.rows.map(row => row.nativeCheckboxes[0].clicks), [1, 0]);
+});
+
+test('clicking a second button caret dismisses the first notice before note Escape', async () => {
+  const { run, context, Element, focused } = page(async () => ({ success: false, error: 'lost reply' }));
+  await press(run, true);
+  context.other = { ...context.view, index: 1, before: [], body: new Element('button') };
+  run("other.caret = createNoteCaret(other, 'filled')");
+  context.other.caret.events.click(trustedClick);
+  assert.equal(run('failureNotice'), null);
+  run('notePopover.root').events.keydown({
+    key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() {},
+  });
+  assert.equal(run('notePopover'), null);
+  assert.equal(focused(), context.other.caret);
 });

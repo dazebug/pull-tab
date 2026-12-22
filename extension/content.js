@@ -359,7 +359,7 @@ function syncListSelectionControls(kind, rows, mode) {
   } else if (mode === 'native' && canCarry && previous.mode !== 'native') {
     for (const row of carryListRowChecks(rows, selectedKeys)) {
       const control = listCheckboxForRow(row, mode);
-      if (row.checked && control && !readCheckboxChecked(control)) control.click();
+      if (control && row.checked !== readCheckboxChecked(control)) control.click();
     }
   }
 
@@ -1080,6 +1080,14 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   if (popover && notePopover === popover) {
     if (batchCopy) {
       showNoteStatus(popover, batchCopy.title, true);
+      const heading = document.createElement('div');
+      heading.textContent = batchCopy.title;
+      popover.status.replaceChildren(heading);
+      if (batchCopy.action) {
+        const action = document.createElement('div');
+        action.textContent = batchCopy.action;
+        popover.status.appendChild(action);
+      }
     } else if (failed) {
       showNoteStatus(popover, '', true);
       popover.status.style.display = 'block';
@@ -1193,10 +1201,6 @@ function openNotePopover(view) {
     syncNoteSend(popover);
   });
   onUserClick(send, event => submitNote(popover, event.detail === 0));
-  // A focused send button is activated from the keyboard through a click, and a click carries no word of
-  // a repeat; a held key's repeats lose their default here, before they can activate the button again
-  // once a failure has enabled it
-  send.addEventListener('keydown', event => { if (event.repeat) event.preventDefault(); });
   popover.onPointerDown = (event) => {
     if (!root.contains(event.target) && !popover.caret.contains(event.target)) closeNotePopover();
   };
