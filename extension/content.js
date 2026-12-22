@@ -869,13 +869,21 @@ function listRunPending(view, target = pageTargetOfUrl(location.href)) {
   return view.list && pendingListRuns.has(listRunKey(target));
 }
 
+function shownPhase(view, target = pageTargetOfUrl(location.href)) {
+  const identity = drawingIdentityOn(view, target);
+  const phase = splitButtonRuns.phaseOf(identity);
+  if (view.list && phase !== 'busy' &&
+      (listRun?.identity !== identity || pageURLIdentity(listRun.href) !== pageURLIdentity(location.href))) return null;
+  return phase;
+}
+
 // A drawing shows the run of the page on screen, whichever node it is and whichever page it was drawn
 // for. The body stays off through the outcome marker as it always has; the caret is off only while the
 // request is in flight.
 function paintSplitButton(view) {
-  const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
-  let phase = splitButtonRuns.phaseOf(onScreen);
-  if (view.list && phase !== 'busy' && (listRun?.identity !== onScreen || pageURLIdentity(listRun.href) !== pageURLIdentity(location.href))) phase = null;
+  const target = pageTargetOfUrl(location.href);
+  const onScreen = drawingIdentityOn(view, target);
+  const phase = shownPhase(view, target);
   if (view.phaseNode) {
     view.body.dataset.phase = phase || '';
     view.phaseNode.textContent = phase ? BUTTON_PHASE_GLYPHS[phase] : '';
@@ -913,6 +921,7 @@ function repaintSplitButtons() {
 async function runSplitButton(view, { target, note, popover, typed, keyboard, bodyPress }) {
   if (refuseReloadedPress(view, keyboard, popover) || listRunPending(view, target)) return;
   dismissFailureNotice();
+  if (bodyPress && shownPhase(view, target)) return;
   const href = location.href;
   const page = pageGeneration;
   let failed;
@@ -920,7 +929,6 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
-  if (bodyPress && view.body.dataset.phase && (!view.list || pageURLIdentity(listRun?.href ?? href) === pageURLIdentity(href))) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   const pendingKey = view.list ? listRunKey(target) : null;

@@ -1494,3 +1494,24 @@ test('a stale can opened from the keyboard closes the note and shows its notice 
   run('openNotePopover(viewToReopen)');
   assert.equal(run('notePopover.input.value'), 'draft');
 });
+
+test('the result marker blocks a repeat only in the search that sent it', async () => {
+  const { run, context } = listPage();
+  let requests = 0;
+  context.chrome.runtime.sendMessage = async message => {
+    requests++;
+    return {
+      success: true, itemKeys: Array.from(message.selected, row => row.key),
+      batch: { success: true, items: [{ success: true }, { success: true }] },
+    };
+  };
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  await button.events.click(trustedClick);
+  assert.equal(button.dataset.phase, 'done');
+  await button.events.click(trustedClick);
+  assert.equal(requests, 1);
+  context.location.href += '?q=other';
+  assert.equal(button.dataset.phase, 'done', 'the drawing has not caught up with the URL');
+  await button.events.click(trustedClick);
+  assert.equal(requests, 2);
+});
