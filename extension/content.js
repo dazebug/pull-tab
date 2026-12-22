@@ -1119,21 +1119,11 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
-  const waiting = pendingFailureNotice;
-  const sameButton = waiting?.identity === run.identity
-    && failureAnchor(waiting.identity, waiting.kind, waiting.view) === view.body;
-  if (sameButton && failurePresentation(waiting.failure).glyph === 'warning') {
-    pendingFailureNotice = null;
-    if (popover) showNoteFailure(popover, waiting.failure);
-    else {
-      closeNotePopover({ restoreFocus: false, showPending: false });
-      publishFailureNotice({ ...waiting, keyboard });
-    }
-    return;
-  }
+  const waiting = pendingFailureFor(view, run.identity);
+  if (revealUnknownOutcome(waiting, keyboard)) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  if (sameButton) pendingFailureNotice = null;
+  if (waiting) pendingFailureNotice = null;
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -1262,7 +1252,7 @@ function createNoteCaret(view) {
   onUserClick(caret, event => {
     if (refuseReloadedPress(view, event.detail === 0) || listRunPending(view)) return;
     dismissFailureNotice();
-    toggleNotePopover(view);
+    toggleNotePopover(view, event.detail === 0);
   });
   return caret;
 }
@@ -1282,9 +1272,11 @@ function noteCaretIcon() {
   return icon;
 }
 
-function toggleNotePopover(view) {
-  if (listRunPending(view) || splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href))) === 'busy') return;
+function toggleNotePopover(view, keyboard) {
+  const identity = drawingIdentityOn(view, pageTargetOfUrl(location.href));
+  if (listRunPending(view) || splitButtonRuns.phaseOf(identity) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
+  if (!reopening && revealUnknownOutcome(pendingFailureFor(view, identity), keyboard)) return;
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
@@ -1497,10 +1489,20 @@ function noteRefusalText(notice) {
 function showNoteFailure(popover, failure) {
   showNoteStatus(popover, '', true);
   popover.status.hidden = false;
-  renderFailure(popover.status, failure, { inline: true });
+  const { announcement } = renderFailure(popover.status, failure, { inline: true });
+  announceFailure(announcement);
+  popover.failureAnnouncement = failureAnnouncement.children[0];
+}
+
+function clearNoteAnnouncement(popover) {
+  if (popover.failureAnnouncement && popover.failureAnnouncement === failureAnnouncement.children[0]) {
+    failureAnnouncement.replaceChildren();
+  }
+  popover.failureAnnouncement = undefined;
 }
 
 function showNoteStatus(popover, message, problem) {
+  clearNoteAnnouncement(popover);
   popover.status.textContent = message;
   popover.status.hidden = !message;
   popover.status.dataset.problem = String(problem);
@@ -1555,6 +1557,7 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   const popover = notePopover;
   if (!popover) return;
   notePopover = null;
+  clearNoteAnnouncement(popover);
   if (!popover.sending && popover.input.value !== (popover.offered?.text ?? '')) {
     removeOfferedNote(popover);
     if (popover.input.value) popover.drafts.push({ shown: popover.view.shown, text: popover.input.value });
@@ -1978,6 +1981,19 @@ function createFailureSettingsButton(failure) {
     settings.replaceWith(fallback);
   });
   return settings;
+}
+
+function pendingFailureFor(view, identity) {
+  const waiting = pendingFailureNotice;
+  if (waiting?.identity === identity && failureAnchor(identity, waiting.kind, waiting.view) === view.body) return waiting;
+}
+
+function revealUnknownOutcome(waiting, keyboard) {
+  if (!waiting || failurePresentation(waiting.failure).glyph !== 'warning') return false;
+  pendingFailureNotice = null;
+  closeNotePopover({ restoreFocus: false, showPending: false });
+  publishFailureNotice({ ...waiting, keyboard });
+  return true;
 }
 
 function flushPendingFailureNotice(discardMissing = false) {

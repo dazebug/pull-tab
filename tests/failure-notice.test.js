@@ -200,27 +200,31 @@ test('invalidated context settles real buttons and refuses to open a note', asyn
 });
 
 test('an open note retains its draft and shows the same typed failure inline', async () => {
-  const { run, context, Element } = page(async () => ({
-    success: false, error: 'refusal', failure_code: 'terminal_missing',
-    terminal_name: 'Rex', command_not_sent: true,
-  }));
-  context.note = {
-    input: new Element('input'), send: new Element('button'), status: new Element('div'),
-  };
-  context.note.input.value = 'keep this note';
-  await run(`
-    note.view = view;
-    note.target = pageTargetOfUrl(location.href);
-    note.identity = drawingIdentityOn(view, note.target);
-    note.drafts = [];
-    notePopover = note;
-    submitNote(note, true);
-  `);
-  assert.equal(context.note.input.value, 'keep this note');
-  const heading = context.note.status.children[0];
+  let announcementAtSend;
+  const { run } = page(async () => {
+    announcementAtSend = run('failureAnnouncement.textContent');
+    return {
+      success: false, error: 'refusal', failure_code: 'terminal_missing',
+      terminal_name: 'Rex', command_not_sent: true,
+    };
+  });
+  const [, caret] = run("createCommandButton({face:'A',command:'claude'},0,'pr')").children;
+  caret.events.click(trustedClick);
+  const note = run('notePopover');
+  note.input.value = 'keep this note';
+  await run('submitNote(notePopover, true)');
+  assert.equal(note.input.value, 'keep this note');
+  const heading = note.status.children[0];
   assert.match(heading.textContent, /find Rex/);
+  assert.match(run('failureAnnouncement.textContent'), /find Rex/);
   assert.equal(heading.children[0].children[0].attributes.d, run("STATUS_GLYPH_PATHS.get('error')"));
   assert.equal(run('failureNotice'), null);
+
+  await run('submitNote(notePopover, true)');
+  assert.equal(announcementAtSend, '');
+  assert.match(run('failureAnnouncement.textContent'), /find Rex/);
+  caret.events.click(trustedClick);
+  assert.equal(run('failureAnnouncement.textContent'), '');
 });
 
 test('an earlier failure survives a second button press without stealing focus', async () => {
@@ -235,7 +239,7 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'unknown rerun', 'unknown note', 'other']) {
+for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'unknown rerun', 'pointer caret', 'keyboard caret', 'known caret', 'other']) {
   test(`a deferred keyboard failure respects note dismissal by ${dismissWith}`, async () => {
     let reply;
     let requests = 0;
@@ -251,7 +255,7 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
     const [other, caret] = run("createCommandButton({face:'Review',command:'claude --review'},1,'pr')").children;
     caret.events.click(trustedClick);
     const note = run('notePopover');
-    reply(dismissWith === 'rerun'
+    reply(['rerun', 'known caret'].includes(dismissWith)
       ? { success: false, failure_code: 'variable_missing', command_not_sent: true }
       : { success: false, failure_code: 'app_reply_lost' });
     await pending;
@@ -272,15 +276,27 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
       assert.equal(run('failureNotice'), null);
       for (const task of tasks) await task();
       assert.ok(focused() === body);
-    } else if (dismissWith === 'unknown note') {
-      same.children[1].events.click(trustedClick);
-      const sameNote = run('notePopover');
-      sameNote.input.value = 'keep this note';
-      await run('submitNote(notePopover)');
+    } else if (dismissWith.endsWith('caret')) {
+      const ownCaret = same.children[1];
+      const keyboard = dismissWith === 'keyboard caret';
+      ownCaret.focus();
+      const click = { ...trustedClick, detail: keyboard ? 0 : 1 };
+      if (dismissWith === 'pointer caret') {
+        const pointer = { target: ownCaret, pointerId: 1, isPrimary: true, buttons: 1 };
+        documentEvents.pointerdown.forEach(listener => listener(pointer));
+        documentEvents.pointerup.forEach(listener => listener({ ...pointer, buttons: 0 }));
+      }
+      ownCaret.events.click(click);
       assert.equal(requests, 1);
-      assert.ok(run('notePopover') === sameNote);
-      assert.equal(sameNote.input.value, 'keep this note');
-      assert.match(sameNote.status.textContent, /confirm/i);
+      if (dismissWith !== 'known caret') {
+        assert.equal(run('notePopover'), null);
+        for (const task of tasks) await task();
+        assert.ok(run('failureNotice.view') === run('view'));
+        assert.match(run('failureAnnouncement.textContent'), /confirm/i);
+        ownCaret.events.click(click);
+      }
+      assert.ok(run('notePopover.caret') === ownCaret);
+      run("notePopover.input.value = 'send this note'");
       await run('submitNote(notePopover)');
       assert.equal(requests, 2);
       return;

@@ -156,6 +156,14 @@ test('an editor location focuses its first edit control and repeating it leaves 
   closed.length = 0;
   frames.pop();
 
+  editing = true;
+  view.showPage('pr');
+  assert.equal(editing, false);
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(closed.length, 1);
+  closed.length = 0;
+  frames.pop();
+
   const placeholders = {};
   ownerDocument.activeElement = placeholders;
   view.showPage('pr');
