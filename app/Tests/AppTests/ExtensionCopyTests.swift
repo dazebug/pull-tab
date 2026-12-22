@@ -344,6 +344,14 @@ final class AppBundleMigrationTests: XCTestCase {
         XCTAssertEqual(result.events.last, "open Pull Tab.app")
     }
 
+    func testFailedLaunchLeavesManifestPointingAtNewRelay() throws {
+        let result = try exercise(mode: "fail-launch")
+        XCTAssertNotEqual(result.status, 0)
+        XCTAssertNil(result.former)
+        XCTAssertEqual(result.events.last, "open Pull Tab.app")
+        XCTAssertEqual(result.manifestRelayPath, result.currentRelayPath)
+    }
+
     private struct Outcome {
         let status: Int32
         let output: String
@@ -352,6 +360,8 @@ final class AppBundleMigrationTests: XCTestCase {
         let former: String?
         let current: String?
         let formerPath: String
+        let manifestRelayPath: String?
+        let currentRelayPath: String
     }
 
     private func exercise(mode: String = "install") throws -> Outcome {
@@ -368,8 +378,8 @@ final class AppBundleMigrationTests: XCTestCase {
         try "".write(to: events, atomically: true, encoding: .utf8)
         try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
-        for command in ["awk", "mkdir"] {
-            let systemPath = command == "awk" ? "/usr/bin/awk" : "/bin/\(command)"
+        for command in ["awk", "mkdir", "sed"] {
+            let systemPath = command == "mkdir" ? "/bin/mkdir" : "/usr/bin/\(command)"
             try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
         }
         for command in ["mv", "rm", "tccutil", "pgrep", "pkill", "codesign", "open", "ditto", "sleep", "lsregister"] {
@@ -381,6 +391,16 @@ final class AppBundleMigrationTests: XCTestCase {
             try fm.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.createSymbolicLink(at: executable, withDestinationURL: stub)
             try "old".write(to: bundle.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
+        }
+        let relay = "Contents/MacOS/terminal-checkout-relay"
+        let manifestPath = nativeHostManifestPath()
+        let homePrefix = NSHomeDirectory() + "/"
+        XCTAssertTrue(manifestPath.hasPrefix(homePrefix))
+        let manifest = root.appendingPathComponent(String(manifestPath.dropFirst(homePrefix.count)))
+        if mode == "fail-launch" {
+            try fm.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try nativeHostManifestJSON(relayPath: former.appendingPathComponent(relay).path,
+                                       extensionIDs: ["abcdefgh"]).write(to: manifest)
         }
         let uninstall = mode == "uninstall"
         let source = try auditSource(
@@ -422,9 +442,17 @@ final class AppBundleMigrationTests: XCTestCase {
         func marker(_ bundle: URL) -> String? {
             try? String(contentsOf: bundle.appendingPathComponent("marker"), encoding: .utf8)
         }
+        let manifestRelayPath: String?
+        if mode == "fail-launch" {
+            let json = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest))
+            manifestRelayPath = (json as? [String: Any])?["path"] as? String
+        } else {
+            manifestRelayPath = nil
+        }
         return Outcome(status: result.status, output: result.stdout, stderr: result.stderr,
                        events: try String(contentsOf: events, encoding: .utf8).split(separator: "\n").map(String.init),
-                       former: marker(former), current: marker(current), formerPath: former.path)
+                       former: marker(former), current: marker(current), formerPath: former.path,
+                       manifestRelayPath: manifestRelayPath, currentRelayPath: current.appendingPathComponent(relay).path)
     }
 
     private static let stub = #"""
@@ -450,7 +478,9 @@ final class AppBundleMigrationTests: XCTestCase {
                 [[ -d "$2" ]] || exit 1
                 printf 'lsregister -u %s present\n' "${2##*/}" >> "$EVENTS"
             else printf 'lsregister %s %s\n' "$1" "${2##*/}" >> "$EVENTS"; fi ;;
-        open) printf 'open %s\n' "${1##*/}" >> "$EVENTS" ;;
+        open)
+            printf 'open %s\n' "${1##*/}" >> "$EVENTS"
+            if [[ "$MODE" == fail-launch ]]; then exit 74; fi ;;
         TerminalCheckout)
             bundle="${0%/Contents/MacOS/TerminalCheckout}"
             printf 'login %s %s\n' "${bundle##*/}" "$*" >> "$EVENTS" ;;

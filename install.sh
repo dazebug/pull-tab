@@ -204,6 +204,12 @@ fi
 # Keep the former bundle until the permission check finishes so an interrupted install
 # can read its cdhash and repeat the comparison on the next run.
 if [ -d "$FORMER_APP_PATH" ]; then
+    # Keep Chrome's buttons working if launch fails: Chrome starts the relay by this absolute
+    # path, and the app only corrects the path when it starts.
+    MANIFEST_PATH="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.dazebug.terminal_checkout.json"
+    if [ -f "$MANIFEST_PATH" ]; then
+        sed -i '' "s|$FORMER_APP_NAME|$APP_NAME|" "$MANIFEST_PATH" || true
+    fi
     "$LSREGISTER" -u "$FORMER_APP_PATH" 2>/dev/null || true
     if rm -rf "$FORMER_APP_PATH"; then
         echo "      Removed the former app at $FORMER_APP_PATH. Your settings were kept."
