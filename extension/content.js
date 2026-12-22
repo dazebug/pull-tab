@@ -729,6 +729,7 @@ function finishPrimaryPress(press) {
   setTimeout(() => {
     if (primaryPress !== press) return;
     primaryPress = undefined;
+    flushPendingFailureNotice();
     if (!redrawDeferred) return;
     redrawDeferred = false;
     return tryInsertButton();
@@ -736,6 +737,7 @@ function finishPrimaryPress(press) {
 }
 
 document.addEventListener('pointerdown', event => {
+  if (pendingFailureNotice) pendingFailureNotice.keyboard = false;
   if (!event.isPrimary) return;
   if (primaryPress) finishPrimaryPress(primaryPress);
   if (event.button !== 0 || event.ctrlKey) return;
@@ -1546,7 +1548,7 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   window.removeEventListener('resize', popover.onResize);
   popover.caret.setAttribute('aria-expanded', 'false');
   if (restoreFocus && popover.caret.isConnected && !popover.caret.disabled) popover.caret.focus();
-  if (showPending) flushPendingFailureNotice();
+  if (showPending) flushPendingFailureNotice(false, restoreFocus ? popover.caret : undefined);
   const group = findButtonGroup(popover.view.kind);
   if (group && sameTarget(popover.target, pageTargetOfUrl(location.href))
     && buttonDrawings.get(group)?.revision !== buttonRevision(popover.view.kind)) return tryInsertButton();
@@ -1961,29 +1963,29 @@ function createFailureSettingsButton(failure) {
   return settings;
 }
 
-function flushPendingFailureNotice(discardMissing = false) {
-  if (notePopover || !pendingFailureNotice) return;
+function flushPendingFailureNotice(discardMissing = false, closingCaret) {
+  if (primaryPress || notePopover || !pendingFailureNotice) return;
   const pending = pendingFailureNotice;
   if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
     pendingFailureNotice = null;
   } else if (failureAnchor(pending.identity, pending.kind, pending.view)) {
     pendingFailureNotice = null;
-    publishFailureNotice(pending);
+    publishFailureNotice(pending, closingCaret);
   } else if (discardMissing) {
     pendingFailureNotice = null;
   }
 }
 
-function publishFailureNotice(notice) {
-  if (notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
-    pendingFailureNotice = { ...notice, href: location.href };
+function publishFailureNotice(notice, closingCaret) {
+  if (primaryPress || notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
+    pendingFailureNotice = { ...notice, keyboard: !primaryPress && notice.keyboard, href: location.href };
     return;
   }
   pendingFailureNotice = null;
-  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view);
+  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view, closingCaret);
 }
 
-function showFailureNotice(identity, failure, keyboard, kind, view) {
+function showFailureNotice(identity, failure, keyboard, kind, view, closingCaret) {
   dismissFailureNotice();
   const root = document.createElement('div');
   applyElementLanguage(root);
@@ -2006,7 +2008,7 @@ function showFailureNotice(identity, failure, keyboard, kind, view) {
   root.append(icon, content, close);
   document.body.append(root);
   const active = document.activeElement;
-  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity, kind, view));
+  const moveFocus = keyboard && (!active || active === document.body || active === closingCaret || active === failureAnchor(identity, kind, view));
   failureNotice = { root, identity, kind, view, keyboard: moveFocus };
   placeFailureNotice();
   // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.

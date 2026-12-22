@@ -235,18 +235,40 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-test('a failure waits until a note opened during the run closes', async () => {
-  let reply;
-  const { run } = page(() => new Promise(resolve => { reply = resolve; }));
-  const pending = press(run);
-  const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
-  caret.events.click(trustedClick);
-  reply({ success: false, error: 'legacy' });
-  await pending;
-  assert.equal(run('failureNotice'), null);
-  run('closeNotePopover()');
-  assert.ok(run('failureNotice'));
-});
+for (const dismissWith of ['pointer', 'Escape']) {
+  test(`a deferred keyboard failure respects note dismissal by ${dismissWith}`, async () => {
+    let reply;
+    const { run, context, body, Element, documentEvents, focused } =
+      page(() => new Promise(resolve => { reply = resolve; }));
+    const tasks = [];
+    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const pending = press(run, true);
+    const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
+    caret.events.click(trustedClick);
+    const note = run('notePopover');
+    reply({ success: false, error: 'legacy' });
+    await pending;
+    assert.equal(run('failureNotice'), null);
+
+    if (dismissWith === 'pointer') {
+      const target = body.appendChild(new Element('a'));
+      const pointer = { target, pointerId: 1, button: 0, buttons: 1, isPrimary: true };
+      documentEvents.pointerdown.forEach(listener => listener(pointer));
+      assert.equal(run('notePopover'), null);
+      assert.ok(!body.children.some(node => node.className === 'terminal-failure-notice'));
+      assert.ok(focused() === note.input);
+      body.focus();
+      documentEvents.pointerup?.forEach(listener => listener({ ...pointer, buttons: 0 }));
+      for (const task of tasks) await task();
+      assert.ok(focused() === body);
+    } else {
+      note.root.events.keydown({ ...realClick, key: 'Escape' });
+      assert.ok(focused() === run('failureNotice.root').children[2]);
+    }
+    assert.ok(body.contains(run('failureNotice.root')));
+    assert.ok(run('failureAnnouncement.textContent'));
+  });
+}
 
 test('a missing variable name uses the generic reason and raw detail', async () => {
   const { run } = page(async () => ({
