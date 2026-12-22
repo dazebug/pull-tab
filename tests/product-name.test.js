@@ -64,7 +64,7 @@ test('shipped text contains the former product name only at documented exception
   ];
   const files = [
     'app/Info.plist', ...filesUnder('app/Sources'), ...filesUnder('extension'),
-    'install.sh', 'uninstall.sh', 'app/build.sh', 'app/verify-bundle.sh', 'app/e2e.sh',
+    'install.sh', 'tools/install-app.sh', 'uninstall.sh', 'app/build.sh', 'app/verify-bundle.sh', 'app/e2e.sh',
   ];
   const matches = [];
   let scanned = 0;
