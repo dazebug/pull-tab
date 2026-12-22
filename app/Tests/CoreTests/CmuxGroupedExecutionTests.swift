@@ -898,6 +898,39 @@ final class CmuxGroupedExecutionTests: XCTestCase {
         XCTAssertEqual(String(describing: error), batchResponseDeadlineExceededMessage)
     }
 
+    func testLookupFailureCannotProveAnInlineCommandWasNotSent() {
+        for (commands, createFails, expectedProofs) in [
+            (["echo one", "echo two"], false, [nil, nil] as [Bool?]),
+            (["echo one", "echo two"], true, [true, true]),
+            (["echo one", String(repeating: "x", count: 1024)], false, [nil, true]),
+        ] {
+            let plan = cmuxPlacementPlan(
+                preset: .defaultPreset,
+                commandByteCounts: commands.map(\.utf8.count),
+                batchOperationID: cmuxGroupedTestBatchID,
+                itemOperationIDs: cmuxGroupedTestItemIDs(count: commands.count)
+            )
+            let failure = CommandNotSent(TerminalError.cmuxNotReachable("connection refused"))
+            let dependencies = makeDependencies(
+                rpc: { method, _ in
+                    XCTAssertEqual(method, cmuxPaneListMethod)
+                    throw failure
+                },
+                createWorkspace: { _ in
+                    if createFails { throw failure }
+                    return ["workspace_id": "workspace-1", "surface_id": "surface-0"]
+                }
+            )
+            let execution = executeCmuxPlacementPlan(plan, commands: commands, using: dependencies)
+            let replies = execution.results.compactMap { result -> [String: Any]? in
+                guard case .failure(let error) = result else { return nil }
+                return failureResponse(error)
+            }
+            XCTAssertEqual(replies.compactMap { $0["failure_code"] as? String }, Array(repeating: "terminal_unreachable", count: 2))
+            XCTAssertEqual(replies.map { $0["command_not_sent"] as? Bool }, expectedProofs)
+        }
+    }
+
     func testLostInlineCreateReplyLeavesOnlyGuardedSiblingUnsent() {
         let arrangements: [(CmuxPlacementArrangement, CmuxPlacementExecutionPath, Int)] = [
             (.panePerItem, .layoutCreate, 1),

@@ -1128,6 +1128,9 @@
       }
     }
   },
+  "ext_list_result_selectFailed": {
+    "message": "Select only the failed rows, then press the button again."
+  },
   "ext_list_result_failedSelected": {
     "message": "Only the failed rows stay selected ($ARG1$).",
     "placeholders": {

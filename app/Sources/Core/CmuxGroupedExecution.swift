@@ -32,13 +32,13 @@ public struct CmuxGroupedExecution {
     }
 }
 
-/// The grouped executor receives the one cmux RPC door and the existing shell-reading gate as
-/// dependencies. Tests can record the complete sequence without opening a cmux socket; production
-/// supplies closures that call cmuxRPC and cmuxAwaitShellReading with the shared runtime context.
+/// Command carriers may prove non-submission. Observation and preparation RPCs cannot.
+/// Both use the same runtime context and shell-reading gate.
 public struct CmuxPlacementExecutionDependencies {
     public let cliPath: String
     public let currentSocketPath: () -> String?
     public let rpc: CmuxPlacementRPC
+    public let sendCommand: CmuxPlacementRPC
     public let createWorkspace: ([String: Any]) throws -> [String: Any]
     public let shellGate: CmuxPlacementShellGate
     public let deadlineExceeded: () -> Bool
@@ -49,11 +49,16 @@ public struct CmuxPlacementExecutionDependencies {
         rpc: @escaping CmuxPlacementRPC,
         createWorkspace: @escaping ([String: Any]) throws -> [String: Any],
         shellGate: @escaping CmuxPlacementShellGate,
-        deadlineExceeded: @escaping () -> Bool = { false }
+        deadlineExceeded: @escaping () -> Bool = { false },
+        sendCommand: CmuxPlacementRPC? = nil
     ) {
         self.cliPath = cliPath
         self.currentSocketPath = currentSocketPath
-        self.rpc = rpc
+        self.rpc = { method, parameters in
+            do { return try rpc(method, parameters) }
+            catch let proof as CommandNotSent { throw proof.underlying }
+        }
+        self.sendCommand = sendCommand ?? rpc
         self.createWorkspace = createWorkspace
         self.shellGate = shellGate
         self.deadlineExceeded = deadlineExceeded
@@ -379,7 +384,7 @@ private func sendGuardedCommand(
         throw unsentBatchDeadline()
     }
 
-    let response = try dependencies.rpc(
+    let response = try dependencies.sendCommand(
         cmuxSurfaceSendTextMethod,
         cmuxSurfaceSendTextParameters(surfaceID: surfaceID, text: payload)
     )
@@ -944,7 +949,9 @@ public func runCmuxBatch(
         let dependencies = CmuxPlacementExecutionDependencies(
             cliPath: context.cliPath,
             currentSocketPath: { context.socketPath },
-            rpc: { method, params in try invoke(method, params, context.socketPath) },
+            rpc: { method, params in
+                try cmuxRPC(cli: context.cliPath, method: method, params: params, socketPath: context.socketPath)
+            },
             createWorkspace: { params in
                 try cmuxCreateWorkspaceWithRecovery(
                     context: context, params: params, rpc: invoke
@@ -958,7 +965,8 @@ public func runCmuxBatch(
                     payloadByteCount: byteCount
                 )
             },
-            deadlineExceeded: deadlineExceeded
+            deadlineExceeded: deadlineExceeded,
+            sendCommand: { method, params in try invoke(method, params, context.socketPath) }
         )
         return executeCmuxPlacementPlan(plan, commands: commands, activation: activation, using: dependencies)
     } catch {

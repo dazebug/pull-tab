@@ -1128,6 +1128,9 @@
       }
     }
   },
+  "ext_list_result_selectFailed": {
+    "message": "실패한 줄만 선택한 뒤 버튼을 다시 누르세요."
+  },
   "ext_list_result_failedSelected": {
     "message": "실패한 $ARG1$개만 선택해 두었습니다.",
     "placeholders": {

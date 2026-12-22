@@ -596,7 +596,7 @@ test("a run ends in the phase its answer gave, and that one phase is what the bo
   for (const read of ['splitButtonRuns.finish(run.identity, token, phase, reason);', 'if (popover) settleNoteSend(popover, phase, typed);', '}, view.delays[phase]);']) {
     assert.ok(end.includes(read), `the run does not end with ${read}`);
   }
-  // And the popover closes and forgets the note only on `done`; anything else keeps the note, open or not
+  // Only `done` forgets the draft. A failure keeps it whether the popover is open or closed.
   assert.ok(bodyOf(source, 'function settleNoteSend(').includes(
     "  if (phase === 'done') {\n    if (notePopover === popover) closeNotePopover();\n    noteDrafts.delete(popover.identity);\n    return;\n  }\n  noteDrafts.set(popover.identity, typed);\n",
   ), 'the popover is settled by something other than whether the run is done');

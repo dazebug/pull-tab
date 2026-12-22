@@ -1128,6 +1128,9 @@
       }
     }
   },
+  "ext_list_result_selectFailed": {
+    "message": "失敗した行だけを選択してから、ボタンをもう一度押してください。"
+  },
   "ext_list_result_failedSelected": {
     "message": "失敗した $ARG1$ 件だけを選択したままにしました。",
     "placeholders": {

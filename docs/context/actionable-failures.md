@@ -8,7 +8,7 @@
 **Source:** [failure contract](../../tests/fixtures/failure-contract.json), [localization](localization.md), and `tests/worker-note.test.js`.
 **Revisit when:** the page and app share a locale or the response contract changes.
 
-Chrome and the app choose their languages independently. App and macOS diagnostics can also be translated, so matching their prose on the page can silently misidentify the cause. The shared fixture pins the codes on both sides, and the page uses its own catalogue. The original `error` stays intact for diagnostics and older extensions. The fields are additive and optional for readers, so a newer extension can display an older app's failure as an unknown outcome.
+Chrome and the app choose their languages independently. App and macOS diagnostics can also be translated, so matching their prose on the page can silently misidentify the cause. The shared fixture pins the codes on both sides, and the page uses its own catalogue. The original `error` stays intact for diagnostics and older extensions. The only change to that text is for non-English cmux control denials. Previously, `error` included the raw RPC diagnostic. It now carries the same message as an English denial, “cmux socket access denied.” The fields are additive and optional for readers, so a newer extension can display an older app's failure as an unknown outcome.
 
 **Rejected alternatives:** send localized page copy from the app, or classify an app error by matching its text.
 
@@ -34,7 +34,7 @@ Measured: iTerm2 control denial ends in an `execution error` with `(-1743)` and 
 **Source:** `extension/content.js`, `extension/defaults.js`, and `tests/failure-notice.test.js`.
 **Revisit when:** the failure surface or dismissal rules change.
 
-The earlier button showed a brief ❌ and left the reason in the console. Keeping the notice beneath the pressed button, or inside the note popover that sent the request, lets the user read the reason where the action happened after the phase marker clears. Raw diagnostics help when the outcome or cause is unknown, or when a generic terminal or invalid-command diagnosis needs detail. Other causes have specific copy.
+The earlier button showed a brief ❌ and left the reason in the console. Keeping the notice beneath the pressed button, or inside the note popover that sent the request, lets the user read the reason where the action happened after the phase marker clears. Raw diagnostics help when the outcome or cause is unknown, or when a generic terminal or invalid-command diagnosis needs detail. Other causes have specific copy. If GitHub removes the pressed button and the next insertion pass cannot find a replacement, the notice goes away.
 
 **Rejected alternatives:** a corner toast disappears away from the pressed control, a page-wide banner displaces GitHub content for a single failure, and automatically opening settings takes focus.
 
@@ -60,8 +60,8 @@ Acknowledgement means the request was handed over for presentation, so it preced
 **Source:** `finishListRun` and `paintListResults` in `extension/content.js`; `listSelectionRepair` in `extension/defaults.js`; `tests/list-pages.test.js`.
 **Revisit when:** the native-checkbox behavior has been measured or GitHub changes how it replaces lists.
 
-Only the latest list run owns row results and the summary. A redraw of the same list reattaches those results, and a path or search change discards them. Starting another button's run replaces the shared result surface. Even if an older reply arrives later, the rows and summary still belong to the most recent run. The older run can still report its outcome on its own button. If the search changes before a reply arrives, the reply draws no results and makes no selection changes.
+Only the latest list run owns row results and the summary. A redraw of the same list reattaches those results, and a path or search change discards them. Starting another button's run replaces the shared result surface. Even if an older reply arrives later, the rows and summary still belong to the most recent run. The older run can still report its outcome on its own button. If the search changes before a reply arrives, the reply draws no results and makes no selection changes. A whole-request rejection or lost reply has only a summary because every row has the same result. When all rows open, only the rows show results and their selection remains available for another button.
 
-The selection can become a safe subset for a deliberate repeat only if every result is known and the current selection still equals the submitted selection. Then the opened rows can be unchecked, leaving only confirmed unsent rows. With any unknown row, the selection remains intact and the summary directs the user to the terminal.
+The selection can become a safe subset for a deliberate repeat only if every result is known and the current selection still equals the submitted selection. Then the opened rows can be unchecked, leaving only confirmed unsent rows. If the selection changed while the run was pending and the previous selection cannot be narrowed, the summary asks the user to select only failed rows before pressing again. With any unknown row, the selection remains intact and the summary directs the user to the terminal.
 
 **Rejected alternatives:** keep separate, competing row results for each button, clear checks when a result might already have run, or write directly to GitHub's checkbox state without confirming that its own selection changed.

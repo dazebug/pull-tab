@@ -1128,6 +1128,9 @@
       }
     }
   },
+  "ext_list_result_selectFailed": {
+    "message": "請只選取失敗的列，然後再按一次按鈕。"
+  },
   "ext_list_result_failedSelected": {
     "message": "失敗的 $ARG1$ 項仍保持選取。",
     "placeholders": {

@@ -37,8 +37,8 @@ function page(sendMessage) {
   }
   const body = new Element('body');
   const context = vm.createContext({
-    document: { body, documentElement: { clientWidth: 900 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener() {} },
-    window: { scrollX: 0, scrollY: 0, addEventListener() {} },
+    document: { body, querySelectorAll: () => [], documentElement: { clientWidth: 900 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener() {}, removeEventListener() {} },
+    window: { scrollX: 0, scrollY: 0, addEventListener() {}, removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
     chrome: { runtime: { sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
@@ -401,7 +401,7 @@ test('native selection is clicked once and a refused change never claims selecti
   const copy = await finish();
   assert.equal(context.rows[0].control.clicks, 1);
   assert.equal(context.rows[0].control.checked, true);
-  assert.match(copy.action, /Press the button again/);
+  assert.equal(copy.action, 'Select only the failed rows, then press the button again.');
   assert.doesNotMatch(copy.action, /Time ran out/);
 });
 
@@ -441,7 +441,7 @@ test('changing list filters clears results and a late answer does not recreate t
   context.location.href += '?page=2';
   run('onUrlChange()');
   assert.equal(summary.isConnected, false);
-  assert.equal(await run("finishListRun(previousRun, 'pr-list', snapshot, items)"), null);
+  assert.equal((await run("finishListRun(previousRun, 'pr-list', snapshot, items)")).title, '1 opened, 1 failed');
   assert.equal(run('listRun'), null);
 });
 
@@ -571,7 +571,7 @@ test('the latest list button owns badges and summary while an older run settles 
 test('a reply before the next insertion pass cannot change a new query', async () => {
   const { context, finish, run, summaryAnchor } = listPage();
   context.location.href += '?q=changed';
-  assert.equal(await finish(), null);
+  assert.equal((await finish()).title, '1 opened, 1 failed');
   assert.equal(context.rows[0].control.clicks, 0);
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
@@ -586,7 +586,7 @@ test('a query change after a native click prevents publication after the frame',
   assert.equal(context.rows[0].control.clicks, 1);
   context.location.href += '?q=changed';
   frame();
-  assert.equal(await pending, null);
+  assert.equal((await pending).title, '1 opened, 1 failed');
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
@@ -671,3 +671,80 @@ for (const { label, second, kind, showsTitles } of [
     assert.notEqual(verify(), initial);
   });
 }
+
+test('mixed opened and unsent rows without selection repair ask to select only failed rows', async () => {
+  const { context, finish, items } = listPage();
+  context.rows[1].control.checked = false;
+  items[1].failure_code = 'terminal_missing';
+  items[1].terminal_name = 'Rex';
+  const mixed = await finish();
+  assert.equal(mixed.action, 'Select only the failed rows, then press the button again.');
+  assert.equal(mixed.causeTitle, 'Could not find Rex on this Mac');
+  assert.equal(mixed.settings, true);
+  items[0] = { ...items[1], key: items[0].key };
+  assert.match((await finish()).action, /choose another terminal|install Rex/i);
+});
+
+test('a note whose reply is lost still shows uncertainty after a fragment change', async () => {
+  let reply;
+  const { run, context, Element } = page(() => new Promise(resolve => { reply = resolve; }));
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  const sent = run('openNotePopover(view); notePopover.input.value = "draft"; submitNote(notePopover)');
+  context.location.href += '#issuecomment-20';
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await sent;
+  assert.match(run('notePopover.status.textContent'), /Could not confirm whether the command ran/);
+});
+
+test('a list note shows its summary even when a changed search suppresses row results', async () => {
+  const { run, context, Element, summaryAnchor } = listPage();
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  const sent = run('Object.assign(view, { list: true, kind: "pr-list", action: LIST_BATCH_ACTION }); openNotePopover(view); notePopover.input.value = "draft"; submitNote(notePopover)');
+  context.location.href += '?q=changed';
+  reply({ success: true, itemKeys: context.snapshot.map(row => row.key), batch: {
+    success: false, items: [{ success: true }, { success: false, failure_code: 'deadline_exceeded', command_not_sent: true }],
+  } });
+  await sent;
+  assert.equal(run('notePopover.status.textContent'), '1 opened, 1 failed');
+  assert.equal(summaryAnchor.summary, undefined);
+});
+
+test('native repair rereads the row key before every click', async () => {
+  const { context, items, finish, row, run } = listPage();
+  const third = row('o/r/pr/9', '9');
+  context.rows.push(third);
+  context.snapshot.push({ key: third.key });
+  items[2] = { ...items[1], key: third.key };
+  items[1] = { key: items[1].key, success: true };
+  const [first, recycled] = context.rows;
+  first.control.click = () => {
+    first.control.checked = false;
+    recycled.key = 'o/r/pr/10';
+    recycled.number = '10';
+  };
+  await finish();
+  assert.equal(recycled.control.checked, true);
+  assert.equal(recycled.control.clicks, 0);
+  assert.equal(run('listRun.repaired'), false);
+});
+
+test('fragment navigation keeps an existing notice and one deferred by a note', async () => {
+  const { run, context, Element } = page(async () => ({ success: false, error: 'legacy' }));
+  await press(run);
+  const notice = run('failureNotice.root');
+  context.location.href += '#first';
+  run('onUrlChange()');
+  assert.equal(run('failureNotice?.root'), notice);
+  context.view.caret = new Element('button');
+  context.view.before = [];
+  context.document.removeEventListener = context.window.removeEventListener = () => {};
+  run('openNotePopover(view)');
+  await press(run);
+  context.location.href += '-second';
+  run('onUrlChange(); closeNotePopover()');
+  assert.match(run('failureNotice.root.textContent'), /Could not confirm/);
+});

@@ -553,7 +553,8 @@ function listSummaryText(run) {
     case 'shared': return {
       title: headline, glyph: 'error', settings: summary.copy.settings,
       causeTitle: copy.title,
-      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error) : copy.action,
+      action: run.repaired ? tr('ext.list.result.failedSelected', summary.counts.error)
+        : summary.counts.success ? tr('ext.list.result.selectFailed') : copy.action,
       cause: summary.cause,
     };
     case 'multiple': return { title: headline, action: tr('ext.list.result.checkRows'), glyph: 'error', showRowReason: true };
@@ -601,14 +602,14 @@ function createListSummary(run, copy) {
   return root;
 }
 
-function listPageIdentity(href) {
+function pageURLIdentity(href) {
   const url = new URL(href);
   return url.pathname + url.search;
 }
 
 function paintListResults(rows) {
   const run = listRun;
-  if (!run?.copy || listPageIdentity(run.href) !== listPageIdentity(location.href)) return;
+  if (!run?.copy || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return;
   for (const row of rows) {
     const result = run.byKey.get(row.key);
     const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
@@ -627,23 +628,27 @@ function paintListResults(rows) {
 }
 
 async function finishListRun(run, kind, selected, items, refusal) {
-  if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
+  if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
   const current = readListSelection(document, expectedKind);
   const repair = listSelectionRepair(selected, current.selected, items);
   let repaired = false;
   if (repair) {
-    const controls = new Map(current.rows.map(row => [row.key, listCheckboxForRow(row, current.mode)]));
     for (const key of repair.opened) {
-      const control = controls.get(key);
       if (current.mode === 'native') {
-        if (control.isConnected && readCheckboxChecked(control)) control.click();
+        if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
+        const latest = readListSelection(document, expectedKind);
+        const row = latest.rows.find(candidate => candidate.key === key);
+        if (!row || latest.mode !== 'native') continue;
+        const control = listCheckboxForRow(row, 'native');
+        if (control?.isConnected && readCheckboxChecked(control)) control.click();
       } else {
-        setCheckboxChecked(control, false);
+        const row = current.rows.find(candidate => candidate.key === key);
+        setCheckboxChecked(listCheckboxForRow(row, current.mode), false);
       }
     }
     if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
-    if (listRun !== run || listPageIdentity(run.href) !== listPageIdentity(location.href)) return null;
+    if (listRun !== run || pageURLIdentity(run.href) !== pageURLIdentity(location.href)) return listSummaryText({ items, refusal });
     repaired = sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
@@ -1039,10 +1044,11 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   if (notice) {
     phase = 'error';
     reason = notice;
-    batchCopy = await finishListRun(batchRun, view.kind, selected, [], {
+    const refusal = {
       failure_code: notice.args.length ? 'selection_limit' : 'selection_empty',
       command_not_sent: true, selection_count: selected.length,
-    });
+    };
+    batchCopy = await finishListRun(batchRun, view.kind, selected, [], refusal);
   } else {
     if (popover) startNoteSend(popover);
     repaintSplitButtons();
@@ -1069,16 +1075,18 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   }
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
+  onUrlChange();
   if (popover) settleNoteSend(popover, phase, typed);
-  if (batchCopy && popover && notePopover === popover) showNoteStatus(popover, batchCopy.title, true);
-  if (failed && href === location.href && page === pageGeneration) {
-    if (popover && notePopover === popover) {
+  if (popover && notePopover === popover) {
+    if (batchCopy) {
+      showNoteStatus(popover, batchCopy.title, true);
+    } else if (failed) {
       showNoteStatus(popover, '', true);
       popover.status.style.display = 'block';
       renderFailure(popover.status, failed, { inline: true });
-    } else {
-      publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
     }
+  } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
+    publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
   }
   setTimeout(() => {
     if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
@@ -1319,8 +1327,8 @@ function startNoteSend(popover) {
   syncNoteSend(popover);
 }
 
-// Success closes the originating popover if it is open and clears its draft.
-// Failure keeps the draft and restores the open popover's input with a failure status.
+// Success closes the originating popover and clears its draft.
+// Failure keeps the draft and restores editing. The run presents its own result.
 function settleNoteSend(popover, phase, typed) {
   popover.sending = false;
   if (phase === 'done') {
@@ -1332,7 +1340,6 @@ function settleNoteSend(popover, phase, typed) {
   if (notePopover !== popover) return;
   popover.input.readOnly = false;
   popover.send.textContent = failureText(failureControls.send);
-  showNoteStatus(popover, failureText(FAILURE_COPY.get('note_rejected').title), true);
   syncNoteSend(popover);
 }
 
@@ -1592,10 +1599,12 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
-  if (listPageIdentity(lastUrl) !== listPageIdentity(location.href)) clearListBatchResult();
+  if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
+    clearListBatchResult();
+    dismissFailureNotice();
+    pendingFailureNotice = null;
+  }
   lastUrl = location.href;
-  dismissFailureNotice();
-  pendingFailureNotice = null;
 
   const target = pageTargetOfUrl(location.href);
   // Only when the *target* changed. Reclassification makes moving between the two lists change the
@@ -1814,7 +1823,7 @@ function createFailureSettingsButton(failure) {
 function flushPendingFailureNotice(discardMissing = false) {
   if (notePopover || !pendingFailureNotice) return;
   const pending = pendingFailureNotice;
-  if (pending.href !== location.href) {
+  if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
     pendingFailureNotice = null;
   } else if (failureAnchor(pending.identity)) {
     pendingFailureNotice = null;
