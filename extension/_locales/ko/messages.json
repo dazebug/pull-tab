@@ -128,7 +128,10 @@
     }
   },
   "ext_claudeNote_fromEarlierButton": {
-    "message": "바뀌었거나 지운 버튼에 쓴 메모입니다. 입력하면 새 글로 바뀝니다."
+    "message": "바뀌었거나 지운 버튼의 메모:"
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "넣기"
   },
   "ext_claudeNote_before": {
     "message": "Claude에 먼저 보낼 입력"

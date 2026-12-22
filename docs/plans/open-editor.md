@@ -79,7 +79,7 @@ Mode requested by the assignment.
 | D5 | 드라이버 | Read ordering | Use one revision per kind and retry through the existing pass. Keep old drawing on read failure. | `extension/content.js:1340` | |
 | D6 | 드라이버 | DOM update | Replace only command controls. Keep the can, count, selection, and layout. Restore focus by index and role. | `extension/content.js:733` | |
 | D7 | 드라이버 | Identity | Use page, kind and fingerprint for run and draft slots. Focus and notices also compare the face and label. Keep the wire index. | `extension/defaults.js:1130` | |
-| D8 | 드라이버 | Draft fallback | Leave drafts in a page-and-kind list. Offer the newest matching draft or select and label the newest draft without a drawn button. A send records its position at submission and keeps that position if it fails. | `extension/content.js:1191` | |
+| D8 | 드라이버 | Draft fallback | Leave drafts in a page-and-kind list. Fill only the newest matching draft. Show an unmatched draft below an empty input and require Insert to claim it. An unchanged resend keeps its position. | `extension/content.js:1191` | |
 | D9 | 드라이버 | Failure anchors | Prefer the pressed node, then match fingerprint, face and label, preferring the same index. Fall back to the can. | `extension/content.js:1513` | |
 | D10 | 드라이버 | Stale refusal | Close the note, keep its draft, redraw, and show the confirmed redraw action in the notice or list summary. | `extension/content.js:949` | |
 | D11 | 드라이버 | Other guidance | Keep branch_missing, variable_missing, extension_reloaded, and options_unavailable wording. | `extension/defaults.js:1453` | |

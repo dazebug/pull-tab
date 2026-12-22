@@ -128,7 +128,10 @@
     }
   },
   "ext_claudeNote_fromEarlierButton": {
-    "message": "You wrote this for a button that has changed or been removed. Typing replaces it."
+    "message": "Note from a changed or removed button:"
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "Insert"
   },
   "ext_claudeNote_before": {
     "message": "Sent to Claude first"

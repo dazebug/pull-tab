@@ -31,14 +31,14 @@ function page(sendMessage) {
     appendChild(node) { this.append(node); return node; }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
     getAttribute(name) { return this.attributes?.[name] ?? null; }
-    removeAttribute() {}
+    removeAttribute(name) { if (this.attributes) delete this.attributes[name]; }
     addEventListener(type, listener) {
       const previous = this.events[type];
       this.events[type] = previous ? event => { previous(event); return listener(event); } : listener;
     }
     getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
-    select() { this.selection = [0, this.value.length]; }
+    setSelectionRange(start, end) { this.selection = [start, end]; }
     contains(node) { return node === this || this.children.some(child => child.contains?.(node)); }
     remove() {
       this.isConnected = false;
@@ -1767,7 +1767,8 @@ test('an open stale note closes on refusal, preserves its draft and anchors by t
     assert.equal(run('failureAnchor(failureNotice.identity, failureNotice.kind)'), anchor);
     assert.match(run('failureNotice.root.textContent'), /buttons have been redrawn/i);
     mount.views()[reorder ? 1 : 0].children[1].events.click(realClick);
-    assert.equal(run('notePopover.input.value'), 'draft');
+    assert.equal(run('notePopover.input.value'), reorder ? 'draft' : '');
+    if (!reorder) assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft');
   }
 });
 
@@ -1799,7 +1800,8 @@ test('a saved draft is found after an edit on another PR and a rebuilt header', 
   run('onUrlChange()');
   const rebuilt = mountSavedGroup(harness, 'pr', [b]);
   rebuilt.views()[0].children[1].events.click(realClick);
-  assert.equal(run('notePopover.input.value'), 'draft for PR 7');
+  assert.equal(run('notePopover.input.value'), '');
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft for PR 7');
 });
 
 test('list refresh keeps selection, count and summary while the replacement waits for the reply', async () => {
@@ -1826,10 +1828,18 @@ test('list refresh keeps selection, count and summary while the replacement wait
   assert.equal(run('[...listRuns.values()].filter(record => record.pending).length'), 0);
 });
 
+function earlierDraftRow(note) {
+  return note.root.children.find(node => node.className === 'terminal-note-earlier' && !node.hidden);
+}
+
 async function readDraft(harness, mount, index, write) {
   mount.views()[index].children[1].events.click(realClick);
-  const text = harness.run('notePopover.input.value');
+  const note = harness.run('notePopover');
+  const earlier = earlierDraftRow(note);
+  const text = note.input.value || earlier?.children[1].textContent || '';
+  if (earlier) assert.equal(note.input.value, '');
   if (write !== undefined) {
+    if (write === '') earlier?.children[2].events.click(realClick);
     harness.context.draftText = write;
     harness.run('notePopover.input.value = draftText');
   }
@@ -1843,6 +1853,7 @@ async function sendDraft(harness, mount, text) {
     harness.context.draftText = text;
     harness.run('notePopover.input.value = draftText');
   }
+  if (text === undefined) earlierDraftRow(harness.run('notePopover'))?.children[2].events.click(realClick);
   const pending = harness.run('submitNote(notePopover)');
   await harness.run('closeNotePopover()');
   return { pending };
@@ -1959,7 +1970,8 @@ test('a stale list note keeps its draft and selection with the refusal in the su
   assert.match(summaryAnchor.summary.textContent, /buttons have been redrawn/i);
   assert.ok(context.rows.every(item => item.control.checked && item.control.clicks === 0));
   mount.views()[0].children[1].events.click(realClick);
-  assert.equal(run('notePopover.input.value'), 'draft');
+  assert.equal(run('notePopover.input.value'), '');
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft');
 });
 
 test('saving on another search preserves the list lock and defers the result to the sending search', async () => {
@@ -2480,6 +2492,7 @@ test('a draft offered after an edit is consumed by success or clearing', async (
       if (consume === 'clear') await readDraft(harness, mount, 0, '');
       else {
         mount.views()[0].children[1].events.click(realClick);
+        earlierDraftRow(harness.run('notePopover')).children[2].events.click(realClick);
         await harness.run('submitNote(notePopover)');
       }
       assert.equal(await readDraft(harness, mount, 0), '');
@@ -2544,39 +2557,92 @@ test('a stale keyboard note reply leaves focus on the field reached by Tab', asy
   assert.equal(harness.focused(), external);
 });
 
-test('an orphan note is identified and selected before typing or sending it', async () => {
+test('an earlier note stays outside the input until explicitly inserted', async () => {
   for (const kind of ['pr', 'pr-list']) {
-    for (const replace of [true, false]) {
+    for (const mode of ['drop', 'type', 'paste', 'insert']) {
       const harness = kind === 'pr' ? page() : listPage();
       const { run, context } = harness;
-      let sent;
+      const sent = [];
       context.chrome.runtime.sendMessage = async message => {
-        sent = message.note;
-        return { success: false, error: 'rejected' };
+        sent.push(message.note);
+        return { success: true, ...(kind === 'pr-list' ? {
+          itemKeys: Array.from(message.selected, row => row.key),
+          batch: { success: true, items: Array.from(message.selected, () => ({ success: true })) },
+        } : {}) };
       };
       const mount = mountSavedGroup(harness, kind, [savedButton('a'), savedButton('b')]);
-      await readDraft(harness, mount, 0, 'long note for A');
-      mount.views()[0].children[1].events.click(realClick);
-      assert.equal(run('notePopover.input.selection'), undefined);
-      assert.equal(run('notePopover.status.hidden'), true);
-      await run('closeNotePopover()');
+      if (mode !== 'paste') await readDraft(harness, mount, 1, 'own B');
+      await readDraft(harness, mount, 0, '<note from A>');
       await mount.change([savedButton('b')]);
-      mount.views()[0].children[1].events.click(realClick);
+      const open = () => mount.views()[0].children[1].events.click(realClick);
+      open();
       const note = run('notePopover');
-      assert.deepEqual(note.input.selection, [0, 'long note for A'.length]);
-      assert.equal(note.input.getAttribute('aria-describedby'), note.status.id);
-      assert.match(note.status.textContent, /Typing replaces it/);
-      if (replace) {
-        const [start, end] = note.input.selection;
-        note.input.value = note.input.value.slice(0, start) + 'new sentence' + note.input.value.slice(end);
+      assert.equal(note.input.value, mode === 'paste' ? '' : 'own B');
+      if (mode !== 'paste') assert.equal(earlierDraftRow(note), undefined);
+      note.input.value = '';
+      note.input.events.input();
+      assert.equal(note.input.value, '');
+      assert.equal(note.send.disabled, true);
+      const earlier = note.root.children.find(node => node.className === 'terminal-note-earlier');
+      assert.ok(earlier);
+      const [label, text, insert] = earlier.children;
+      assert.equal(earlier.hidden, false);
+      assert.equal(text.textContent, '<note from A>');
+      assert.equal(text.title, '<note from A>');
+      assert.equal(text.lang, '');
+      assert.equal(note.input.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+      assert.equal(insert.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+      let blocked = false;
+      const event = { preventDefault() { blocked = true; }, stopPropagation() {} };
+      if (mode === 'paste') {
+        note.input.events.paste({ ...event, clipboardData: { getData: () => 'first\nsecond' } });
+        assert.equal(blocked, true);
+      } else if (mode === 'insert') {
+        insert.events.click(realClick);
+        assert.equal(note.input.value, '<note from A>');
+        assert.deepEqual(note.input.selection, [13, 13]);
+        assert.equal(earlier.hidden, true);
+        await run('closeNotePopover()');
+        open();
+        assert.equal(run('notePopover.input.value'), '<note from A>');
+      } else {
+        if (mode === 'drop') note.input.events.drop({ ...event, dataTransfer: { getData: () => 'new sentence' } });
+        assert.equal(blocked, false);
+        note.input.value = 'new sentence';
         note.input.events.input();
-        assert.equal(note.status.hidden, true);
+        assert.equal(earlier.hidden, true);
+        assert.equal(note.input.getAttribute('aria-describedby'), null);
+        note.input.value = '';
+        note.input.events.input();
+        assert.equal(earlier.hidden, false);
+        assert.equal(note.input.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+        note.input.value = 'new sentence';
+        note.input.events.input();
       }
-      note.input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
+      run('notePopover').input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
       await new Promise(resolve => setImmediate(resolve));
-      assert.equal(sent, replace ? 'new sentence' : 'long note for A');
+      assert.deepEqual(sent, mode === 'paste' ? [] : [mode === 'insert' ? '<note from A>' : 'new sentence']);
+      if (mode === 'insert') {
+        open();
+        assert.equal(run('notePopover.input.value'), '');
+        assert.equal(run('notePopover.drafts.length'), 0);
+      }
     }
   }
+});
+
+test('resending an unchanged draft leaves its position when it fails', async () => {
+  const harness = page(async () => ({ success: false, error: 'rejected' }));
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  await readDraft(harness, mount, 0, 'older A');
+  await readDraft(harness, mount, 1, 'newer B');
+  mount.views()[0].children[1].events.click(realClick);
+  await run('submitNote(notePopover)');
+  await run('closeNotePopover()');
+  await mount.change([savedButton('c')]);
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.drafts.at(-1).text'), 'newer B');
 });
 
 test('an older send failing after a new draft does not become the newest orphan', async () => {

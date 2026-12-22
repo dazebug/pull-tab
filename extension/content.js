@@ -953,10 +953,9 @@ const drawnSplitButtons = new Set();
 const noteDrafts = new Map();
 let notePopover = null;
 
-function offeredNote(drafts, view) {
+function earlierNote(drafts, view) {
   const drawn = buttonDrawings.get(findButtonGroup(view.kind))?.views ?? [view];
-  return drafts.findLast(entry => !entry.sending && entry.shown === view.shown)
-    ?? drafts.findLast(entry => !entry.sending && !drawn.some(candidate => candidate.shown === entry.shown));
+  return drafts.findLast(entry => !entry.sending && !drawn.some(candidate => candidate.shown === entry.shown));
 }
 
 function removeOfferedNote(popover) {
@@ -1250,7 +1249,7 @@ function openNotePopover(view) {
   const key = splitButtonIdentity(target, view.kind);
   if (!noteDrafts.has(key)) noteDrafts.set(key, []);
   const drafts = noteDrafts.get(key);
-  const offered = offeredNote(drafts, view);
+  const offered = drafts.findLast(entry => !entry.sending && entry.shown === view.shown);
   const root = document.createElement('div');
   applyElementLanguage(root);
   root.className = NOTE_POPOVER_CLASS;
@@ -1280,6 +1279,10 @@ function openNotePopover(view) {
   root.append(row, status);
 
   const popover = { view, caret: view.caret, target, drafts, offered, root, input, send, status, sending: false };
+  if (earlierNote(drafts, view)) {
+    popover.earlier = createEarlierNote(popover);
+    root.insertBefore(popover.earlier.row, status);
+  }
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
@@ -1322,14 +1325,38 @@ function openNotePopover(view) {
   view.caret.setAttribute('aria-expanded', 'true');
   syncNoteSend(popover);
   placeNotePopover(popover);
-  const fromEarlier = offered && offered.shown !== view.shown;
-  if (fromEarlier) {
-    status.id = 'terminal-note-origin';
-    input.setAttribute('aria-describedby', status.id);
-    showNoteStatus(popover, tr('ext.claudeNote.fromEarlierButton'), false);
-  }
   input.focus();
-  if (fromEarlier) input.select();
+}
+
+function createEarlierNote(popover) {
+  const row = document.createElement('div');
+  row.className = 'terminal-note-earlier';
+  const label = document.createElement('span');
+  label.id = 'terminal-note-earlier-label';
+  label.textContent = tr('ext.claudeNote.fromEarlierButton');
+  const text = document.createElement('span');
+  text.id = 'terminal-note-earlier-text';
+  text.lang = '';
+  const insert = document.createElement('button');
+  insert.type = 'button';
+  insert.textContent = tr('ext.claudeNote.insertEarlier');
+  const description = `${label.id} ${text.id}`;
+  insert.setAttribute('aria-describedby', description);
+  row.append(label, text, insert);
+  onUserClick(insert, () => {
+    if (row.hidden || popover.input.value || popover.sending) return;
+    const entry = earlierNote(popover.drafts, popover.view);
+    if (!entry) return;
+    removeOfferedNote(popover);
+    entry.shown = popover.view.shown;
+    popover.offered = entry;
+    popover.input.value = entry.text;
+    showNoteStatus(popover, '', false);
+    syncNoteSend(popover);
+    popover.input.focus();
+    popover.input.setSelectionRange(entry.text.length, entry.text.length);
+  });
+  return { row, text, description };
 }
 
 // The stored claude inputs a note follows (`claudeInputsBeforeNote`, defaults.js), under a label that
@@ -1432,12 +1459,25 @@ function syncNoteSend(popover) {
   const off = popover.sending || listRunPending(popover.view) || popover.input.value === ''
     || splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy';
   popover.send.disabled = off;
+  if (popover.earlier) {
+    const { row, text, description } = popover.earlier;
+    const entry = !popover.input.value && earlierNote(popover.drafts, popover.view);
+    row.hidden = !entry;
+    if (entry) {
+      text.textContent = entry.text;
+      text.title = entry.text;
+      popover.input.setAttribute('aria-describedby', description);
+    } else popover.input.removeAttribute('aria-describedby');
+  }
 }
 
 function startNoteSend(popover, typed) {
-  removeOfferedNote(popover);
-  popover.offered = { shown: popover.view.shown, text: typed, sending: true };
-  popover.drafts.push(popover.offered);
+  if (popover.offered?.text !== typed) {
+    removeOfferedNote(popover);
+    popover.offered = { shown: popover.view.shown, text: typed };
+    popover.drafts.push(popover.offered);
+  }
+  popover.offered.sending = true;
   popover.sending = true;
   popover.input.readOnly = true;
   if (document.activeElement === popover.send) popover.input.focus();

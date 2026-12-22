@@ -128,7 +128,10 @@
     }
   },
   "ext_claudeNote_fromEarlierButton": {
-    "message": "変更または削除したボタンに書いたメモです。入力すると置き換わります。"
+    "message": "変更・削除したボタンのメモ："
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "挿入"
   },
   "ext_claudeNote_before": {
     "message": "Claude に先に送る入力"
