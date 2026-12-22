@@ -1882,8 +1882,13 @@ test('preset faces and default descriptions follow the live catalogue', () => {
   try {
     const repo = BUTTON_KINDS.repo.defaults[0];
     const english = [repo.face, repo.label];
+    const execution = () => Object.values(BUTTON_KINDS).flatMap(({ presets }) => presets.map(
+      preset => [preset.id, preset.command, [...(preset.claudeInputs || [])]],
+    ));
+    const englishExecution = execution();
     for (const locale of ['en', 'ko', 'ja', 'zh_CN', 'zh_TW']) {
       installMessageBackend(catalogueBackend(locale));
+      assert.deepEqual(execution(), englishExecution);
       for (const { presets, defaults } of Object.values(BUTTON_KINDS)) {
         for (const preset of presets) {
           assert.equal(preset.name, preset.face);

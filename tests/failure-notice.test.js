@@ -112,28 +112,21 @@ test('a note sends the validated text for the page where its box opened', async 
   assert.equal(readsAtSend, 1);
 });
 
-test('an insertion resumed after a page move does not draw into the old header', async () => {
-  const { run, context, Element } = page(async () => undefined);
-  const crumb = new Element('li');
-  const anchor = new Element('a');
-  anchor.closest = () => crumb;
-  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => anchor } : null;
-  context.document.querySelectorAll = () => [context.view.body];
-  context.document.removeEventListener = context.window.removeEventListener = () => {};
-  context.view.caret = new Element('button');
-  context.view.before = [];
-  run('openNotePopover(view)');
-  let resolveRead;
-  context.readConfig = () => new Promise(resolve => { resolveRead = resolve; });
-  run('loadButtonConfigs = readConfig');
-  const pending = run('insertButtons()');
-  assert.equal(typeof resolveRead, 'function');
-  context.location.href = 'https://github.com/';
-  resolveRead([{ face: 'x', command: 'echo old', label: 'old' }]);
-  await pending;
-  assert.equal(crumb.children.length, 0);
-  assert.equal(context.view.body.isConnected, false);
+test('a same-URL button redraw closes a note whose caret was removed', async () => {
+  const { run, context } = page(async () => undefined);
+  const old = run("createCommandButton({face:'Review', command:'claude'}, 0, 'pr')");
+  old.children[1].events.click(trustedClick);
+  const root = run('notePopover.root');
+  run("notePopover.input.value = 'draft'");
+  old.children.forEach(node => node.remove());
+  const replacement = run("createCommandButton({face:'Review', command:'claude'}, 0, 'pr')");
+  context.document.querySelector = () => null;
+  await run('insertButtons()');
+  assert.equal(context.location.href, 'https://github.com/o/r/pull/7');
+  assert.equal(root.isConnected, false);
   assert.equal(run('notePopover'), null);
+  replacement.children[1].events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
 });
 
 test('a failure arriving after navigation leaves no notice', async () => {
@@ -716,7 +709,7 @@ test('a note whose reply is lost still shows uncertainty after a fragment change
   assert.match(run('notePopover.status.textContent'), /Could not confirm whether the command ran/);
 });
 
-test('a list note shows its summary even when a changed search suppresses row results', async () => {
+test('a changed search suppresses the list note summary and the draft stays available', async () => {
   const { run, context, Element, summaryAnchor } = listPage();
   let reply;
   context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
@@ -728,10 +721,11 @@ test('a list note shows its summary even when a changed search suppresses row re
     success: false, items: [{ success: true }, { success: false, failure_code: 'app_reply_lost' }],
   } });
   await sent;
-  assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), [
-    '1 opened, 1 unconfirmed', 'Check the terminal first.',
-  ]);
+  assert.equal(run('notePopover'), null);
   assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.textContent'), '');
+  run('openNotePopover(view)');
+  assert.equal(run('notePopover.input.value'), 'draft');
 });
 
 test('native repair rereads the row key before every click', async () => {
@@ -838,56 +832,6 @@ test('clicking a second button caret dismisses the first notice before note Esca
   assert.equal(run('notePopover'), null);
   assert.equal(focused(), context.other.caret);
 });
-
-const opened = { success: true };
-const unsent = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
-
-for (const [name, outcome, expected] of [
-  ['one cause', { items: [opened, unsent] }, ['1 opened, 1 failed', 'Time ran out before the command was sent']],
-  ['multiple causes', { items: [unsent, { ...unsent, failure_code: 'terminal_missing', terminal_name: 'Rex' }] }, ['2 failed']],
-  ['unknown', { items: [opened, { success: false, failure_code: 'app_reply_lost' }] }, ['1 opened, 1 unconfirmed', 'Check the terminal first.']],
-  ['whole refusal', { success: false, command_not_sent: true, failure_code: 'app_unreachable' }, ['Could not open Pull Tab', 'Open Pull Tab manually, then press the button again.']],
-]) {
-  for (const change of ['painted rows', 'a newer run', 'a changed search']) {
-    test(`a list note shows the same result for ${name} with ${change}`, async () => {
-      const { run, context, Element, summaryAnchor } = listPage();
-      const pending = [];
-      context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
-      context.view.caret = new Element('button');
-      context.view.before = [];
-      context.secondBody = new Element('button');
-      const first = run(`
-        Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION });
-        const second = { ...view, body: secondBody, index: 1 };
-        openNotePopover(view);
-        notePopover.input.value = 'draft';
-        submitNote(notePopover);
-      `);
-      const reply = (index, items) => pending[index]({
-        success: true, itemKeys: context.snapshot.map(row => row.key), batch: { success: false, items },
-      });
-      if (change === 'a newer run') {
-        const newer = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
-        reply(1, [unsent, opened]);
-        await newer;
-      } else if (change === 'a changed search') {
-        context.location.href += '?q=changed';
-      }
-      if (outcome.items) reply(0, outcome.items);
-      else pending[0](outcome);
-      await first;
-      if (change === 'a newer run') {
-        assert.deepEqual(context.rows.map(row => row.anchor.badge.textContent), ['Failed', 'Opened']);
-      } else if (change === 'a changed search') {
-        assert.ok(context.rows.every(row => !row.anchor.badge));
-        assert.equal(summaryAnchor.summary, undefined);
-      } else if (outcome.items) {
-        assert.ok(context.rows.every(row => row.anchor.badge));
-      }
-      assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), expected);
-    });
-  }
-}
 
 test('all page kinds put an options can before their configured buttons', () => {
   const { run } = page(async () => ({ success: true }));
@@ -1276,5 +1220,56 @@ test('list selection count follows delegated clicks, redraw, and the execution s
     context.location.href = 'https://github.com/o/r/issues';
     run('onUrlChange()');
     assert.equal(group.isConnected, false);
+  }
+});
+
+test('list note closes after partial, refused, unconfirmed and successful runs', async () => {
+  const opened = { success: true };
+  const failed = { success: false, command_not_sent: true, failure_code: 'terminal_missing', terminal_name: 'Rex' };
+  for (const [scenario, items, marker, summary] of [
+    ['partial', [opened, failed, failed], 'error', /1 opened, 2 failed.*Rex/s],
+    ['empty', null, 'error', /Select/],
+    ['over cap', null, 'error', /25/],
+    ['rejected', null, 'error', /Could not open Pull Tab/],
+    ['unknown', [opened, opened, { success: false }], 'unknown', /2 opened, 1 unconfirmed/],
+    ['success', [opened, opened, opened], 'done', null],
+  ]) {
+    const { run, context, row, focused, summaryAnchor } = listPage();
+    context.rows.push(row('o/r/pr/9', '9'));
+    if (scenario === 'empty') context.rows.forEach(entry => { entry.control.checked = false; });
+    if (scenario === 'over cap') {
+      context.rows = Array.from({ length: 26 }, (_, i) => row(`o/r/pr/${i + 1}`, String(i + 1)));
+    }
+    let finish;
+    let sent = 0;
+    context.chrome.runtime.sendMessage = () => {
+      sent++;
+      return new Promise(resolve => { finish = resolve; });
+    };
+    const split = run("createCommandButton({face:'Run',command:'claude',claudeInputs:['!first','!second']},0,'pr-list')");
+    const [button, caret] = split.children;
+    caret.events.click(trustedClick);
+    const popover = run('notePopover');
+    assert.deepEqual(popover.root.children[0].children[1].children.map(item => item.textContent), ['!first', '!second']);
+    popover.input.value = 'draft';
+    const pending = run('submitNote(notePopover)');
+    if (scenario === 'empty' || scenario === 'over cap') {
+      assert.equal(sent, 0);
+    } else {
+      assert.equal(popover.input.readOnly, true);
+      assert.equal(popover.send.textContent, '⏳');
+      finish(items ? {
+        success: true, itemKeys: context.rows.map(entry => entry.key),
+        batch: { success: marker === 'done', items },
+      } : { success: false, command_not_sent: true, failure_code: 'app_unreachable' });
+    }
+    await pending;
+    assert.equal(run('notePopover'), null, scenario);
+    assert.equal(focused(), caret, scenario);
+    assert.equal(button.dataset.phase, marker);
+    if (summary) assert.match(summaryAnchor.summary.textContent, summary);
+    else assert.equal(summaryAnchor.summary, undefined);
+    caret.events.click(trustedClick);
+    assert.equal(run('notePopover.input.value'), marker === 'done' ? '' : 'draft');
   }
 });

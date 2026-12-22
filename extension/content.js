@@ -473,16 +473,12 @@ function listSummaryAnchor(rows) {
     rows[0]?.element.parentElement || document.querySelector(`.${LIST_BUTTON_ROW_CLASS}`) || input || heading;
 }
 
-function listResultHeadline(counts) {
-  return Object.keys(LIST_RESULT_COUNTS)
-    .filter(glyph => counts[glyph])
-    .map(glyph => LIST_RESULT_COUNTS[glyph](counts[glyph]))
-    .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
-}
-
 function listSummaryText(run) {
   const summary = listResultSummary(run.items, run.refusal, run.repaired);
-  const headline = summary.counts && listResultHeadline(summary.counts);
+  const headline = summary.counts && Object.keys(LIST_RESULT_COUNTS)
+    .filter(glyph => summary.counts[glyph])
+    .map(glyph => LIST_RESULT_COUNTS[glyph](summary.counts[glyph]))
+    .reduce((left, right) => left ? tr('ext.list.result.joined', left, right) : right, '');
   const copy = summary.copy && listResultCopy(summary.copy);
   switch (summary.kind) {
     case 'opened': return { title: headline, opened: true };
@@ -601,8 +597,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
   announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
 }
 
-// Why a selection cannot be sent: on the popover's line, where the note stays as typed, and as the
-// body's tooltip while the marker of a press it refused is up (`splitButtonTooltip`)
+// The body tooltip names the selection refusal while its error marker is visible.
 function listSelectionNoticeText(notice) {
   if (notice.messageKey === 'ext.list.batch.selection.tooMany') {
     return tr('ext.list.batch.selection.tooMany', notice.args[0], notice.args[1]);
@@ -959,22 +954,10 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
     else announceButtonPhase(null, '');
   }
   if (popover) settleNoteSend(popover, phase, typed);
-  if (popover && notePopover === popover) {
-    if (batch) {
-      const { kind, counts, copy } = listResultSummary(batch.items, batch.refusal);
-      const { title, action } = copy ? listResultCopy(copy) : {};
-      showNoteStatus(popover, counts ? listResultHeadline(counts) : title, true);
-      const lines = [popover.status.textContent, kind === 'shared' ? title : action].filter(Boolean);
-      popover.status.replaceChildren(...lines.map(line => {
-        const element = document.createElement('div');
-        element.textContent = line;
-        return element;
-      }));
-    } else if (failed) {
-      showNoteStatus(popover, '', true);
-      popover.status.hidden = false;
-      renderFailure(popover.status, failed, { inline: true });
-    }
+  if (failed && popover && notePopover === popover) {
+    showNoteStatus(popover, '', true);
+    popover.status.hidden = false;
+    renderFailure(popover.status, failed, { inline: true });
   } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
     publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
   }
@@ -1206,13 +1189,14 @@ function startNoteSend(popover) {
   syncNoteSend(popover);
 }
 
-// Success closes the originating popover and clears its draft.
-// Failure keeps the draft and restores editing. The run presents its own result.
+// A list note closes so the summary is visible. Only success clears the draft.
+// Detail failures leave the original popover open for the inline notice.
 function settleNoteSend(popover, phase, typed) {
   popover.sending = false;
-  if (phase === 'done') {
+  if (popover.view.list || phase === 'done') {
     if (notePopover === popover) closeNotePopover();
-    noteDrafts.delete(popover.identity);
+    if (phase === 'done') noteDrafts.delete(popover.identity);
+    else noteDrafts.set(popover.identity, typed);
     return;
   }
   noteDrafts.set(popover.identity, typed);

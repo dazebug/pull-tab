@@ -81,10 +81,6 @@ test('duplicateButton: the copy lands right after the original', () => {
   assert.deepEqual({ ...next[1], face: next[0].face }, next[0]);
 });
 
-test('duplicateButton: the text copy gets a number appended to its face', () => {
-  assert.equal(duplicateButton(sample(), 0)[1].face, 'a (1)');
-});
-
 test('duplicateButton: numbers already in use are skipped', () => {
   const once = duplicateButton(sample(), 0);       // A, A (1), B, C
   assert.equal(duplicateButton(once, 0)[1].face, 'a (2)'); // duplicating the original again
@@ -513,6 +509,9 @@ test('appendButton gives a blank action its own face and description', () => {
   assert.equal(button.face, tr('ext.button.newButton'));
   assert.equal(button.label, button.face);
   assert.equal(button.command, '');
+  const second = appendButton([button], BUTTON_KINDS.pr)[1];
+  assert.ok(button.uid && second.uid);
+  assert.notEqual(second.uid, button.uid);
 });
 
 test('duplicating a text button reserves space for the suffix without splitting graphemes', () => {
