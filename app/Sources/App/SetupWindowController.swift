@@ -1347,6 +1347,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     @objc private func cmuxPlacementNameEdited() {
         guard !isRebuildingForLanguageChange, let edited = githubPane.takeEditedWorkspaceName() else { return }
         let parsed = CmuxPlacementPreset.parse(rawIdentityMode: "fixed-name", rawFixedName: edited, rawArrangement: nil)
+        // A list run reads both values on another queue. The mode that uses a name never exists
+        // without the new name, so that run cannot open a workspace named by an old value.
         switch parsed.identityMode {
         case .alwaysNew:
             Settings.cmuxPlacementIdentityMode = "always-new"
