@@ -721,42 +721,47 @@ function drawCommandButtons(group, entries, revision) {
   if (focused) focusReplacement(focused, active === focused.caret, views);
 }
 
-let pressedCommand;
+let primaryPress;
+let redrawDeferred = false;
 
-function finishCommandPress(press) {
+function finishPrimaryPress(press) {
   // The browser delivers click after pointerup. Keep the original control in place for both.
   setTimeout(() => {
-    if (pressedCommand !== press) return;
-    pressedCommand = undefined;
+    if (primaryPress !== press) return;
+    primaryPress = undefined;
+    if (!redrawDeferred) return;
+    redrawDeferred = false;
     return tryInsertButton();
   }, 0);
 }
 
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary) return;
-  if (pressedCommand) finishCommandPress(pressedCommand);
+  if (primaryPress) finishPrimaryPress(primaryPress);
   if (event.button !== 0 || event.ctrlKey) return;
-  const view = [...drawnSplitButtons].find(view => view.node?.contains(event.target));
-  if (view) pressedCommand = { group: findButtonGroup(view.kind), pointerId: event.pointerId };
+  primaryPress = { pointerId: event.pointerId };
 }, true);
 
 for (const type of ['pointerup', 'pointercancel', 'pointermove']) {
   document.addEventListener(type, event => {
-    if (pressedCommand && pressedCommand.pointerId === event.pointerId
-      && (type === 'pointercancel' || !(event.buttons & 1))) finishCommandPress(pressedCommand);
+    if (primaryPress && primaryPress.pointerId === event.pointerId
+      && (type === 'pointercancel' || !(event.buttons & 1))) finishPrimaryPress(primaryPress);
   }, true);
 }
 
-function buttonRedrawBlocked(kind, group) {
-  return notePopover?.view.kind === kind || pressedCommand?.group === group;
+function buttonRedrawBlocked(kind) {
+  if (notePopover?.view.kind === kind) return true;
+  if (!primaryPress) return false;
+  redrawDeferred = true;
+  return true;
 }
 
 async function refreshButtonGroup(kind, group, generation) {
   const revision = buttonRevision(kind);
-  if (buttonDrawings.get(group)?.revision === revision || buttonRedrawBlocked(kind, group)) return true;
+  if (buttonDrawings.get(group)?.revision === revision || buttonRedrawBlocked(kind)) return true;
   const buttons = await loadButtonConfigs(kind);
   if (!buttons || pageChangedSince(generation) || revision !== buttonRevision(kind)
-    || findButtonGroup(kind) !== group || buttonRedrawBlocked(kind, group)) return false;
+    || findButtonGroup(kind) !== group || buttonRedrawBlocked(kind)) return false;
   drawCommandButtons(group, visibleButtonEntries(kind, buttons), revision);
   return true;
 }
@@ -1336,7 +1341,7 @@ function openNotePopover(view) {
   });
   onUserClick(send, event => submitNote(popover, event.detail === 0));
   popover.onPointerDown = (event) => {
-    if (!root.contains(event.target) && !popover.caret.contains(event.target)) closeNotePopover();
+    if (!root.contains(event.target) && !popover.caret.contains(event.target)) closeNotePopover({ restoreFocus: false });
   };
   popover.onResize = () => placeNotePopover(popover);
   // Anything that changes the popover's size — a status line shown or hidden, the send button's ⏳ —
