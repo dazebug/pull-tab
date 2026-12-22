@@ -223,15 +223,15 @@ final class SetupWindowSlackPaneTests: XCTestCase {
 
     private func makeWindow(for pane: SetupWindowSlackPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 430))
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430))
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: 720, height: 0))
+        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 0))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.distribution = .fill

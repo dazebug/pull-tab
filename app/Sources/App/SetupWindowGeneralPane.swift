@@ -226,7 +226,7 @@ final class SetupWindowGeneralPane: NSView {
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 720).isActive = true
+        widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         buildIdentityRow()
         buildRequestStatusRow()
@@ -238,7 +238,7 @@ final class SetupWindowGeneralPane: NSView {
         mainContentStack.orientation = .horizontal
         mainContentStack.alignment = .top
         mainContentStack.distribution = .fill
-        mainContentStack.spacing = 14
+        mainContentStack.spacing = SetupWindowGeometry.columnGap
         mainContentStack.translatesAutoresizingMaskIntoConstraints = false
         // Hug below the sections' own 250 so a column shorter than the preview keeps its height;
         // at a tie AppKit stretched the first section instead.
@@ -260,24 +260,15 @@ final class SetupWindowGeneralPane: NSView {
         leftColumn.spacing = 13
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
-        leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        leftColumn.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
         terminalTestResultStatusRow.widthAnchor.constraint(lessThanOrEqualTo: leftColumn.widthAnchor).isActive = true
-        previewColumn.orientation = .vertical
-        previewColumn.alignment = .leading
-        previewColumn.spacing = 9
-        previewColumn.translatesAutoresizingMaskIntoConstraints = false
-        previewColumn.addArrangedSubview(previewTitle)
-        previewColumn.addArrangedSubview(previewView)
-        previewColumn.addArrangedSubview(previewCaption)
-        previewColumn.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
-        previewView.widthAnchor.constraint(equalTo: previewColumn.widthAnchor).isActive = true
+        buildSetupPreviewCard(in: previewColumn, title: previewTitle, preview: previewView, caption: previewCaption)
         mainContentStack.addArrangedSubview(leftColumn)
         mainContentStack.addArrangedSubview(previewColumn)
         addSubview(mainContentStack)
         NSLayoutConstraint.activate([
-            mainContentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            mainContentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            mainContentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            mainContentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
             mainContentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             mainContentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])

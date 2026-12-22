@@ -106,7 +106,7 @@ final class SetupWindowSlackPane: NSView {
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 720).isActive = true
+        widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         buildWorkDirectorySection()
         buildInstructionSection()
@@ -346,16 +346,10 @@ final class SetupWindowSlackPane: NSView {
         previewTitleLabel.font = Theme.ui(11, .semibold)
         previewTitleLabel.textColor = Theme.dim
         previewTitleLabel.maximumNumberOfLines = 2
-        previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
         previewCaptionLabel.font = Theme.ui(10)
         previewCaptionLabel.textColor = Theme.dim
         previewCaptionLabel.maximumNumberOfLines = 4
-        previewColumn.orientation = .vertical
-        previewColumn.alignment = .leading
-        previewColumn.spacing = 8
-        previewColumn.addArrangedSubview(previewTitleLabel)
-        previewColumn.addArrangedSubview(previewView)
-        previewColumn.addArrangedSubview(previewCaptionLabel)
+        buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, preview: previewView, caption: previewCaptionLabel)
     }
 
     private func buildLayout() {
@@ -373,12 +367,12 @@ final class SetupWindowSlackPane: NSView {
         leftColumn.spacing = 15
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
-        leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        leftColumn.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
 
         contentStack.orientation = .horizontal
         contentStack.alignment = .top
         contentStack.distribution = .fill
-        contentStack.spacing = 14
+        contentStack.spacing = SetupWindowGeometry.columnGap
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         // Hug below the sections' own 250 so a column shorter than the preview keeps its height;
         // at a tie AppKit stretched the first section instead.
@@ -387,12 +381,10 @@ final class SetupWindowSlackPane: NSView {
         contentStack.addArrangedSubview(previewColumn)
         addSubview(contentStack)
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
             contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            previewColumn.widthAnchor.constraint(equalToConstant: 280),
-            previewView.widthAnchor.constraint(equalTo: previewColumn.widthAnchor),
         ])
     }
 

@@ -112,7 +112,7 @@ final class SetupWindowLayoutTests: XCTestCase {
 
         XCTAssertEqual(window.toolbarStyle, .preference)
         XCTAssertFalse(window.styleMask.contains(.fullSizeContentView))
-        XCTAssertEqual(window.title, localized("app.setup.toolbar.general"))
+        XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(contentHeight(window), controller.rootStack.fittingSize.height, accuracy: 0.5)
         XCTAssertEqual(controller.rootStack.arrangedSubviews.map { $0.identifier?.rawValue }, [
             "panel.shared", "pane.general", "pane.github", "pane.slack",
@@ -139,7 +139,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         try select("github", in: window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         XCTAssertEqual(controller.selectedPaneForTesting, "github")
-        XCTAssertEqual(window.title, localized("app.setup.toolbar.github"))
+        XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(window.toolbar?.selectedItemIdentifier?.rawValue, "setup.pane.github")
         XCTAssertFalse(controller.sharedPanelForTesting.isHidden)
         XCTAssertTrue(controller.generalPaneForTesting.isHidden)
@@ -247,13 +247,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                 XCTAssertGreaterThan(needed, 0, "\(tag)/\(pane) measured no pane content")
                 XCTAssertEqual(contentHeight(window), needed, accuracy: 0.5, "\(tag)/\(pane) did not fit")
                 XCTAssertEqual(controller.rootStack.frame.height, needed, accuracy: 0.5, "\(tag)/\(pane) was squeezed")
-                let expectedTitle: String
-                switch pane {
-                case "general": expectedTitle = localized("app.setup.toolbar.general")
-                case "github": expectedTitle = localized("app.setup.toolbar.github")
-                default: expectedTitle = localized("app.setup.toolbar.slack")
-                }
-                XCTAssertEqual(window.title, expectedTitle)
+                XCTAssertEqual(window.title, "Pull Tab")
             }
         }
     }
@@ -282,7 +276,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             manifest: .wrongRelayPath
         )
         let window = try XCTUnwrap(controller.window)
-        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).width, 720, accuracy: 0.5)
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).width, 760, accuracy: 0.5)
 
         for tag in Self.populatedLocales {
             AppLocalization.tagOverrideForTesting = tag

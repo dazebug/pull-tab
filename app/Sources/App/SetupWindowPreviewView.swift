@@ -94,14 +94,6 @@ final class SetupWindowPreviewView: NSView {
         context.saveGState()
         defer { context.restoreGState() }
 
-        let outer = bounds.insetBy(dx: 1, dy: 1)
-        let frame = NSBezierPath(roundedRect: outer, xRadius: 10, yRadius: 10)
-        Theme.panel.setFill()
-        Theme.border.setStroke()
-        frame.lineWidth = 1
-        frame.fill()
-        frame.stroke()
-
         if let generalModel {
             if generalModel.frontmostScreen == .existingScreen {
                 drawTerminalWindow(
@@ -635,4 +627,33 @@ final class SetupWindowPreviewView: NSView {
     private func drawPrompt(in rect: NSRect) {
         drawText(">_", in: rect, color: Theme.dim, font: Theme.mono(11, .semibold))
     }
+}
+
+func buildSetupPreviewCard(
+    in column: NSStackView, title: NSTextField, preview: SetupWindowPreviewView, caption: NSTextField
+) {
+    let card = NSStackView(views: [title, preview])
+    card.orientation = .vertical
+    card.alignment = .leading
+    card.spacing = 4
+    card.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 0, right: 12)
+    card.wantsLayer = true
+    card.layer?.backgroundColor = Theme.panel.cgColor
+    card.layer?.borderColor = Theme.border.cgColor
+    card.layer?.borderWidth = 1
+    card.layer?.cornerRadius = 10
+
+    column.orientation = .vertical
+    column.alignment = .leading
+    column.spacing = 8
+    column.addArrangedSubview(card)
+    column.addArrangedSubview(caption)
+    NSLayoutConstraint.activate([
+        column.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.previewWidth),
+        card.widthAnchor.constraint(equalTo: column.widthAnchor),
+        title.widthAnchor.constraint(equalTo: card.widthAnchor, constant: -24),
+        caption.widthAnchor.constraint(equalTo: column.widthAnchor),
+        preview.widthAnchor.constraint(equalTo: title.widthAnchor),
+        preview.heightAnchor.constraint(equalToConstant: 236),
+    ])
 }

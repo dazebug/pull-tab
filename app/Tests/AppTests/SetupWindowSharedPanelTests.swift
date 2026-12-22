@@ -46,13 +46,13 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         document.orientation = .vertical
         document.alignment = .leading
         document.spacing = 0
-        document.widthAnchor.constraint(equalToConstant: 720).isActive = true
+        document.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
         scrollView.documentView = document
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 460),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 460),
             styleMask: .borderless,
             backing: .buffered,
             defer: false
@@ -442,6 +442,43 @@ final class SetupWindowSharedPanelTests: XCTestCase {
                 if isExpected { XCTAssertFalse(button.isHidden, name) }
             }
         }
+    }
+
+    func testProblemPlacesOneActionBesideTextAndTwoBelow() throws {
+        let denied = SetupWindowProblem(severity: .error, copy: .iTermAutomation(.denied))
+        let cmux = SetupWindowProblem(severity: .error, copy: .cmuxAccessDenied(.stable))
+        let panel = try makePanel(presentation: presentation(problems: [denied, cmux]))
+        let single = panel.problemBlockViews[0]
+        let button = try XCTUnwrap(single.actionButtons.first)
+        let cause = single.paragraphLabels[0]
+        let buttonFrame = button.convert(button.bounds, to: single)
+        let causeFrame = cause.convert(cause.bounds, to: single)
+        XCTAssertGreaterThanOrEqual(buttonFrame.minX, causeFrame.maxX)
+        let multiple = panel.problemBlockViews[1]
+        for action in multiple.actionButtons {
+            XCTAssertTrue(isAbove(multiple.paragraphLabels[0], action, in: multiple))
+        }
+    }
+
+    func testPanePrimaryActionYieldsAndNeverTakesReturn() throws {
+        let idle = presentation(showsFirstInstallChecklist: false)
+        let panel = try makePanel(presentation: idle)
+        let paneAction = SetupPrimaryButton(title: "Edit GitHub buttons", target: nil, action: nil)
+        panel.panePrimaryAction = paneAction
+        XCTAssertTrue(paneAction.isPrimary)
+        XCTAssertEqual(paneAction.keyEquivalent, "")
+
+        let guide = presentation(showsFirstInstallChecklist: true)
+        panel.update(guide, manifest: .registered, extensionFolder: .present,
+                     installStepsExpanded: false, installFeedback: nil)
+        XCTAssertFalse(paneAction.isPrimary)
+        XCTAssertTrue(try XCTUnwrap(panel.installChecklistView?.steps[1].actionButton).isPrimary)
+
+        panel.update(idle, manifest: .registered, extensionFolder: .present,
+                     installStepsExpanded: false, installFeedback: nil)
+        XCTAssertTrue(paneAction.isPrimary)
+        panel.panePrimaryAction = nil
+        XCTAssertFalse(paneAction.isPrimary)
     }
 
     func testChromeChecklistButtonIsThePrimaryReturnActionAndStepCopyWraps() throws {

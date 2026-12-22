@@ -362,19 +362,19 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
     }
 
     /// Assert horizontal facts only in this window: nothing fits the document stack, so the pane
-    /// has no height (measured 720×0) and labels are squeezed vertically. Vertical geometry needs
+    /// has no height (measured zero height) and labels are squeezed vertically. Vertical geometry needs
     /// the controller's window.
     private func makeWindow(for pane: SetupWindowGeneralPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 430))
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430))
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: 720, height: 0))
+        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 0))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.distribution = .fill

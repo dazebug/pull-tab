@@ -73,7 +73,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 
 | # | Item | Class | Confirmed defect | File set | Depends on | State | Evidence | Promotion |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| 1 | Window geometry, shared preview card, title, primary action and problem layout | App shell | Inconsistent fixed geometry and no pane-action fallback | `app/Sources/App/SetupWindow*.swift`, `app/Sources/App/Theme.swift`, relevant `app/Tests/AppTests/SetupWindow*.swift` | — | todo | Pending | |
+| 1 | Window geometry, shared preview card, title, primary action and problem layout | App shell | Inconsistent fixed geometry and no pane-action fallback | `app/Sources/App/SetupWindow*.swift`, `app/Sources/App/Theme.swift`, relevant `app/Tests/AppTests/SetupWindow*.swift` | — | verified | offscreen AppKit 89 tests exit 0 before the commit; red 18 assertions in SetupWindowLayoutTests on the previous tree | |
 | 2 | General and Help | General | Diagnostics crowd controls | General pane, controller, General tests and five app catalogues | 1 | todo | Pending | |
 | 3 | GitHub and placement name | GitHub | Edit action is misplaced and the identity control duplicates the name field | GitHub pane, controller, settings, GitHub and placement tests and five app catalogues | 1 | todo | Pending | |
 | 4 | Slack configuration and preview | Slack | Unused Slack looks broken | Slack pane, controller, Slack tests and five app catalogues | 1 | todo | Pending | |

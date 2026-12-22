@@ -2,8 +2,14 @@ import AppKit
 import Carbon.HIToolbox
 import Core
 
-/// Settings document width.
-let setupContentWidth: CGFloat = 720
+enum SetupWindowGeometry {
+    static let inset: CGFloat = 25
+    static let controlsWidth: CGFloat = 390
+    static let columnGap: CGFloat = 28
+    static let previewWidth: CGFloat = 292
+    static let contentWidth = controlsWidth + columnGap + previewWidth
+    static let windowWidth = contentWidth + 2 * inset
+}
 
 /// The settings stack, which sizes its window to itself.
 ///
@@ -420,13 +426,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         effects: SetupWindowControllerEffects = .live
     ) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 620),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         let launchVisibleFrame = NSScreen.main?.visibleFrame
-        window.title = localized("app.setup.toolbar.general")
+        window.title = "Pull Tab"
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = Theme.bg
         window.titlebarAppearsTransparent = true
@@ -491,7 +497,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window?.toolbar = toolbar
         window?.toolbarStyle = .preference
         toolbar.selectedItemIdentifier = selectedPane.toolbarIdentifier
-        updateWindowTitle()
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -540,13 +545,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         if endedRecording { endHotKeyRecording() }
         selectedPane = pane
         toolbar?.selectedItemIdentifier = pane.toolbarIdentifier
-        updateWindowTitle()
         applyPaneVisibility()
         if endedRecording { refresh() }
-    }
-
-    private func updateWindowTitle() {
-        window?.title = selectedPane.title
     }
 
     private func slackToolbarImage(hasFailure: Bool) -> NSImage? {
@@ -718,7 +718,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         slackPane.update(makeSlackState(environment))
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
-        updateWindowTitle()
     }
 
     private func makeGeneralState(_ environment: SetupWindowEnvironment) -> SetupWindowGeneralPaneState {
@@ -896,7 +895,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         stack.wantsLayer = true
         stack.layer?.backgroundColor = Theme.bg.cgColor
         stack.visibleFrameOverride = rootStack?.visibleFrameOverride
-        stack.widthAnchor.constraint(equalToConstant: setupContentWidth).isActive = true
+        stack.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         sharedPanel = SetupWindowSharedPanel(
             presentation: environment.presentation,
