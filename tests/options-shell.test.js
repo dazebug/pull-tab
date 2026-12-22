@@ -388,3 +388,23 @@ test('retry is disabled when saving or importing', () => {
     assert.equal(vm.runInContext('optionsShellViewState(snapshot).retryDisabled', context), true);
   }
 });
+
+test('a read error hides the editor only before settings have loaded', () => {
+  const context = vm.createContext({ window: {} });
+  vm.runInContext(source, context);
+  const viewState = vm.runInContext('optionsShellViewState', context);
+  const html = fs.readFileSync(path.join(__dirname, '../extension/options.html'), 'utf8');
+  const selector = html.match(/^\s*(body[^\n]*load-error[^\n]* #app)\s*\{\s*display:\s*none;\s*\}/m)?.[1];
+  const stateRequired = selector?.match(/\.options-shell-save-state\[data-state="([^"]+)"\]/)?.[1];
+  assert.ok(selector);
+  for (const loaded of [true, false]) {
+    const state = viewState({
+      load: { loaded, retryAvailable: true },
+      save: { canSave: loaded, hasUnsavedWork: loaded },
+      sync: {}, migration: {}, status: { type: 'idle' },
+    });
+    assert.equal(state.showLoadError, true);
+    const hidesEditor = !stateRequired || stateRequired === state.saveState;
+    assert.equal(hidesEditor, !loaded, `loaded=${loaded}, save state=${state.saveState}`);
+  }
+});

@@ -38,7 +38,7 @@
     #options-replica-root { display: contents; }
     #options-shell-settings-root { grid-column: 1; grid-row: 2; }
     #options-editor-root:empty { display: none; }
-    body:has(.options-shell-load-error:not([hidden])) #app { display: none; }
+    body:has(.options-shell-load-error:not([hidden])):has(.options-shell-save-state[data-state="blocked"]) #app { display: none; }
     @media (max-width: 1000px) {
       #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
       #options-shell-settings-root { grid-row: 3; }
