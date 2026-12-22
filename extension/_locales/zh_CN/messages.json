@@ -127,6 +127,9 @@
       }
     }
   },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "这条备注是为已更改或已删除的按钮写的。输入文字会替换它。"
+  },
   "ext_claudeNote_before": {
     "message": "先发送给 Claude 的输入"
   },

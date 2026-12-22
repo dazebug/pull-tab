@@ -328,13 +328,13 @@ function updateLoadedGate() {
 // over real ones — so what is offered instead is another attempt.
 function showLoadFailure(error) {
   state.loadErrorMessage = `${LOAD_FAILED_MESSAGE()} (${error?.message || error})`;
-  showStatus('error', state.loadErrorMessage);
   scheduleOptionsEngineNotify();
 }
 
 function hideLoadFailure() {
   state.loadErrorMessage = null;
   scheduleOptionsEngineNotify();
+  if (pendingOptionsKind !== undefined) queueMicrotask(applyPendingOptionsKind);
 }
 
 // Unsaved work that a remote change must never overwrite: text typed, and a review being decided.
@@ -919,6 +919,7 @@ function settleSave({ payload, cleaned, defaultMain, overrides, savedRevision })
   // so that is what a later save must find there, and our own change event is no longer a conflict
   // with ourselves.
   state.loadedSnapshot = payload;
+  hideLoadFailure();
   // …but only if nothing arrived while we were writing. A remote change that landed after the
   // pre-write read is still unadopted, so clearing the banner here would erase a warning that is
   // still true — and if the user had also been typing, the held change was then dropped as well and
@@ -1276,8 +1277,6 @@ window.addEventListener('beforeunload', (e) => {
 // A load that failed is the only thing the user can act on while unloaded, and retry starts a fresh
 // attempt — a new generation, so an earlier answer that turns up late cannot win.
 async function retrySettingsLoad() {
-  hideLoadFailure();
-  showStatus('info', LOADING_MESSAGE());
   return loadSettings();
 }
 

@@ -198,9 +198,12 @@ function optionsNavigationHarness() {
   let listener;
   let readSession;
   let readSettings;
+  let rejectSettings;
   const context = vm.createContext({
     console,
     queueMicrotask,
+    setTimeout() {},
+    clearTimeout() {},
     URL,
     TextEncoder,
     document: { getElementById: () => app },
@@ -219,7 +222,10 @@ function optionsNavigationHarness() {
         },
         remove: async key => { removed.push(key); },
       },
-      sync: { get: () => new Promise(resolve => { readSettings = resolve; }) },
+      sync: {
+        get: () => new Promise((resolve, reject) => { readSettings = resolve; rejectSettings = reject; }),
+        set: async () => {},
+      },
     } },
   });
   for (const name of ['i18n.js', 'defaults.js', 'migrations.js', 'options.js']) {
@@ -231,6 +237,7 @@ function optionsNavigationHarness() {
     event: newValue => listener({ optionsKind: { newValue } }, 'session'),
     async startup(kind) { readSession({ optionsKind: kind }); await Promise.resolve(); await Promise.resolve(); },
     async load() { readSettings({}); await Promise.resolve(); await Promise.resolve(); },
+    failRead() { rejectSettings(new Error('storage unavailable')); },
   };
 }
 
@@ -286,4 +293,33 @@ test('a full-page confirmation defers location without mutating edits, review, o
   await Promise.resolve();
   assert.deepEqual(page.selected, ['issue-list']);
   assert.equal(snapshot(), before);
+});
+
+test('saving after a failed settings read clears the alert and applies the waiting location', async () => {
+  const page = optionsNavigationHarness();
+  await page.load();
+  const discard = page.run("dispatchOptionsEngineAction({ type: 'discard', confirmed: true })");
+  page.failRead();
+  assert.equal((await discard).ok, false);
+  await page.event('issue');
+  assert.deepEqual(page.selected, []);
+  const save = page.run("dispatchOptionsEngineAction({ type: 'save' })");
+  await page.load();
+  const saved = await save;
+  assert.equal(saved.ok, true);
+  assert.equal(saved.snapshot.load.errorMessage, null);
+  assert.deepEqual(page.selected, ['issue']);
+});
+
+test('a successful retry removes the read alert without leaving a second status', async () => {
+  const page = optionsNavigationHarness();
+  page.failRead();
+  await Promise.resolve();
+  assert.equal(page.run('getOptionsEngineSnapshot().status.type'), 'idle');
+  const retry = page.run("dispatchOptionsEngineAction({ type: 'retry-load' })");
+  await page.load();
+  const loaded = await retry;
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.snapshot.load.errorMessage, null);
+  assert.equal(loaded.snapshot.status.type, 'idle');
 });

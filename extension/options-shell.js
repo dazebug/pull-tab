@@ -38,7 +38,7 @@ function optionsShellViewState(snapshot) {
     saveDisabled: !save.canSave || save.saving,
     discardDisabled: !load.loaded || !save.hasUnsavedWork || save.saving || Boolean(save.importing),
     showLoadError: load.retryAvailable,
-    retryDisabled: !load.retryAvailable || load.inFlight > 0,
+    retryDisabled: !load.retryAvailable || load.inFlight > 0 || save.saving || Boolean(save.importing),
     showStaleBanner: snapshot.sync.staleSinceLoad,
     showMigration: snapshot.migration.pending,
     migrationPanelOpen: snapshot.migration.pending && snapshot.migration.panelOpen,
@@ -554,7 +554,12 @@ window.optionsShell = Object.freeze({
       localStaleTone = 'info';
       render(engine.getSnapshot());
     });
-    retry.addEventListener('click', () => { void runAction({ type: 'retry-load' }); });
+    retry.addEventListener('click', async () => {
+      const hadFocus = document.activeElement === retry;
+      const result = await runAction({ type: 'retry-load' });
+      if (!result.ok && hadFocus && !retry.disabled
+        && (document.activeElement === document.body || document.activeElement === retry)) retry.focus();
+    });
     migrationBadge.addEventListener('click', () => { void runAction({ type: 'migration-panel-toggle' }); });
     migrationPanel.addEventListener('change', event => {
       const checkbox = event.target.closest('[data-migration-uid]');

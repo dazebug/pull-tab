@@ -127,6 +127,9 @@
       }
     }
   },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "You wrote this for a button that has changed or been removed. Typing replaces it."
+  },
   "ext_claudeNote_before": {
     "message": "Sent to Claude first"
   },

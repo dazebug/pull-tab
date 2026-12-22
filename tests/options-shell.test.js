@@ -219,11 +219,11 @@ test('a clean save bar uses a state label, not the successful-save announcement'
 });
 
 test('a confirmed discard or reset releases the waiting editor location after settling', async () => {
-  for (const action of ['discard', 'reset', 'failed discard']) {
+  for (const action of ['discard', 'reset', 'failed discard', 'retry', 'retry after Tab']) {
     const nodes = [];
     const app = {};
     const document = {
-      activeElement: null,
+      activeElement: null, body: {},
       createElement() {
         const node = {
           events: {}, dataset: {}, classList: { toggle() {} }, isConnected: true,
@@ -260,7 +260,8 @@ test('a confirmed discard or reset releases the waiting editor location after se
       },
       async dispatch(request) {
         if (request.type === 'discard' && !request.confirmed) return { ok: false, reason: 'needs-confirmation' };
-        assert.equal(request.type, action === 'reset' ? 'reset' : 'discard');
+        if (action.startsWith('retry')) document.activeElement = document.body;
+        assert.equal(request.type, action.startsWith('retry') ? 'retry-load' : action === 'reset' ? 'reset' : 'discard');
         return new Promise(resolve => { settle = resolve; });
       },
     };
@@ -268,6 +269,19 @@ test('a confirmed discard or reset releases the waiting editor location after se
     vm.runInContext(source, context);
     context.window.optionsShell.mount(document.createElement(), engine, document.createElement());
     const byId = id => nodes.find(node => node.id === id);
+    if (action.startsWith('retry')) {
+      const retry = byId('shell-retry');
+      const external = document.createElement();
+      Object.assign(snapshot.load, { retryAvailable: true, errorMessage: 'read failed' });
+      retry.focus();
+      const retried = retry.events.click();
+      if (action === 'retry after Tab') external.focus();
+      settle({ ok: false });
+      await retried;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(document.activeElement, action === 'retry' ? retry : external);
+      continue;
+    }
     byId(action === 'reset' ? 'shell-reset' : 'shell-discard').events.click();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(locked, true, action);
@@ -279,5 +293,15 @@ test('a confirmed discard or reset releases the waiting editor location after se
     settle({ ok: action !== 'failed discard' });
     await done;
     assert.equal(document.activeElement, action === 'failed discard' ? byId('shell-retry') : editorButton);
+  }
+});
+
+test('retry is disabled when saving or importing', () => {
+  const context = vm.createContext({ window: {} });
+  vm.runInContext(source, context);
+  for (const busy of ['saving', 'importing']) {
+    context.snapshot = { load: { loaded: true, retryAvailable: true, inFlight: 0 },
+      save: { [busy]: true }, sync: {}, migration: {}, status: {} };
+    assert.equal(vm.runInContext('optionsShellViewState(snapshot).retryDisabled', context), true);
   }
 });

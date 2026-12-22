@@ -955,8 +955,8 @@ let notePopover = null;
 
 function offeredNote(drafts, view) {
   const drawn = buttonDrawings.get(findButtonGroup(view.kind))?.views ?? [view];
-  return drafts.findLast(entry => entry.shown === view.shown)
-    ?? drafts.findLast(entry => !drawn.some(candidate => candidate.shown === entry.shown));
+  return drafts.findLast(entry => !entry.sending && entry.shown === view.shown)
+    ?? drafts.findLast(entry => !entry.sending && !drawn.some(candidate => candidate.shown === entry.shown));
 }
 
 function removeOfferedNote(popover) {
@@ -1111,7 +1111,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       };
       batch = { items: [], refusal };
     } else {
-      if (popover) startNoteSend(popover);
+      if (popover) startNoteSend(popover, typed);
       repaintSplitButtons();
       if (view.phaseNode) announcePhase(tr('ext.button.phase.busy'));
       try {
@@ -1157,7 +1157,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     if (view.phaseNode && phase === 'done' && page === pageGeneration && !view.list) {
       announcePhase(tr('ext.button.phase.done'));
     } else if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
-    if (popover) settleNoteSend(popover, phase, typed);
+    if (popover) settleNoteSend(popover, phase);
     if (restoreNoteFocus && page === pageGeneration && pageURLIdentity(href) === pageURLIdentity(location.href)
       && (!document.activeElement || document.activeElement === document.body || popover.root.contains(document.activeElement))) {
       focusReplacement(view, true, buttonDrawings.get(findButtonGroup(view.kind))?.views ?? []);
@@ -1179,7 +1179,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       if (batchRun) batchRun.pending = false;
       splitButtonRuns.clear(run.identity, token);
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
-      if (popover?.sending) settleNoteSend(popover, 'error', typed);
+      if (popover?.sending) settleNoteSend(popover, 'error');
       repaintSplitButtons();
     }
   }
@@ -1322,7 +1322,14 @@ function openNotePopover(view) {
   view.caret.setAttribute('aria-expanded', 'true');
   syncNoteSend(popover);
   placeNotePopover(popover);
+  const fromEarlier = offered && offered.shown !== view.shown;
+  if (fromEarlier) {
+    status.id = 'terminal-note-origin';
+    input.setAttribute('aria-describedby', status.id);
+    showNoteStatus(popover, tr('ext.claudeNote.fromEarlierButton'), false);
+  }
   input.focus();
+  if (fromEarlier) input.select();
 }
 
 // The stored claude inputs a note follows (`claudeInputsBeforeNote`, defaults.js), under a label that
@@ -1427,8 +1434,10 @@ function syncNoteSend(popover) {
   popover.send.disabled = off;
 }
 
-function startNoteSend(popover) {
+function startNoteSend(popover, typed) {
   removeOfferedNote(popover);
+  popover.offered = { shown: popover.view.shown, text: typed, sending: true };
+  popover.drafts.push(popover.offered);
   popover.sending = true;
   popover.input.readOnly = true;
   if (document.activeElement === popover.send) popover.input.focus();
@@ -1439,15 +1448,14 @@ function startNoteSend(popover) {
 
 // A list note closes so the summary is visible. Only success clears the draft.
 // Detail failures leave the original popover open for the inline notice.
-function settleNoteSend(popover, phase, typed) {
-  const sending = popover.sending;
+function settleNoteSend(popover, phase) {
   if (notePopover === popover && (popover.view.list || phase === 'done')) closeNotePopover();
-  popover.sending = false;
-  if (phase === 'done') return;
-  if (notePopover !== popover) {
-    if (sending) popover.drafts.push({ shown: popover.view.shown, text: typed });
-    return;
+  if (popover.sending) {
+    if (phase === 'done') removeOfferedNote(popover);
+    else popover.offered.sending = false;
+    popover.sending = false;
   }
+  if (notePopover !== popover) return;
   popover.input.readOnly = false;
   popover.send.textContent = failureControls.send();
   syncNoteSend(popover);

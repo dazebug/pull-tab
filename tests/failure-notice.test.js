@@ -38,6 +38,7 @@ function page(sendMessage) {
     }
     getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
+    select() { this.selection = [0, this.value.length]; }
     contains(node) { return node === this || this.children.some(child => child.contains?.(node)); }
     remove() {
       this.isConnected = false;
@@ -2541,4 +2542,53 @@ test('a stale keyboard note reply leaves focus on the field reached by Tab', asy
   await pending;
   assert.equal(run('notePopover'), null);
   assert.equal(harness.focused(), external);
+});
+
+test('an orphan note is identified and selected before typing or sending it', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    for (const replace of [true, false]) {
+      const harness = kind === 'pr' ? page() : listPage();
+      const { run, context } = harness;
+      let sent;
+      context.chrome.runtime.sendMessage = async message => {
+        sent = message.note;
+        return { success: false, error: 'rejected' };
+      };
+      const mount = mountSavedGroup(harness, kind, [savedButton('a'), savedButton('b')]);
+      await readDraft(harness, mount, 0, 'long note for A');
+      mount.views()[0].children[1].events.click(realClick);
+      assert.equal(run('notePopover.input.selection'), undefined);
+      assert.equal(run('notePopover.status.hidden'), true);
+      await run('closeNotePopover()');
+      await mount.change([savedButton('b')]);
+      mount.views()[0].children[1].events.click(realClick);
+      const note = run('notePopover');
+      assert.deepEqual(note.input.selection, [0, 'long note for A'.length]);
+      assert.equal(note.input.getAttribute('aria-describedby'), note.status.id);
+      assert.match(note.status.textContent, /Typing replaces it/);
+      if (replace) {
+        const [start, end] = note.input.selection;
+        note.input.value = note.input.value.slice(0, start) + 'new sentence' + note.input.value.slice(end);
+        note.input.events.input();
+        assert.equal(note.status.hidden, true);
+      }
+      note.input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(sent, replace ? 'new sentence' : 'long note for A');
+    }
+  }
+});
+
+test('an older send failing after a new draft does not become the newest orphan', async () => {
+  let reply;
+  const harness = page(() => new Promise(resolve => { reply = resolve; }));
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  const { pending } = await sendDraft(harness, mount, 'older A');
+  await readDraft(harness, mount, 1, 'newer B');
+  reply({ success: false, error: 'rejected' });
+  await pending;
+  await mount.change([savedButton('c')]);
+  assert.equal(await readDraft(harness, mount, 0), 'newer B');
+  await readDraft(harness, mount, 0, '');
+  assert.equal(await readDraft(harness, mount, 0), 'older A');
 });

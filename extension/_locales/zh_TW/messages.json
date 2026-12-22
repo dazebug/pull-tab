@@ -127,6 +127,9 @@
       }
     }
   },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "這則備註是為已變更或已刪除的按鈕寫的。輸入文字會取代它。"
+  },
   "ext_claudeNote_before": {
     "message": "先傳送給 Claude 的輸入"
   },
