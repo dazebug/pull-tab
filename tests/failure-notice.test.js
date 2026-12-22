@@ -976,6 +976,7 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     assert.equal(groups.length, 1, kind);
     assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
     const [can] = groups[0].children;
+    can.matches = selector => selector === ':focus' && context.document.activeElement === can;
     context.document.activeElement = can;
     can.events.focus();
     const tip = run('nameTip.tip');
@@ -1701,6 +1702,7 @@ test('catalogue language marks translated controls and leaves user and GitHub te
   row.element.insertBefore = node => { checkbox = node; };
   run('createOwnedListCheckbox(rows[0], false)');
   await finish();
+  can.matches = selector => selector === ':focus' && context.document.activeElement === can;
   context.document.activeElement = can;
   can.events.focus();
   custom.children[1].events.click(trustedClick);
@@ -1926,4 +1928,23 @@ test('identical completions replace announcement nodes and language follows each
     assert.equal(name.lang, localized ? 'en' : undefined);
     assert.equal(message.lang, 'en');
   }
+});
+
+test('a can name tip closes when the window loses focus and still works on hover', () => {
+  const { run, context, windowEvents } = page();
+  const can = run("createOptionsCan('pr')");
+  let focused = true;
+  can.matches = selector => selector === ':focus' && focused;
+  context.document.activeElement = can;
+  can.events.focus();
+  assert.ok(run('nameTip.tip'));
+
+  focused = false;
+  can.events.blur();
+  assert.equal(run('nameTip.tip'), null);
+  windowEvents.resize.forEach(listener => listener({}));
+  assert.equal(run('nameTip.tip'), null);
+
+  can.events.mouseenter();
+  assert.equal(run('nameTip.tip.textContent'), can.getAttribute('aria-label'));
 });

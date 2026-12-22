@@ -769,7 +769,7 @@ function createOptionsCan(kind) {
   icon.setAttribute('aria-hidden', 'true');
   can.append(icon);
   optionsCanAnchors.set(identity, can);
-  registerNameTip(can, () => canName);
+  registerNameTip(can, () => nameTip.hovered === can || can.matches(':focus') ? canName : null);
   can.addEventListener('mouseenter', () => {
     nameTip.hovered = can;
     nameTip.suppressed = false;
