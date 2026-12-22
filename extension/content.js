@@ -721,12 +721,42 @@ function drawCommandButtons(group, entries, revision) {
   if (focused) focusReplacement(focused, active === focused.caret, views);
 }
 
+let pressedCommand;
+
+function finishCommandPress(press) {
+  // The browser delivers click after pointerup. Keep the original control in place for both.
+  setTimeout(() => {
+    if (pressedCommand !== press) return;
+    pressedCommand = undefined;
+    return tryInsertButton();
+  }, 0);
+}
+
+document.addEventListener('pointerdown', event => {
+  if (!event.isPrimary) return;
+  if (pressedCommand) finishCommandPress(pressedCommand);
+  if (event.button !== 0 || event.ctrlKey) return;
+  const view = [...drawnSplitButtons].find(view => view.node?.contains(event.target));
+  if (view) pressedCommand = { group: findButtonGroup(view.kind), pointerId: event.pointerId };
+}, true);
+
+for (const type of ['pointerup', 'pointercancel', 'pointermove']) {
+  document.addEventListener(type, event => {
+    if (pressedCommand && pressedCommand.pointerId === event.pointerId
+      && (type === 'pointercancel' || !(event.buttons & 1))) finishCommandPress(pressedCommand);
+  }, true);
+}
+
+function buttonRedrawBlocked(kind, group) {
+  return notePopover?.view.kind === kind || pressedCommand?.group === group;
+}
+
 async function refreshButtonGroup(kind, group, generation) {
   const revision = buttonRevision(kind);
-  if (buttonDrawings.get(group)?.revision === revision || notePopover?.view.kind === kind) return true;
+  if (buttonDrawings.get(group)?.revision === revision || buttonRedrawBlocked(kind, group)) return true;
   const buttons = await loadButtonConfigs(kind);
   if (!buttons || pageChangedSince(generation) || revision !== buttonRevision(kind)
-    || findButtonGroup(kind) !== group || notePopover?.view.kind === kind) return false;
+    || findButtonGroup(kind) !== group || buttonRedrawBlocked(kind, group)) return false;
   drawCommandButtons(group, visibleButtonEntries(kind, buttons), revision);
   return true;
 }

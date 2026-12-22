@@ -2752,3 +2752,53 @@ test('a late failure reveals an earlier note only in the matching empty box', as
     assert.equal(earlierDraftRow(note)?.children[1].textContent, 'late note');
   }
 });
+
+test('a pending redraw lets a pressed command receive its click and recovers a missed release', async () => {
+  for (const action of ['body', 'stale', 'caret', 'missed', 'cancel']) {
+    const messages = [];
+    const harness = page(async message => {
+      messages.push(message);
+      return action === 'stale'
+        ? { success: false, failure_code: 'button_changed', command_not_sent: true }
+        : { success: true };
+    });
+    const { run, context, documentEvents, body } = harness;
+    const tasks = [];
+    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const a = savedButton('alpha'), b = savedButton('beta');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    const [alpha, beta] = mount.views();
+    alpha.children[1].events.click(realClick);
+    const renamed = { ...a, face: 'Renamed' };
+    await mount.change([renamed, action === 'stale' ? savedButton('beta', 'claude --changed') : b]);
+    const target = beta.children[action === 'caret' ? 1 : 0];
+    const pointer = { target, pointerId: 1, button: 0, buttons: 1, isPrimary: true };
+    const dispatch = (type, event) => documentEvents[type]?.forEach(listener => listener(event));
+    dispatch('pointerdown', pointer);
+    target.focus();
+    await run('tryInsertButton()');
+    assert.equal(run('notePopover'), null);
+    assert.ok(mount.group.contains(target), 'the pressed control must survive until release');
+
+    if (action === 'missed') {
+      dispatch('pointermove', { ...pointer, target: body, buttons: 0 });
+    } else if (action === 'cancel') {
+      dispatch('pointercancel', { ...pointer, buttons: 0 });
+    } else {
+      dispatch('pointerup', { ...pointer, buttons: 0 });
+      await run('tryInsertButton()');
+      if (mount.group.contains(target)) await target.events.click(realClick);
+    }
+    for (const task of tasks.splice(0)) await task();
+    await run('tryInsertButton()');
+    assert.equal(messages.length, ['body', 'stale'].includes(action) ? 1 : 0);
+    if (action === 'stale') assert.match(run('failureNotice.root.textContent'), /redrawn/);
+    if (action === 'caret') {
+      assert.equal(run('notePopover.caret'), target);
+      assert.equal(mount.views()[0], alpha);
+      await run('closeNotePopover()');
+    }
+    assert.notEqual(mount.views()[0], alpha);
+    if (action === 'missed') assert.equal(harness.focused(), mount.views()[1].children[0]);
+  }
+});
