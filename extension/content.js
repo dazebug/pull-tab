@@ -63,9 +63,22 @@ function createRepoButton(buttonConfig, index) {
 // Sending them as sources would let a message name its own repository. The one value a click adds is
 // a note typed into a claude button's popover, and it can only become that run's last claude input:
 // the worker judges it again and puts it after the stored inputs.
+function sendExecutionMessage(message) {
+  try {
+    return chrome.runtime.sendMessage(message);
+  } catch (error) {
+    if (error.message === 'Extension context invalidated.') {
+      throw { success: false, error: error.message, failure_code: 'extension_reloaded', command_not_sent: true };
+    }
+    throw error;
+  }
+}
+
 async function sendButtonMessage(message) {
-  const response = await chrome.runtime.sendMessage(message);
-  if (!response?.success) throw new Error(response?.error || 'unknown error');
+  const response = await sendExecutionMessage(message);
+  if (response?.success !== true) {
+    throw response?.success === false ? response : new Error('unknown error');
+  }
 }
 
 // Send a list batch (`buildListBatchMessage`, defaults.js), whose selection is a comparison snapshot.
@@ -74,9 +87,12 @@ async function sendButtonMessage(message) {
 // structured data so the result view can show its overall and per-item verdicts without confusing it
 // with transport failure.
 async function sendListBatchMessage(message) {
-  const outcome = interpretListBatchResponse(await chrome.runtime.sendMessage(message));
-  if (!outcome.transportSuccess) throw new Error(outcome.error);
-  if (outcome.appSuccess === null) throw new Error(outcome.error);
+  const response = await sendExecutionMessage(message);
+  const outcome = interpretListBatchResponse(response);
+  if (!outcome.transportSuccess || outcome.appSuccess === null) {
+    const failure = outcome.transportSuccess ? response?.batch : response;
+    throw { ...failure, success: false, error: outcome.error };
+  }
   return outcome;
 }
 
@@ -99,6 +115,7 @@ async function loadButtonConfigs(kind) {
     // wrote as null would otherwise throw while drawing and take the whole button row with it
     return readStoredButtons(data[storageKey], defaults);
   } catch (error) {
+    if (error.message === 'Extension context invalidated.') throw error;
     // **Latent, not diagnostic.** "Could not read your
     // buttons, will retry" is addressed to a *user*: it says what failed, whose it was, and what
     // happens next. It reaches only the console today, which is why it stays English, but the
@@ -786,7 +803,14 @@ function splitButton(body, config, index, { action, kind, face, phases, delays, 
   // page is read when the body is pressed, not when it was drawn: the page moves under a button. From
   // the full href rather than the pathname, so it goes through the same origin check the service worker
   // uses — one validator, one answer to "is this a page of ours".
-  onUserClick(body, () => runSplitButton(view, { target: pageTargetOfUrl(location.href) }));
+  onUserClick(body, event => {
+    const target = pageTargetOfUrl(location.href);
+    if (splitButtonRuns.phaseOf(drawingIdentityOn(view, target))) {
+      dismissFailureNotice();
+      return;
+    }
+    runSplitButton(view, { target, keyboard: event.detail === 0 });
+  });
   drawnSplitButtons.add(view);
   if (!buttonTakesClaudeNote(config)) {
     paintSplitButton(view);
@@ -813,7 +837,9 @@ function paintSplitButton(view) {
   const phase = splitButtonRuns.phaseOf(onScreen);
   view.body.textContent = phase ? view.phases[phase] : view.face;
   view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));
-  view.body.disabled = phase !== null;
+  view.body.disabled = phase !== null && (view.list || phase !== 'error');
+  if (phase === 'error' && !view.list) view.body.setAttribute('aria-disabled', 'true');
+  else view.body.removeAttribute('aria-disabled');
   if (view.caret) {
     view.caret.disabled = phase === 'busy';
     view.caret.style.opacity = phase === 'busy' ? '0.5' : '';
@@ -845,7 +871,12 @@ function repaintSplitButtons() {
 // in the popover it becomes the popover's line with the note left as typed; on the body it is the error
 // marker, with the reason kept by the run for the tooltip. A run writes nothing to the page itself: what
 // it holds is painted (`paintSplitButton`), so its timer only has to clear it.
-async function runSplitButton(view, { target, note, popover, typed }) {
+async function runSplitButton(view, { target, note, popover, typed, keyboard }) {
+  dismissFailureNotice();
+  const href = location.href;
+  const page = pageGeneration;
+  let failed;
+
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   if (notice && popover) {
@@ -876,12 +907,23 @@ async function runSplitButton(view, { target, note, popover, typed }) {
       }
     } catch (failure) {
       console.error('command error:', failure);
+      if (!view.list) failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+
       phase = 'error';
     }
   }
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
   if (popover) settleNoteSend(popover, phase, typed);
+  if (failed && href === location.href && page === pageGeneration) {
+    if (popover && notePopover === popover) {
+      showNoteStatus(popover, '', true);
+      popover.status.style.display = 'block';
+      renderFailure(popover.status, failed, { inline: true });
+    } else {
+      publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
+    }
+  }
   setTimeout(() => {
     if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
   }, view.delays[phase]);
@@ -901,7 +943,7 @@ function createNoteCaret(view, look) {
   const hover = look === 'filled' ? '#2ea043' : 'rgba(87, 171, 90, 0.1)';
   caret.addEventListener('mouseenter', () => { caret.style.backgroundColor = hover; });
   caret.addEventListener('mouseleave', () => { caret.style.backgroundColor = rest; });
-  onUserClick(caret, () => toggleNotePopover(view));
+  onUserClick(caret, () => { dismissFailureNotice(); toggleNotePopover(view); });
   return caret;
 }
 
@@ -923,7 +965,7 @@ function noteCaretIcon() {
 function toggleNotePopover(view) {
   if (splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href))) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
-  closeNotePopover();
+  closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
 
@@ -976,7 +1018,7 @@ function openNotePopover(view) {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (isUserGesture(event)) submitNote(popover);
+    if (isUserGesture(event)) submitNote(popover, true);
   });
   // Text a paste or a drop brings is judged as it arrives, from the original the event carries, before
   // the input changes it
@@ -986,7 +1028,7 @@ function openNotePopover(view) {
     showNoteStatus(popover, '', false);
     syncNoteSend(popover);
   });
-  onUserClick(send, () => submitNote(popover));
+  onUserClick(send, event => submitNote(popover, event.detail === 0));
   // A focused send button is activated from the keyboard through a click, and a click carries no word of
   // a repeat; a held key's repeats lose their default here, before they can activate the button again
   // once a failure has enabled it
@@ -1067,14 +1109,16 @@ function refuseControlCharacterInsert(popover, event, original) {
 
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
-function submitNote(popover) {
+function submitNote(popover, keyboard) {
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
+    dismissFailureNotice();
+
     showNoteStatus(popover, noteRefusalText(claudeNoteRefusalNotice(verdict.error)), true);
     return;
   }
-  runSplitButton(popover.view, { target: popover.target, note: verdict.note, popover, typed });
+  return runSplitButton(popover.view, { target: popover.target, note: verdict.note, popover, typed, keyboard });
 }
 
 // A refused note's message in this page's language, by the message ids `claudeNoteRefusalNotice`
@@ -1119,11 +1163,8 @@ function startNoteSend(popover) {
   syncNoteSend(popover);
 }
 
-// What a note's answer does to its popover. Success closes it and forgets the draft. Failure keeps the
-// typed note — in the popover when it is still the open one, and for the next opening either way —
-// under a line that names no cause: the worker's reason is an English sentence composed where no page
-// language exists, and it goes to the console only. A popover closed in the meantime, or another one
-// open now, is left alone.
+// Success closes the originating popover if it is open and clears its draft.
+// Failure keeps the draft and restores the open popover's input with a failure status.
 function settleNoteSend(popover, phase, typed) {
   popover.sending = false;
   if (phase === 'done') {
@@ -1134,12 +1175,12 @@ function settleNoteSend(popover, phase, typed) {
   noteDrafts.set(popover.identity, typed);
   if (notePopover !== popover) return;
   popover.input.readOnly = false;
-  popover.send.textContent = tr('ext.claudeNote.send');
-  showNoteStatus(popover, tr('ext.claudeNote.failed'), true);
+  popover.send.textContent = failureText(failureControls.send);
+  showNoteStatus(popover, failureText(FAILURE_COPY.get('note_rejected').title), true);
   syncNoteSend(popover);
 }
 
-function closeNotePopover({ restoreFocus = true } = {}) {
+function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   const popover = notePopover;
   if (!popover) return;
   notePopover = null;
@@ -1151,6 +1192,7 @@ function closeNotePopover({ restoreFocus = true } = {}) {
   window.removeEventListener('resize', popover.onResize);
   popover.caret.setAttribute('aria-expanded', 'false');
   if (restoreFocus && popover.caret.isConnected && !popover.caret.disabled) popover.caret.focus();
+  if (showPending) flushPendingFailureNotice();
 }
 
 // Drawings GitHub took away with a rebuilt header, or that a page change removed, are dropped — and a
@@ -1324,8 +1366,22 @@ async function tryInsertRepoButtons(target, generation) {
 // the new one, and the pass started on the new page found buttons there and drew nothing — reproduced by
 // running this script in a DOM harness with the storage read held; the window is one storage read wide.
 async function tryInsertButton() {
+  if (insertionInvalidated || chrome.runtime.id === undefined) return false;
+  try {
+    return await insertButtons();
+  } catch (error) {
+    if (error.message !== 'Extension context invalidated.') throw error;
+    insertionInvalidated = true;
+    return false;
+  }
+}
+
+let insertionInvalidated = false;
+
+async function insertButtons() {
   onUrlChange();
   const generation = pageGeneration;
+  if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
   forgetDetachedSplitButtons();
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
@@ -1347,6 +1403,10 @@ async function tryInsertButton() {
     result = await tryInsertListButtons(target.kind, generation) || result;
   }
 
+  if (!pageChangedSince(generation)) {
+    flushPendingFailureNotice(true);
+    placeFailureNotice({ discardMissing: true });
+  }
   return result;
 }
 
@@ -1378,6 +1438,9 @@ function removeInsertedButtons() {
 function onUrlChange() {
   if (location.href === lastUrl) return;
   lastUrl = location.href;
+  dismissFailureNotice();
+  pendingFailureNotice = null;
+
   const target = pageTargetOfUrl(location.href);
   // Only when the *target* changed. Reclassification makes moving between the two lists change the
   // target and redraw the buttons; query-only pagination or filtering within one list keeps it stable.
@@ -1441,6 +1504,212 @@ observer.observe(document.body, {
   childList: true,
   subtree: true
 });
+
+const failureControls = {
+  terminal: () => tr('ext.failure.terminal'),
+  close: () => tr('ext.failure.close'),
+  settings: () => tr('ext.failure.settings'),
+  manual: () => tr('ext.failure.manual'),
+  send: () => tr('ext.claudeNote.send'),
+};
+
+const cachedFailureCopy = new Map();
+for (const read of [
+  ...Object.values(failureControls),
+  ...Object.values(FAILURE_COPY.get('extension_reloaded')),
+  ...Object.values(FAILURE_COPY.get('unknown')),
+  FAILURE_COPY.get('note_rejected').title,
+]) {
+  cachedFailureCopy.set(read, read(failureControls.terminal()));
+}
+
+let failureNotice = null;
+let pendingFailureNotice = null;
+let failureAnnouncement = null;
+
+function failureText(read, ...args) {
+  try {
+    return read(...args);
+  } catch (error) {
+    if (error.message !== 'Extension context invalidated.') throw error;
+    return cachedFailureCopy.get(read) || '';
+  }
+}
+
+function failureAnchor(identity) {
+  const target = pageTargetOfUrl(location.href);
+  return [...drawnSplitButtons].find(view => view.body.isConnected &&
+    drawingIdentityOn(view, target) === identity)?.body;
+}
+
+function dismissFailureNotice(restoreFocus = false) {
+  if (!failureNotice) return;
+  const { root, identity, keyboard } = failureNotice;
+  failureNotice = null;
+  root.remove();
+  if (failureAnnouncement) failureAnnouncement.textContent = '';
+  if (restoreFocus && keyboard) failureAnchor(identity)?.focus();
+}
+
+function placeFailureNotice({ discardMissing = false } = {}) {
+  if (!failureNotice) return;
+  const anchor = failureAnchor(failureNotice.identity);
+  if (!anchor) {
+    if (discardMissing) dismissFailureNotice();
+    return;
+  }
+  const { root } = failureNotice;
+  const rect = anchor.getBoundingClientRect();
+  const { left, top } = failureNoticePosition(rect, root.getBoundingClientRect().width,
+    document.documentElement.clientWidth, window.scrollX, window.scrollY);
+  root.style.left = `${left}px`;
+  root.style.top = `${top}px`;
+}
+
+function createFailureGlyph(glyph) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('width', '16');
+  icon.setAttribute('height', '16');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('focusable', 'false');
+  icon.style.color = glyph === 'warning'
+    ? 'var(--fgColor-attention, light-dark(#9a6700,#d29922))'
+    : 'var(--fgColor-danger, light-dark(#cf222e,#f85149))';
+  const path = document.createElementNS(namespace, 'path');
+  path.setAttribute('d', STATUS_GLYPH_PATHS.get(glyph));
+  path.setAttribute('fill-rule', 'evenodd');
+  path.setAttribute('fill', 'currentColor');
+  icon.append(path);
+  return icon;
+}
+
+function renderFailure(container, failure, { inline = false } = {}) {
+  const copy = failurePresentation(failure);
+  const name = copy.terminal || failureText(failureControls.terminal);
+  const heading = document.createElement('b');
+  heading.textContent = failureText(copy.title, copy.variable || name);
+  const icon = createFailureGlyph(copy.glyph);
+  if (inline) {
+    heading.style.color = 'var(--fgColor-default, light-dark(#1f2328,#f0f6fc))';
+    icon.style.verticalAlign = 'middle';
+    icon.style.marginRight = '6px';
+    heading.prepend(icon);
+  } else {
+    icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+  }
+  container.append(heading);
+  const action = document.createElement('p');
+  action.style.cssText = 'margin:2px 0 0;color:var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  if (copy.action) {
+    action.textContent = failureText(copy.action, name);
+    container.append(action);
+  }
+  if (copy.raw && typeof failure.error === 'string') {
+    const detail = document.createElement('small');
+    detail.style.cssText = 'display:block;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;font:11px/1.5 ui-monospace,monospace;max-height:6em;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));margin-top:6px';
+    detail.textContent = failure.error;
+    container.append(detail);
+  }
+  let settings;
+  if (copy.settings) {
+    settings = document.createElement('button');
+    settings.type = 'button';
+    settings.textContent = failureText(failureControls.settings);
+    settings.style.cssText = 'appearance:none;margin:10px 0 0;padding:4px 12px;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;background:light-dark(#f6f8fa,#212830);color:light-dark(#25292e,#f0f6fc);font:600 12px/1.6 -apple-system,sans-serif;cursor:pointer';
+    const manual = failureText(failureControls.manual);
+    onUserClick(settings, async event => {
+      if (settings.disabled) return;
+      settings.disabled = true;
+      try {
+        const answer = await chrome.runtime.sendMessage({
+          action: 'open_settings', failure_code: failure.failure_code, isUserGesture: isUserGesture(event),
+        });
+        if (answer?.success === true) {
+          settings.disabled = false;
+          return;
+        }
+      } catch (error) {
+        console.error('open settings error:', error);
+      }
+      const fallback = document.createElement('p');
+      fallback.textContent = manual;
+      settings.replaceWith(fallback);
+    });
+    container.append(settings);
+  }
+  return { icon, settings, announcement: [heading.textContent, action.textContent].filter(Boolean).join(' ') };
+}
+
+function flushPendingFailureNotice(discardMissing = false) {
+  if (notePopover || !pendingFailureNotice) return;
+  const pending = pendingFailureNotice;
+  if (pending.href !== location.href) {
+    pendingFailureNotice = null;
+  } else if (failureAnchor(pending.identity)) {
+    pendingFailureNotice = null;
+    publishFailureNotice(pending);
+  } else if (discardMissing) {
+    pendingFailureNotice = null;
+  }
+}
+
+function publishFailureNotice(notice) {
+  if (notePopover || !failureAnchor(notice.identity)) {
+    pendingFailureNotice = { ...notice, href: location.href };
+    return;
+  }
+  pendingFailureNotice = null;
+  showFailureNotice(notice.identity, notice.failure, notice.keyboard);
+}
+
+function showFailureNotice(identity, failure, keyboard) {
+  dismissFailureNotice();
+  const root = document.createElement('div');
+  root.style.cssText = 'position:absolute;z-index:99999;box-sizing:border-box;width:348px;max-width:calc(100vw - 16px);padding:12px 12px 12px 14px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:8px;background:var(--overlay-bgColor,light-dark(#fff,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));box-shadow:0 6px 14px -4px rgba(1,4,9,.28);font:13px/1.5 -apple-system,sans-serif;display:grid;grid-template-columns:18px minmax(0,1fr) 20px;column-gap:9px;overflow-wrap:anywhere';
+  const content = document.createElement('div');
+  const { icon, settings, announcement } = renderFailure(content, failure);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', failureText(failureControls.close));
+  close.style.cssText = 'appearance:none;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));font:16px/1 -apple-system;height:20px;cursor:pointer';
+  onUserClick(close, () => dismissFailureNotice(true));
+  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      dismissFailureNotice(true);
+    }
+  });
+  root.append(icon, content, close);
+  document.body.append(root);
+  const active = document.activeElement;
+  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity));
+  failureNotice = { root, identity, keyboard: moveFocus };
+  placeFailureNotice();
+  // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
+  if (failureAnnouncement) failureAnnouncement.textContent = announcement;
+  if (moveFocus) (settings || close).focus();
+}
+
+function installFailureAnnouncement() {
+  failureAnnouncement = document.createElement('div');
+  failureAnnouncement.setAttribute('role', 'alert');
+  failureAnnouncement.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+  document.body.append(failureAnnouncement);
+}
+
+installFailureAnnouncement();
+window.addEventListener('resize', () => placeFailureNotice());
+document.addEventListener('keydown', event => {
+  if (failureNotice && event.key === 'Escape' && !event.isComposing) {
+    event.stopPropagation();
+    event.preventDefault();
+    dismissFailureNotice(true);
+  }
+}, true);
 
 // Periodic polling (backup) - check every second
 setInterval(tryInsertButton, 1000);

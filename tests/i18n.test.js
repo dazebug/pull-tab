@@ -49,7 +49,13 @@ const livePhysicalKeysFor = tag => Object.keys(LIVE_CATALOGUES[tag]);
 const liveValuesFor = tag => Object.values(LIVE_CATALOGUES[tag]).map(entry => entry.message);
 const livePlaceholderNamesFor = entry => Object.keys(entry.placeholders ?? {}).sort();
 const liveMessagesFor = tag => new Proxy({}, {
-  get: (_target, logicalKey) => liveMessageFor(tag, logicalKey),
+  get: (_target, logicalKey) => {
+    const entry = liveEntryFor(tag, logicalKey);
+    return (entry?.message ?? '').replace(/\$([A-Za-z0-9_@]+)\$/g, (whole, name) => {
+      const position = entry.placeholders?.[name]?.content.slice(1);
+      return position ? `%${position}$s` : whole;
+    });
+  },
 });
 
 test('every file has a role, and a role is what makes a file enter a gate', () => {
@@ -323,7 +329,7 @@ assert.ok(HTML_FILES.length >= 1, 'no markup was found at all');
 // The shape of a message id, in one place. The attribute gate asks whether a call names one of
 // these, and this set is what such a name is checked against — written twice, the two would
 // agree by coincidence until the day one of them was widened.
-const MESSAGE_KEY = 'ext\\.[A-Za-z0-9.]+';
+const MESSAGE_KEY = 'ext\\.[A-Za-z0-9_.]+';
 
 // One lexical event stream, with separate semantic projections. Reference discovery needs literal
 // values while call discovery must reject call-shaped strings and regular expressions; those are
@@ -686,7 +692,7 @@ const refuseArgumentMismatches = (file, rawSource, messages) => {
   }
   const table = rawSource.indexOf('const STATIC_TEXT_ARGS = {');
   if (table >= 0) {
-    for (const match of rawSource.slice(table).matchAll(/'(ext\.[A-Za-z0-9.]+)':\s*\(\)\s*=>\s*\[/g)) {
+    for (const match of rawSource.slice(table).matchAll(/'(ext\.[A-Za-z0-9_.]+)':\s*\(\)\s*=>\s*\[/g)) {
       const open = rawSource.indexOf('[', table + match.index + match[1].length);
       const parts = topLevelParts(rawSource, open);
       assert.ok(parts !== null, `${file}: the static arguments for ${match[1]} run off the end of the file`);
@@ -710,13 +716,13 @@ test('every call supplies arguments through its message, and the gate says so wh
   // catalogue or a call site quietly leaving the scan shows up as a smaller number.
   let readSites = 0;
   for (const file of SPEAKING_FILES) readSites += refuseArgumentMismatches(file, read(file), liveMessagesFor('en'));
-  // **253 argument-supplying sites are expected.** The count is
+  // **308 argument-supplying sites are expected.** The count is
   // derived from the source reader rather than a work-log claim: a call written inside a comment in
   // `i18n.js` must not enter the result, while a real zero-argument call must.
   // What matters more than the digit is
   // what it hid: a real zero-argument call could have been removed while the comment-shaped one
   // kept both the count and the arity result intact.
-  assert.equal(readSites, 253, `the scan read ${readSites} argument-supplying sites`);
+  assert.equal(readSites, 308, `the scan read ${readSites} argument-supplying sites`);
 
   const refused = (source, messages) => {
     try {
@@ -1642,6 +1648,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
       + 'their settings — it is theirs, and translating it would rename the button they named — or, '
       + 'while the marker of a press it refused is up, why, through the literal lookups in '
       + '`listSelectionNoticeText`',
+    "failureText(failureControls.close": 'the cached localized failure dismiss label',
     'listBatchBadgeLabel(result': 'the localized result label shared by a row badge title and aria label',
     'row.title': "GitHub's own row title, shown on the extension-owned list checkbox — it is page "
       + 'content rather than extension prose',
@@ -1663,6 +1670,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // set would stop noticing that one of two identical sites went away. Changing this list is a
   // reviewed edit: it says which attribute came or went, and what filled it.
   assert.deepEqual(found.map(([file, site]) => siteIdentity(file, site)).sort(), [
+    "content.js aria-label = failureText(failureControls.close",
     'content.js aria-label = listBatchBadgeLabel(result',
     'content.js aria-label = row.title',
     "content.js aria-label = tr('ext.claudeNote.caret'",
@@ -1692,7 +1700,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // and a change to the corpus is a red test rather than a sentence nobody re-derives.
   const pairs = found.map(([file, site]) => `${file} ${site.name}`);
   const repeated = pairs.filter(pair => pairs.filter(other => other === pair).length > 1);
-  assert.equal(repeated.length, 19, `${repeated.length} sites share a (file, attribute) pair`);
+  assert.equal(repeated.length, 20, `${repeated.length} sites share a (file, attribute) pair`);
   assert.equal(new Set(repeated).size, 3, 'the number of repeated (file, attribute) pairs moved');
   const identities = found.map(([file, site]) => siteIdentity(file, site));
   const sameValueToo = identities.filter(id => identities.filter(other => other === id).length > 1);

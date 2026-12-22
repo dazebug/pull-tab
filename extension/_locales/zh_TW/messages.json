@@ -922,5 +922,209 @@
   },
   "ext_d_replica_presetDescription_repoUpdateMain": {
     "message": "簽出已設定的 main 分支，接著只執行快轉 pull。"
+  },
+  "ext_failure_generic_title": {
+    "message": "無法啟動指令"
+  },
+  "ext_failure_unknown_title": {
+    "message": "無法確認指令是否已執行"
+  },
+  "ext_failure_iterm_automation_denied_title": {
+    "message": "Pull Tab 需要控制 iTerm2 的權限"
+  },
+  "ext_failure_terminal_missing_title": {
+    "message": "在這部 Mac 上找不到 $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_title": {
+    "message": "無法連線至 $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_title": {
+    "message": "$ARG1$ 的外部控制已關閉",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_warp_accessibility_required_title": {
+    "message": "Pull Tab 需要輔助使用權限"
+  },
+  "ext_failure_warp_helper_unavailable_title": {
+    "message": "無法準備向 Warp 傳送輸入"
+  },
+  "ext_failure_variable_missing_title": {
+    "message": "在此頁面上找不到 $ARG1$ 的值",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_variable_value_title": {
+    "message": "$ARG1$ 包含不支援的字元",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_command_title": {
+    "message": "無法執行此按鈕的指令"
+  },
+  "ext_failure_invalid_request_title": {
+    "message": "Pull Tab 無法處理要求"
+  },
+  "ext_failure_repo_directory_unusable_title": {
+    "message": "無法使用設定的儲存庫資料夾"
+  },
+  "ext_failure_app_shutting_down_title": {
+    "message": "Pull Tab 正在結束"
+  },
+  "ext_failure_deadline_exceeded_title": {
+    "message": "逾時，指令未傳送"
+  },
+  "ext_failure_batch_rejected_title": {
+    "message": "因其他項目有問題而未啟動"
+  },
+  "ext_failure_terminal_error_title": {
+    "message": "無法在 $ARG1$ 中啟動指令",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_app_unreachable_title": {
+    "message": "無法開啟 Pull Tab"
+  },
+  "ext_failure_native_host_missing_title": {
+    "message": "無法連線至 Pull Tab"
+  },
+  "ext_failure_extension_reloaded_title": {
+    "message": "Pull Tab 擴充功能已更新"
+  },
+  "ext_failure_page_changed_title": {
+    "message": "處理期間頁面已變更"
+  },
+  "ext_failure_button_changed_title": {
+    "message": "按鈕設定已變更"
+  },
+  "ext_failure_selection_changed_title": {
+    "message": "處理期間所選項目已變更"
+  },
+  "ext_failure_branch_missing_title": {
+    "message": "在此頁面上找不到分支名稱"
+  },
+  "ext_failure_list_variable_unavailable_title": {
+    "message": "指令使用了此清單中無法取得的值"
+  },
+  "ext_failure_generic_action": {
+    "message": "請再次按下按鈕。"
+  },
+  "ext_failure_deadline_exceeded_action": {
+    "message": "請再次按下按鈕。"
+  },
+  "ext_failure_terminal_error_action": {
+    "message": "請再次按下按鈕。"
+  },
+  "ext_failure_unknown_action": {
+    "message": "請先在 $ARG1$ 中確認。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_iterm_automation_denied_action": {
+    "message": "請允許權限，再按一次按鈕。"
+  },
+  "ext_failure_warp_accessibility_required_action": {
+    "message": "請允許權限，再按一次按鈕。"
+  },
+  "ext_failure_terminal_missing_action": {
+    "message": "請在 Pull Tab 設定中選擇另一個終端機，或安裝 $ARG1$。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_action": {
+    "message": "請開啟 $ARG1$ 視窗，再按一次按鈕。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_action": {
+    "message": "請在 Pull Tab 設定中查看開啟方式。"
+  },
+  "ext_failure_warp_helper_unavailable_action": {
+    "message": "請重新安裝 Pull Tab，再按一次按鈕。"
+  },
+  "ext_failure_variable_missing_action": {
+    "message": "請重新整理頁面，再按一次按鈕。"
+  },
+  "ext_failure_extension_reloaded_action": {
+    "message": "請重新整理頁面，再按一次按鈕。"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "請重新整理頁面，再按一次按鈕。"
+  },
+  "ext_failure_branch_missing_action": {
+    "message": "請重新整理頁面，再按一次按鈕。"
+  },
+  "ext_failure_invalid_variable_value_action": {
+    "message": "只能使用英文字母、數字和 - _ . /。"
+  },
+  "ext_failure_invalid_command_action": {
+    "message": "請在擴充功能選項中檢查按鈕指令和 Claude 輸入。"
+  },
+  "ext_failure_invalid_request_action": {
+    "message": "請更新應用程式和擴充功能，再按一次按鈕。"
+  },
+  "ext_failure_repo_directory_unusable_action": {
+    "message": "請在 Pull Tab 設定中重新選擇儲存庫資料夾。"
+  },
+  "ext_failure_app_shutting_down_action": {
+    "message": "請稍候，再按一次按鈕。"
+  },
+  "ext_failure_app_unreachable_action": {
+    "message": "請手動開啟 Pull Tab，再按一次按鈕。"
+  },
+  "ext_failure_native_host_missing_action": {
+    "message": "請先開啟一次 Pull Tab，再按一次按鈕。若尚未安裝，請先安裝。"
+  },
+  "ext_failure_page_changed_action": {
+    "message": "指令未傳送。請再次按下按鈕。"
+  },
+  "ext_failure_selection_changed_action": {
+    "message": "請確認所選項目，再按一次按鈕。"
+  },
+  "ext_failure_list_variable_unavailable_action": {
+    "message": "請在擴充功能選項中檢查按鈕指令。"
+  },
+  "ext_failure_terminal": {
+    "message": "終端機"
+  },
+  "ext_failure_close": {
+    "message": "關閉"
+  },
+  "ext_failure_settings": {
+    "message": "開啟 Pull Tab 設定"
+  },
+  "ext_failure_manual": {
+    "message": "請手動開啟 Pull Tab。"
   }
 }

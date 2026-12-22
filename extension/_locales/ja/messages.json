@@ -922,5 +922,209 @@
   },
   "ext_d_replica_presetDescription_repoUpdateMain": {
     "message": "設定済み main ブランチをチェックアウトし、fast-forward のみで pull します。"
+  },
+  "ext_failure_generic_title": {
+    "message": "コマンドを開始できませんでした"
+  },
+  "ext_failure_unknown_title": {
+    "message": "コマンドが実行されたか確認できませんでした"
+  },
+  "ext_failure_iterm_automation_denied_title": {
+    "message": "Pull Tab に iTerm2 の制御権限が必要です"
+  },
+  "ext_failure_terminal_missing_title": {
+    "message": "この Mac に $ARG1$ が見つかりません",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_title": {
+    "message": "$ARG1$ に接続できませんでした",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_title": {
+    "message": "$ARG1$ の外部制御が無効です",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_warp_accessibility_required_title": {
+    "message": "Pull Tab にアクセシビリティ権限が必要です"
+  },
+  "ext_failure_warp_helper_unavailable_title": {
+    "message": "Warp に入力を送る準備ができませんでした"
+  },
+  "ext_failure_variable_missing_title": {
+    "message": "このページに $ARG1$ の値が見つかりません",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_variable_value_title": {
+    "message": "$ARG1$ に使用できない文字が含まれています",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_command_title": {
+    "message": "このボタンのコマンドを実行できません"
+  },
+  "ext_failure_invalid_request_title": {
+    "message": "Pull Tab がリクエストを処理できませんでした"
+  },
+  "ext_failure_repo_directory_unusable_title": {
+    "message": "設定したリポジトリフォルダーを使用できません"
+  },
+  "ext_failure_app_shutting_down_title": {
+    "message": "Pull Tab は終了処理中です"
+  },
+  "ext_failure_deadline_exceeded_title": {
+    "message": "制限時間内にコマンドを送信できませんでした"
+  },
+  "ext_failure_batch_rejected_title": {
+    "message": "別の項目に問題があり開始しませんでした"
+  },
+  "ext_failure_terminal_error_title": {
+    "message": "$ARG1$ でコマンドを開始できませんでした",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_app_unreachable_title": {
+    "message": "Pull Tab を開けませんでした"
+  },
+  "ext_failure_native_host_missing_title": {
+    "message": "Pull Tab に接続できません"
+  },
+  "ext_failure_extension_reloaded_title": {
+    "message": "Pull Tab 拡張機能が更新されました"
+  },
+  "ext_failure_page_changed_title": {
+    "message": "処理中にページが変わりました"
+  },
+  "ext_failure_button_changed_title": {
+    "message": "ボタンの設定が変わりました"
+  },
+  "ext_failure_selection_changed_title": {
+    "message": "処理中に選択が変わりました"
+  },
+  "ext_failure_branch_missing_title": {
+    "message": "このページにブランチ名が見つかりません"
+  },
+  "ext_failure_list_variable_unavailable_title": {
+    "message": "コマンドに一覧では使えない値が含まれています"
+  },
+  "ext_failure_generic_action": {
+    "message": "ボタンをもう一度押してください。"
+  },
+  "ext_failure_deadline_exceeded_action": {
+    "message": "ボタンをもう一度押してください。"
+  },
+  "ext_failure_terminal_error_action": {
+    "message": "ボタンをもう一度押してください。"
+  },
+  "ext_failure_unknown_action": {
+    "message": "まず $ARG1$ で確認してください。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_iterm_automation_denied_action": {
+    "message": "権限を許可してから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_warp_accessibility_required_action": {
+    "message": "権限を許可してから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_terminal_missing_action": {
+    "message": "Pull Tab の設定で別のターミナルを選ぶか、$ARG1$ をインストールしてください。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_action": {
+    "message": "$ARG1$ のウインドウを開いてから、ボタンをもう一度押してください。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_action": {
+    "message": "有効にする方法は Pull Tab の設定で確認してください。"
+  },
+  "ext_failure_warp_helper_unavailable_action": {
+    "message": "Pull Tab を再インストールしてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_variable_missing_action": {
+    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_extension_reloaded_action": {
+    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_branch_missing_action": {
+    "message": "ページを再読み込みしてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_invalid_variable_value_action": {
+    "message": "英字、数字、- _ . / のみ使用できます。"
+  },
+  "ext_failure_invalid_command_action": {
+    "message": "拡張機能のオプションで、ボタンのコマンドと Claude 入力を確認してください。"
+  },
+  "ext_failure_invalid_request_action": {
+    "message": "アプリと拡張機能を更新してから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_repo_directory_unusable_action": {
+    "message": "Pull Tab の設定でリポジトリフォルダーを選び直してください。"
+  },
+  "ext_failure_app_shutting_down_action": {
+    "message": "少し待ってから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_app_unreachable_action": {
+    "message": "Pull Tab を手動で開いてから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_native_host_missing_action": {
+    "message": "Pull Tab を一度開いてから、ボタンをもう一度押してください。アプリがなければ先にインストールしてください。"
+  },
+  "ext_failure_page_changed_action": {
+    "message": "コマンドは送信されませんでした。ボタンをもう一度押してください。"
+  },
+  "ext_failure_selection_changed_action": {
+    "message": "選択を確認してから、ボタンをもう一度押してください。"
+  },
+  "ext_failure_list_variable_unavailable_action": {
+    "message": "拡張機能のオプションでボタンのコマンドを確認してください。"
+  },
+  "ext_failure_terminal": {
+    "message": "ターミナル"
+  },
+  "ext_failure_close": {
+    "message": "閉じる"
+  },
+  "ext_failure_settings": {
+    "message": "Pull Tab の設定を開く"
+  },
+  "ext_failure_manual": {
+    "message": "Pull Tab を手動で開いてください。"
   }
 }

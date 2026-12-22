@@ -549,14 +549,14 @@ test('every split button run goes through one function, held before its first aw
   assert.equal(count(run, 'drawingIdentityOn('), 0, 'the run computes a second identity');
   // Declared once, and entered from a body's click — header and list alike — and from a note's send
   assert.equal(count(source, 'runSplitButton('), 3);
-  assert.match(bodyOf(source, 'function splitButton('), /onUserClick\(body, \(\) => runSplitButton\(view, /);
+  assert.match(bodyOf(source, 'function splitButton('), /onUserClick\(body, event => \{/);
   assert.match(bodyOf(source, 'function submitNote('), /runSplitButton\(popover\.view, /);
   // And a split button's message leaves from one of two places, one per kind of message
   assert.equal(count(source, 'sendButtonMessage('), 2, 'declared once and called once');
   assert.equal(count(source, 'sendListBatchMessage('), 2, 'declared once and called once');
   assert.equal(count(source, 'chrome.runtime.sendMessage('), 2, 'a message leaves some other way');
-  assert.ok(bodyOf(source, 'async function sendButtonMessage(').includes('chrome.runtime.sendMessage('));
-  assert.ok(bodyOf(source, 'async function sendListBatchMessage(').includes('chrome.runtime.sendMessage('));
+  assert.ok(bodyOf(source, 'async function sendButtonMessage(').includes('sendExecutionMessage('));
+  assert.ok(bodyOf(source, 'async function sendListBatchMessage(').includes('sendExecutionMessage('));
 });
 
 test('a list button is a split button: its rows are read once as the run starts, before any await (lint)', () => {
@@ -712,7 +712,7 @@ test('a note is for the page its popover opened on, read once, and judged before
   assert.match(submit, /note: verdict\.note/);
   assert.match(submit, /target: popover\.target/);
   assert.doesNotMatch(submit, /location\.|pageTargetOfUrl/);
-  assert.doesNotMatch(bodyOf(source, 'async function runSplitButton('), /\.value\b|location\.|pageTargetOfUrl/);
+  assert.doesNotMatch(bodyOf(source, 'async function runSplitButton('), /\.value\b|pageTargetOfUrl/);
 });
 
 test('Enter sends only for a person and never mid-composition, and keys stop at the popover (lint)', () => {
@@ -720,10 +720,10 @@ test('Enter sends only for a person and never mid-composition, and keys stop at 
   const enter = open.slice(open.indexOf("input.addEventListener('keydown'"));
   const handler = enter.slice(0, enter.indexOf('});'));
   assert.ok(handler.includes("event.key !== 'Enter' || event.isComposing"), 'Enter is taken while composing');
-  const guarded = handler.indexOf('if (isUserGesture(event)) submitNote(popover);');
+  const guarded = handler.indexOf('if (isUserGesture(event)) submitNote(popover, true);');
   assert.ok(guarded !== -1 && count(handler, 'submitNote(') === 1, 'a synthetic Enter sends');
   assert.ok(open.includes("for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());"));
-  assert.match(open, /onUserClick\(send, \(\) => submitNote\(popover\)\)/);
+  assert.match(open, /onUserClick\(send, event => submitNote\(popover, event.detail === 0\)\)/);
 });
 
 test('a held Enter sends once: its repeats lose their default and send nothing, in the box and on the send button (lint)', () => {
@@ -736,7 +736,7 @@ test('a held Enter sends once: its repeats lose their default and send nothing, 
   const composing = handler.indexOf("if (event.key !== 'Enter' || event.isComposing) return;");
   const prevented = handler.indexOf('event.preventDefault();');
   const repeat = handler.indexOf('if (event.repeat) return;');
-  const sent = handler.indexOf('submitNote(popover)');
+  const sent = handler.indexOf('submitNote(popover, true)');
   // An Enter that ends an IME composition returns before the default is taken, so the page leaves that key
   // to the IME; only a key that got past it loses its default
   assert.ok(composing !== -1 && prevented > composing, 'an Enter that ends a composition loses its default');
@@ -764,7 +764,7 @@ test('every insert pass asks whether the page moved before it draws, so a move t
   // navigations reach an insert pass. The poll is what keeps passes coming — about every second in a
   // foreground tab, an interval rather than a deadline — and it is pinned here too.
   const source = content();
-  const insert = bodyOf(source, 'async function tryInsertButton(');
+  const insert = bodyOf(source, 'async function insertButtons(');
   const reconcile = insert.indexOf('onUrlChange();');
   assert.ok(reconcile !== -1, 'an insert pass does not ask whether the page moved');
   assert.ok(reconcile < insert.indexOf('forgetDetachedSplitButtons();') && reconcile < insert.indexOf('await '), 'the pass draws before it asks');
@@ -790,7 +790,7 @@ test('a pass that started on a page draws nothing once that page is gone: every 
   // The check reconciles first, so a move nothing has reported yet counts as well
   assert.ok(bodyOf(source, 'function pageChangedSince(').startsWith('function pageChangedSince(generation) {\n  onUrlChange();\n  return generation !== pageGeneration;\n}'), 'the page check does not reconcile, or compares something else');
   // The pass holds the generation of the page it has just reconciled to, before anything waits
-  const pass = bodyOf(source, 'async function tryInsertButton(');
+  const pass = bodyOf(source, 'async function insertButtons(');
   const held = pass.indexOf('  onUrlChange();\n  const generation = pageGeneration;\n');
   assert.ok(held !== -1 && held < pass.indexOf('await '), 'the pass holds no generation, or holds it before reconciling or after waiting');
   // After its first await it reads and draws nothing until the page is checked, and what it calls gets its generation
@@ -822,7 +822,7 @@ test('taking the buttons away takes the popover and the split buttons with them 
   const remove = bodyOf(source, 'function removeInsertedButtons(');
   assert.match(remove, /closeNotePopover\(\{ restoreFocus: false \}\)/);
   assert.match(remove, /\.\$\{SPLIT_BUTTON_CLASS\}/);
-  assert.match(bodyOf(source, 'async function tryInsertButton('), /forgetDetachedSplitButtons\(\)/);
+  assert.match(bodyOf(source, 'async function insertButtons('), /forgetDetachedSplitButtons\(\)/);
   assert.match(bodyOf(source, 'function forgetDetachedSplitButtons('), /closeNotePopover\(\{ restoreFocus: false \}\)/);
   assert.match(bodyOf(source, 'function onUrlChange('), /removeInsertedButtons\(\)/);
 });

@@ -1372,3 +1372,144 @@ function duplicateButton(buttons, index) {
   });
   return next;
 }
+
+const STATUS_GLYPH_PATHS = new Map([
+  ['success', 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM4 8l1-1 2 2 4-4 1 1-5 5Z'],
+  ['warning', 'M7.1 2.5a1 1 0 0 1 1.8 0l6.3 10.3a1 1 0 0 1-.9 1.5H1.7a1 1 0 0 1-.9-1.5Z M7.25 5.5h1.5v4h-1.5Z M7.25 11h1.5v1.5h-1.5Z'],
+  ['error', 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM5 6l1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2Z'],
+]);
+
+const FAILURE_SETTINGS_CODES = new Set([
+  'iterm_automation_denied', 'terminal_missing', 'terminal_control_denied',
+  'warp_accessibility_required', 'warp_helper_unavailable', 'repo_directory_unusable',
+]);
+
+const FAILURE_COPY = new Map([
+  ['generic', {
+    title: () => tr('ext.failure.generic.title'),
+    action: () => tr('ext.failure.generic.action'),
+  }],
+  ['unknown', {
+    title: () => tr('ext.failure.unknown.title'),
+    action: name => tr('ext.failure.unknown.action', name),
+  }],
+  ['iterm_automation_denied', {
+    title: () => tr('ext.failure.iterm_automation_denied.title'),
+    action: () => tr('ext.failure.iterm_automation_denied.action'),
+  }],
+  ['terminal_missing', {
+    title: name => tr('ext.failure.terminal_missing.title', name),
+    action: name => tr('ext.failure.terminal_missing.action', name),
+  }],
+  ['terminal_unreachable', {
+    title: name => tr('ext.failure.terminal_unreachable.title', name),
+    action: name => tr('ext.failure.terminal_unreachable.action', name),
+  }],
+  ['terminal_control_denied', {
+    title: name => tr('ext.failure.terminal_control_denied.title', name),
+    action: () => tr('ext.failure.terminal_control_denied.action'),
+  }],
+  ['warp_accessibility_required', {
+    title: () => tr('ext.failure.warp_accessibility_required.title'),
+    action: () => tr('ext.failure.warp_accessibility_required.action'),
+  }],
+  ['warp_helper_unavailable', {
+    title: () => tr('ext.failure.warp_helper_unavailable.title'),
+    action: () => tr('ext.failure.warp_helper_unavailable.action'),
+  }],
+  ['variable_missing', {
+    title: name => tr('ext.failure.variable_missing.title', name),
+    action: () => tr('ext.failure.variable_missing.action'),
+  }],
+  ['invalid_variable_value', {
+    title: name => tr('ext.failure.invalid_variable_value.title', name),
+    action: () => tr('ext.failure.invalid_variable_value.action'),
+  }],
+  ['invalid_command', {
+    title: () => tr('ext.failure.invalid_command.title'),
+    action: () => tr('ext.failure.invalid_command.action'),
+  }],
+  ['invalid_request', {
+    title: () => tr('ext.failure.invalid_request.title'),
+    action: () => tr('ext.failure.invalid_request.action'),
+  }],
+  ['repo_directory_unusable', {
+    title: () => tr('ext.failure.repo_directory_unusable.title'),
+    action: () => tr('ext.failure.repo_directory_unusable.action'),
+  }],
+  ['app_shutting_down', {
+    title: () => tr('ext.failure.app_shutting_down.title'),
+    action: () => tr('ext.failure.app_shutting_down.action'),
+  }],
+  ['deadline_exceeded', {
+    title: () => tr('ext.failure.deadline_exceeded.title'),
+    action: () => tr('ext.failure.deadline_exceeded.action'),
+  }],
+  ['batch_rejected', {
+    title: () => tr('ext.failure.batch_rejected.title'),
+  }],
+  ['terminal_error', {
+    title: name => tr('ext.failure.terminal_error.title', name),
+    action: () => tr('ext.failure.terminal_error.action'),
+  }],
+  ['app_unreachable', {
+    title: () => tr('ext.failure.app_unreachable.title'),
+    action: () => tr('ext.failure.app_unreachable.action'),
+  }],
+  ['native_host_missing', {
+    title: () => tr('ext.failure.native_host_missing.title'),
+    action: () => tr('ext.failure.native_host_missing.action'),
+  }],
+  ['extension_reloaded', {
+    title: () => tr('ext.failure.extension_reloaded.title'),
+    action: () => tr('ext.failure.extension_reloaded.action'),
+  }],
+  ['page_changed', {
+    title: () => tr('ext.failure.page_changed.title'),
+    action: () => tr('ext.failure.page_changed.action'),
+  }],
+  ['button_changed', {
+    title: () => tr('ext.failure.button_changed.title'),
+    action: () => tr('ext.failure.button_changed.action'),
+  }],
+  ['selection_changed', {
+    title: () => tr('ext.failure.selection_changed.title'),
+    action: () => tr('ext.failure.selection_changed.action'),
+  }],
+  ['branch_missing', {
+    title: () => tr('ext.failure.branch_missing.title'),
+    action: () => tr('ext.failure.branch_missing.action'),
+  }],
+  ['list_variable_unavailable', {
+    title: () => tr('ext.failure.list_variable_unavailable.title'),
+    action: () => tr('ext.failure.list_variable_unavailable.action'),
+  }],
+  ['note_rejected', {
+    title: () => tr('ext.claudeNote.failed'),
+  }],
+  ['selection_empty', {
+    title: () => tr('ext.list.batch.selection.empty'),
+  }],
+  ['selection_limit', {
+    title: () => tr('ext.list.batch.selection.tooMany', MAX_BATCH_ITEMS + 1, MAX_BATCH_ITEMS),
+  }],
+]);
+
+function failurePresentation(failure) {
+  const unknown = failure.command_not_sent !== true || failure.failure_code === 'app_reply_lost';
+  const terminal = typeof failure.terminal_name === 'string' && failure.terminal_name || null;
+  const variable = typeof failure.variable_name === 'string' && failure.variable_name
+    ? `{${failure.variable_name}}` : null;
+  let code = unknown ? 'unknown' : failure.failure_code;
+  if (!FAILURE_COPY.has(code) || code === 'unknown' && !unknown ||
+      (!variable && (code === 'variable_missing' || code === 'invalid_variable_value'))) {
+    code = 'generic';
+  }
+  return {
+    ...FAILURE_COPY.get(code),
+    glyph: unknown ? 'warning' : 'error',
+    terminal, variable,
+    settings: FAILURE_SETTINGS_CODES.has(code),
+    raw: ['unknown', 'generic', 'terminal_error', 'invalid_command'].includes(code),
+  };
+}

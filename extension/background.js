@@ -26,7 +26,7 @@ function getBranchAndMainFromDOM(branchLinkSelector) {
   // check is only as good as what it is given (`pageTargetOfUrl` in defaults.js).
   const href = location.href;
   const match = location.pathname.match(/^\/([^/]+\/[^/]+)\/pull\/\d+/);
-  if (!match) return null;
+  if (!match) return { href };
 
   // Base first, head second, in document order; the hidden copy of the pair comes after them
   const [baseLink, headLink] = [...document.querySelectorAll(branchLinkSelector)].filter(link => {
@@ -107,7 +107,7 @@ async function detectDefaultBranch(tab, owner, repo, clicked) {
     read = results[0]?.result;
   } catch (error) {
     console.error('Could not detect default branch:', error);
-    return null;
+    throw localFailure(PAGE_CHANGED_ERROR, 'page_changed');
   }
   // Outside the catch: a page that moved is a refusal, not a detection failure to shrug off
   assertSamePage(clicked, read?.href);
@@ -197,7 +197,7 @@ function noteOfClick(message) {
 // gate below cannot answer — that the number and the branch belong together — so the two are not
 // alternatives.
 function assertSamePage(clicked, href) {
-  if (!sameTarget(clicked, pageTargetOfUrl(href))) throw new Error(PAGE_CHANGED_ERROR);
+  if (!sameTarget(clicked, pageTargetOfUrl(href))) throw localFailure(PAGE_CHANGED_ERROR, 'page_changed');
 }
 
 // Read the page's own idea of where it is. `chrome.scripting` injects this on its own, so it cannot
@@ -228,9 +228,9 @@ async function assertRequestIsCoherent(tab, { clicked, source }) {
     });
     current = pageTargetOfUrl(results[0]?.result ?? '');
   } catch {
-    throw new Error(PAGE_CHANGED_ERROR); // the tab is gone, or we can no longer reach it
+    throw localFailure(PAGE_CHANGED_ERROR, 'page_changed'); // the tab is gone, or we can no longer reach it
   }
-  if (!requestIsCoherent({ clicked, source, current })) throw new Error(PAGE_CHANGED_ERROR);
+  if (!requestIsCoherent({ clicked, source, current })) throw localFailure(PAGE_CHANGED_ERROR, 'page_changed');
 }
 
 // The worker's second read must be self-contained: chrome.scripting serializes only this function
@@ -333,51 +333,71 @@ function readListSelectionFromPage(expected) {
 // fingerprint was just compared against.
 async function clickedButton(kind, index, shown, note) {
   const button = (await loadButtons(kind))[index];
-  if (!button) throw new Error(`Button index ${index} not found`);
-  if (!clickMatchesWhatWasShown(button, shown)) throw new Error(BUTTON_CHANGED_ERROR);
-  if (note !== undefined && !buttonTakesClaudeNote(button)) throw new Error(CLAUDE_NOTE_NOT_TAKEN_ERROR);
+  if (!button) throw localFailure(`Button index ${index} not found`, 'button_changed');
+  if (!clickMatchesWhatWasShown(button, shown)) throw localFailure(BUTTON_CHANGED_ERROR, 'button_changed');
+  if (note !== undefined && !buttonTakesClaudeNote(button)) throw localFailure(CLAUDE_NOTE_NOT_TAKEN_ERROR, 'note_rejected');
   return button;
+}
+
+function localFailure(error, failure_code) {
+  return { success: false, error, failure_code, command_not_sent: true };
+}
+
+function failureErrorText(error) {
+  return typeof error?.message === 'string' ? error.message
+    : typeof error === 'string' ? error : 'Unexpected error';
+}
+
+function nativeFailure(error) {
+  if (error === 'Specified native messaging host not found.' ||
+      error === 'Access to the specified native messaging host is forbidden.') {
+    return localFailure(error, 'native_host_missing');
+  }
+  return { success: false, error, failure_code: 'app_reply_lost' };
+}
+
+function workerFailure(error) {
+  return error?.success === false ? error : { success: false, error: failureErrorText(error), command_not_sent: true };
 }
 
 // Hand one command to the app and interpret only the command outcome. Locale metadata may still be
 // present while an old app overlaps, but this extension neither records nor forwards it: Chrome
 // owns the extension language.
-async function sendToNativeHost(message) {
+async function exchangeNativeExecution(message, batch) {
   let response;
   try {
     response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, message);
   } catch (error) {
     console.log('Native host error:', error);
-    throw error;
+    throw nativeFailure(failureErrorText(error));
   }
-  console.log('Native host response:', response);
-  const verdict = nativeOutcome(response);
-  if (verdict.failed) throw new Error(verdict.error);
-  return verdict.response;
-}
 
-// Unlike the single-command path, an app-level `{success:false, items:[...]}` is a normal batch
-// response. Only a missing or malformed native envelope is a transport failure at this boundary.
-function batchNativeOutcome(response) {
-  if (!response || typeof response !== 'object' || Array.isArray(response) ||
-      typeof response.success !== 'boolean') {
-    return { failed: true, error: 'native host returned no result' };
-  }
-  return { failed: false, response };
-}
-
-async function sendBatchToNativeHost(message) {
-  let response;
+  let failure;
   try {
-    response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, message);
+    console.log('Native host response:', response);
+    if (!response || typeof response !== 'object' || Array.isArray(response) ||
+        typeof response.success !== 'boolean') {
+      failure = { success: false, error: 'native host returned no result', failure_code: 'app_reply_lost' };
+    } else if (batch || response.success) {
+      return response;
+    } else {
+      failure = { success: false, error: nativeOutcome(response).error };
+      for (const key of ['failure_code', 'command_not_sent', 'terminal_name', 'variable_name']) {
+        if (Object.hasOwn(response, key)) failure[key] = response[key];
+      }
+    }
   } catch (error) {
-    console.log('Native host error:', error);
-    throw error;
+    throw { success: false, error: failureErrorText(error), failure_code: 'app_reply_lost' };
   }
-  console.log('Native host response:', response);
-  const verdict = batchNativeOutcome(response);
-  if (verdict.failed) throw new Error(verdict.error);
-  return verdict.response;
+  throw failure;
+}
+
+function sendToNativeHost(message) {
+  return exchangeNativeExecution(message, false);
+}
+
+function sendBatchToNativeHost(message) {
+  return exchangeNativeExecution(message, true);
 }
 
 // Run a single button — variable substitution and claude input delivery are the app's job, so we
@@ -410,23 +430,28 @@ async function runButton(button, variables, page, note) {
 // Run a custom command (PR page). The executors take the click's judged note last; the extension-icon
 // path calls them without one.
 async function executeCommand(tab, buttonIndex, shown, clicked, note) {
-  const target = parseGitHubUrl(tab.url);
-  if (target?.kind !== 'pr') throw new Error('Not a GitHub PR page');
+  const target = parseGitHubUrl(tab?.url);
+  if (target?.kind !== 'pr') throw localFailure('Not a GitHub PR page', 'page_changed');
 
   const button = await clickedButton('pr', buttonIndex, shown, note);
 
   // Extract the branch and the base branch from the DOM
-  const results = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: getBranchAndMainFromDOM,
-    args: [PR_BRANCH_LINK_SELECTOR],
-  });
+  let results;
+  try {
+    results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: getBranchAndMainFromDOM,
+      args: [PR_BRANCH_LINK_SELECTOR],
+    });
+  } catch {
+    throw localFailure(PAGE_CHANGED_ERROR, 'page_changed');
+  }
 
   const domResult = results[0]?.result;
-  if (!domResult?.branch) throw new Error('Could not extract branch name');
   // The authoritative check: the branch below and the number above have to describe one page, and
   // this is the page the branch was actually read from, origin included
-  assertSamePage(clicked, domResult.href);
+  if (domResult?.href) assertSamePage(clicked, domResult.href);
+  if (!domResult?.branch) throw localFailure('Could not extract branch name', 'branch_missing');
 
   const main = await resolveMainBranch(target.repo, domResult.detectedMain);
 
@@ -453,8 +478,8 @@ async function executeCommand(tab, buttonIndex, shown, clicked, note) {
 // variables isn't passed — if a template uses one, the app rejects it with
 // "Variable {branch} not provided"
 async function executeIssueCommand(tab, buttonIndex, shown, clicked, note) {
-  const target = parseGitHubUrl(tab.url);
-  if (target?.kind !== 'issue') throw new Error('Not a GitHub issue page');
+  const target = parseGitHubUrl(tab?.url);
+  if (target?.kind !== 'issue') throw localFailure('Not a GitHub issue page', 'page_changed');
 
   const button = await clickedButton('issue', buttonIndex, shown, note);
 
@@ -475,8 +500,8 @@ async function executeIssueCommand(tab, buttonIndex, shown, clicked, note) {
 // number, so only {repo}, {owner}, and {main} are passed
 async function executeRepoCommand(tab, buttonIndex, shown, clicked, note) {
   // Repository buttons are also attached to the header of PR and issue pages, so don't check kind
-  const target = parseGitHubUrl(tab.url);
-  if (!target) throw new Error('Not a GitHub repo page');
+  const target = parseGitHubUrl(tab?.url);
+  if (!target) throw localFailure('Not a GitHub repo page', 'page_changed');
 
   const button = await clickedButton('repo', buttonIndex, shown, note);
 
@@ -498,18 +523,24 @@ function listBatchSelectionError(verdict) {
   return LIST_BATCH_SELECTION_ERRORS[verdict.error] || 'List selection is invalid.';
 }
 
+function listSelectionFailure(verdict) {
+  const code = verdict.error === 'empty' ? 'selection_empty'
+    : verdict.error === 'too-many' ? 'selection_limit' : 'invalid_request';
+  return localFailure(listBatchSelectionError(verdict), code);
+}
+
 async function executeListBatch(tab, buttonIndex, shown, clicked, selected, note) {
   const target = parseGitHubUrl(tab?.url);
   if (target?.kind !== 'pr-list' && target?.kind !== 'issue-list') {
-    throw new Error('Not a GitHub list page');
+    throw localFailure('Not a GitHub list page', 'page_changed');
   }
 
   const snapshotVerdict = validateListBatchSelection(selected);
-  if (!snapshotVerdict.valid) throw new Error(listBatchSelectionError(snapshotVerdict));
+  if (!snapshotVerdict.valid) throw listSelectionFailure(snapshotVerdict);
 
   const button = await clickedButton(target.kind, buttonIndex, shown, note);
   if (!buttonUsesAllowedVariables(target.kind, button)) {
-    throw new Error(LIST_BUTTON_VARIABLE_ERROR);
+    throw localFailure(LIST_BUTTON_VARIABLE_ERROR, 'list_variable_unavailable');
   }
 
   const expectedKind = target.kind === 'pr-list' ? 'pr' : 'issue';
@@ -522,18 +553,18 @@ async function executeListBatch(tab, buttonIndex, shown, clicked, selected, note
     });
     current = results[0]?.result;
   } catch {
-    throw new Error(PAGE_CHANGED_ERROR);
+    throw localFailure(PAGE_CHANGED_ERROR, 'page_changed');
   }
 
   assertSamePage(clicked, current?.href);
   const itemKeys = (current?.selected || []).map(row => row?.key).filter(key => typeof key === 'string');
   const currentVerdict = validateListBatchSelection(current?.selected);
   if (!currentVerdict.valid || !sameListSelectionKeys(selected, current.selected)) {
-    throw new Error(LIST_SELECTION_CHANGED_ERROR);
+    throw localFailure(LIST_SELECTION_CHANGED_ERROR, 'selection_changed');
   }
 
   const items = buildListBatchItems(target, current.selected);
-  if (!items) throw new Error(LIST_SELECTION_CHANGED_ERROR);
+  if (!items) throw localFailure(LIST_SELECTION_CHANGED_ERROR, 'selection_changed');
   const message = buildListBatchRequest(button, items, note);
 
   // The final page check is deliberately the last await before the native hand-off.
@@ -582,7 +613,7 @@ function iconRunKind(kind) {
 // Extension icon click handler → run the first button for this page (repository buttons when it is
 // neither a PR nor an issue)
 chrome.action.onClicked.addListener(async (tab) => {
-  const target = parseGitHubUrl(tab.url);
+  const target = parseGitHubUrl(tab?.url);
   if (!target || !await isRepoPage(tab, target.owner, target.repo)) {
     console.log('Not a GitHub repository page');
     return;
@@ -602,6 +633,18 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
+async function openNativeSettings(failureCode) {
+  try {
+    const response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, {
+      action: 'open_settings', failure_code: failureCode,
+    });
+    const verdict = nativeOutcome(response);
+    return verdict.failed ? { success: false, error: verdict.error } : { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
 // Receive messages from content.js
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // A message is an arbitrary value — `null` reaches here, and reading `.action` off it throws
@@ -610,38 +653,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // truthiness check and fail as "not a function" one line later.
   if (typeof message?.action !== 'string') return;
 
+  if (message.action === 'open_settings') {
+    if (message.isUserGesture !== true || !FAILURE_SETTINGS_CODES.has(message.failure_code)) {
+      sendResponse({ success: false, error: 'Invalid settings request.' });
+      return;
+    }
+    openNativeSettings(message.failure_code).then(sendResponse);
+    return true;
+  }
+
   if (message.action === LIST_BATCH_ACTION) {
     if (!validateListBatchResultKeyProtocol(message)) {
-      sendResponse({ success: false, error: 'Unsupported list batch protocol.' });
+      sendResponse(localFailure('Unsupported list batch protocol.', 'invalid_request'));
       return;
     }
     if (!Number.isInteger(message.buttonIndex)) {
-      sendResponse({ success: false, error: 'Invalid list batch button index.' });
+      sendResponse(localFailure('Invalid list batch button index.', 'invalid_request'));
       return;
     }
     if (typeof message.shown !== 'string') {
-      sendResponse({ success: false, error: 'Invalid list batch button fingerprint.' });
+      sendResponse(localFailure('Invalid list batch button fingerprint.', 'invalid_request'));
       return;
     }
     if (!isPageTarget(message.target)) {
-      sendResponse({ success: false, error: 'Invalid list batch page target.' });
+      sendResponse(localFailure('Invalid list batch page target.', 'invalid_request'));
       return;
     }
     const snapshotVerdict = validateListBatchSelection(message.selected);
     if (!snapshotVerdict.valid) {
-      sendResponse({ success: false, error: listBatchSelectionError(snapshotVerdict) });
+      sendResponse(listSelectionFailure(snapshotVerdict));
       return;
     }
     const batchNote = noteOfClick(message);
     if (batchNote.error) {
-      sendResponse({ success: false, error: batchNote.error });
+      sendResponse(localFailure(batchNote.error, 'note_rejected'));
       return;
     }
 
     executeListBatch(sender.tab, message.buttonIndex, message.shown, message.target, message.selected, batchNote.note)
       .then(({ batch, itemKeys }) => sendResponse({ success: true, batch, itemKeys }))
       .catch((error) => {
-        sendResponse({ success: false, error: error.message });
+        sendResponse(workerFailure(error));
       });
     return true;
   }
@@ -649,25 +701,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const kind = Object.hasOwn(ACTION_KIND, message.action) ? ACTION_KIND[message.action] : null;
   if (!kind) return;
   // The index picks a button out of an array; anything that is not one is not a request we can serve
-  if (!Number.isInteger(message.buttonIndex)) return;
+  if (!Number.isInteger(message.buttonIndex)) {
+    sendResponse(localFailure('Invalid button index.', 'invalid_request'));
+    return;
+  }
   // A click from a page always says which button it drew. Only the extension-icon path may omit it,
   // and that one never comes through here.
-  if (typeof message.shown !== 'string') return;
+  if (typeof message.shown !== 'string') {
+    sendResponse(localFailure('Invalid button fingerprint.', 'invalid_request'));
+    return;
+  }
   // And which page it was clicked on. A message without one cannot be checked against anything —
   // which is not the same as passing the check, and used to be treated as if it were.
-  if (!isPageTarget(message.target)) return;
+  if (!isPageTarget(message.target)) {
+    sendResponse(localFailure('Invalid page target.', 'invalid_request'));
+    return;
+  }
   // A note is judged here, before the first await, and refused out loud: the click was a real
   // request, only its note was not
   const clickNote = noteOfClick(message);
   if (clickNote.error) {
-    sendResponse({ success: false, error: clickNote.error });
+    sendResponse(localFailure(clickNote.error, 'note_rejected'));
     return;
   }
 
   RUN_BY_KIND[kind](sender.tab, message.buttonIndex, message.shown, message.target, clickNote.note).then(() => {
     sendResponse({ success: true });
   }).catch((error) => {
-    sendResponse({ success: false, error: error.message });
+    sendResponse(workerFailure(error));
   });
   return true; // return true to respond asynchronously
 });

@@ -922,5 +922,209 @@
   },
   "ext_d_replica_presetDescription_repoUpdateMain": {
     "message": "Check out the configured main branch, then pull with fast-forward only."
+  },
+  "ext_failure_generic_title": {
+    "message": "Start failed"
+  },
+  "ext_failure_unknown_title": {
+    "message": "Could not confirm whether the command ran"
+  },
+  "ext_failure_iterm_automation_denied_title": {
+    "message": "Pull Tab needs permission to control iTerm2"
+  },
+  "ext_failure_terminal_missing_title": {
+    "message": "Could not find $ARG1$ on this Mac",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_title": {
+    "message": "Could not connect to $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_title": {
+    "message": "External control is disabled in $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_warp_accessibility_required_title": {
+    "message": "Pull Tab needs Accessibility permission"
+  },
+  "ext_failure_warp_helper_unavailable_title": {
+    "message": "Could not prepare to send input to Warp"
+  },
+  "ext_failure_variable_missing_title": {
+    "message": "Could not find $ARG1$ on this page",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_variable_value_title": {
+    "message": "$ARG1$ contains unsupported characters",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_invalid_command_title": {
+    "message": "Could not run this button’s command"
+  },
+  "ext_failure_invalid_request_title": {
+    "message": "Pull Tab could not process the request"
+  },
+  "ext_failure_repo_directory_unusable_title": {
+    "message": "The configured repository folder is unusable"
+  },
+  "ext_failure_app_shutting_down_title": {
+    "message": "Pull Tab is shutting down"
+  },
+  "ext_failure_deadline_exceeded_title": {
+    "message": "Time ran out before the command was sent"
+  },
+  "ext_failure_batch_rejected_title": {
+    "message": "Skipped because another item failed validation"
+  },
+  "ext_failure_terminal_error_title": {
+    "message": "Could not start the command in $ARG1$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_app_unreachable_title": {
+    "message": "Could not open Pull Tab"
+  },
+  "ext_failure_native_host_missing_title": {
+    "message": "Could not connect to Pull Tab"
+  },
+  "ext_failure_extension_reloaded_title": {
+    "message": "The Pull Tab extension was updated"
+  },
+  "ext_failure_page_changed_title": {
+    "message": "The page changed during the request"
+  },
+  "ext_failure_button_changed_title": {
+    "message": "The button settings changed"
+  },
+  "ext_failure_selection_changed_title": {
+    "message": "The selection changed during the request"
+  },
+  "ext_failure_branch_missing_title": {
+    "message": "Could not find the branch name on this page"
+  },
+  "ext_failure_list_variable_unavailable_title": {
+    "message": "The command needs a value unavailable on this list"
+  },
+  "ext_failure_generic_action": {
+    "message": "Press the button again."
+  },
+  "ext_failure_deadline_exceeded_action": {
+    "message": "Press the button again."
+  },
+  "ext_failure_terminal_error_action": {
+    "message": "Press the button again."
+  },
+  "ext_failure_unknown_action": {
+    "message": "Check $ARG1$ first.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_iterm_automation_denied_action": {
+    "message": "Grant permission, then press the button again."
+  },
+  "ext_failure_warp_accessibility_required_action": {
+    "message": "Grant permission, then press the button again."
+  },
+  "ext_failure_terminal_missing_action": {
+    "message": "Choose another terminal in Pull Tab settings or install $ARG1$.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_unreachable_action": {
+    "message": "Open a $ARG1$ window, then press the button again.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_failure_terminal_control_denied_action": {
+    "message": "See Pull Tab settings for how to enable it."
+  },
+  "ext_failure_warp_helper_unavailable_action": {
+    "message": "Reinstall Pull Tab, then press the button again."
+  },
+  "ext_failure_variable_missing_action": {
+    "message": "Reload the page, then press the button again."
+  },
+  "ext_failure_extension_reloaded_action": {
+    "message": "Reload the page, then press the button again."
+  },
+  "ext_failure_button_changed_action": {
+    "message": "Reload the page, then press the button again."
+  },
+  "ext_failure_branch_missing_action": {
+    "message": "Reload the page, then press the button again."
+  },
+  "ext_failure_invalid_variable_value_action": {
+    "message": "Use only English letters, digits, and - _ . / characters."
+  },
+  "ext_failure_invalid_command_action": {
+    "message": "Check the button’s command and Claude inputs in extension options."
+  },
+  "ext_failure_invalid_request_action": {
+    "message": "Update the app and extension, then press the button again."
+  },
+  "ext_failure_repo_directory_unusable_action": {
+    "message": "Choose the repository folder again in Pull Tab settings."
+  },
+  "ext_failure_app_shutting_down_action": {
+    "message": "Wait a moment, then press the button again."
+  },
+  "ext_failure_app_unreachable_action": {
+    "message": "Open Pull Tab manually, then press the button again."
+  },
+  "ext_failure_native_host_missing_action": {
+    "message": "Open Pull Tab once, then press the button again. Install the app if needed."
+  },
+  "ext_failure_page_changed_action": {
+    "message": "The command was not sent. Press the button again."
+  },
+  "ext_failure_selection_changed_action": {
+    "message": "Check the selection and press the button again."
+  },
+  "ext_failure_list_variable_unavailable_action": {
+    "message": "Check the button’s command in extension options."
+  },
+  "ext_failure_terminal": {
+    "message": "the terminal"
+  },
+  "ext_failure_close": {
+    "message": "Close"
+  },
+  "ext_failure_settings": {
+    "message": "Open Pull Tab Settings"
+  },
+  "ext_failure_manual": {
+    "message": "Open Pull Tab manually."
   }
 }
