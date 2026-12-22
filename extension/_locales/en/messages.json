@@ -10,11 +10,8 @@
     "message": "Run commands in your terminal (iTerm2/WezTerm/Warp/cmux/Rex) from GitHub PR, issue, and repository pages",
     "description": "The one-line description Chrome shows next to the name."
   },
-  "ext_button_addInput": {
-    "message": "+ Add Input"
-  },
   "ext_button_addOverride": {
-    "message": "+ Add Override"
+    "message": "Add an exception"
   },
   "ext_button_export": {
     "message": "Export (JSON)"
@@ -47,10 +44,7 @@
     "message": "Accept settings from the other device and discard your unsaved changes?"
   },
   "ext_d_shell_acceptLatest": {
-    "message": "Accept latest"
-  },
-  "ext_d_shell_deferred": {
-    "message": "Your current settings are still here. You can accept the other device’s settings later."
+    "message": "Load the latest settings"
   },
   "ext_d_shell_discard": {
     "message": "Discard changes"
@@ -61,20 +55,11 @@
   "ext_d_shell_keepEditing": {
     "message": "Keep editing"
   },
-  "ext_d_shell_later": {
-    "message": "Later"
-  },
   "ext_d_shell_migrationTitle": {
     "message": "Preset update review"
   },
-  "ext_d_shell_reload": {
-    "message": "Reload"
-  },
-  "ext_d_shell_reloadFailed": {
-    "message": "Settings could not be reloaded. Your current edits are still here."
-  },
   "ext_d_shell_resetConfirm": {
-    "message": "Replace the current edits with the default presets and clear repository overrides? Nothing is saved until you press $ARG1$.",
+    "message": "Replace the current edits with the default presets and clear repository exceptions? Nothing is saved until you press $ARG1$.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -92,15 +77,6 @@
   },
   "ext_d_shell_stale": {
     "message": "Settings changed on another device."
-  },
-  "ext_d_shell_staleHelp": {
-    "message": "Your unsaved edits stay on this page. Reload applies the latest settings only when there are no unsaved edits. To save your edits after another device changed settings, accept the latest settings, reapply your edits, then Save."
-  },
-  "ext_d_shell_waiting": {
-    "message": "Waiting for settings…"
-  },
-  "ext_d_shell_saved": {
-    "message": "Saved"
   },
   "ext_card_delete": {
     "message": "Delete"
@@ -198,7 +174,12 @@
     "message": "Already saving — one moment."
   },
   "ext_error_saveConflict": {
-    "message": "Your settings were not saved because they changed on another device. Your edits remain here. Reload applies the latest settings only when there are no unsaved edits. To save your edits, accept the latest settings, reapply your edits, then Save."
+    "message": "Not saved, because the settings changed on another device. Your edits are still on this page. Press $ARG1$, then make your edits again and save.",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   },
   "ext_error_saveLoading": {
     "message": "Settings are being re-read — press $ARG1$ again in a moment.",
@@ -247,23 +228,14 @@
   "ext_export_nothingSaved": {
     "message": "No settings have been saved yet. Save first, then export."
   },
-  "ext_field_claudeInput_placeholder": {
-    "message": "!gh issue view {number}, or: summarize this issue"
-  },
   "ext_field_claudeInputs": {
-    "message": "claude inputs"
-  },
-  "ext_field_claudeInputs_help": {
-    "message": "— delivered in order; <code>!</code> lines run in claude's shell mode"
-  },
-  "ext_field_claudeInputs_hint": {
-    "message": "<code>!</code> lines are typed into claude's shell mode so they really run as commands — consecutive ones go in as a single line joined with <code>;</code>, each behind a banner. On Warp that typing needs the Accessibility permission. A single plain-text input, with nothing else in the list, skips typing entirely and becomes claude's opening message — that additionally needs the command to end in a bare <code>claude</code>."
+    "message": "Claude inputs"
   },
   "ext_field_claudeInputs_warn": {
     "message": "The command doesn't start claude, so these inputs won't be delivered"
   },
   "ext_field_command": {
-    "message": "command"
+    "message": "Command"
   },
   "ext_field_defaultMain": {
     "message": "Default"
@@ -272,7 +244,7 @@
     "message": "Button text"
   },
   "ext_field_tooltip": {
-    "message": "Description"
+    "message": "Description on hover"
   },
   "ext_header_options": {
     "message": "options"
@@ -350,42 +322,19 @@
   "ext_migration_badge": {
     "message": "Your saved buttons predate the current presets — review"
   },
-  "ext_d_editor_title": {
-    "message": "Edit button"
-  },
   "ext_d_editor_close": {
     "message": "Close editor"
   },
-  "ext_d_editor_variableInsert": {
-    "message": "Insert $ARG1$ at the cursor.",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_moveEarlier": {
-    "message": "Move earlier"
-  },
-  "ext_d_editor_moveLater": {
-    "message": "Move later"
-  },
   "ext_d_editor_replacePreset": {
-    "message": "Replace with preset…"
+    "message": "Replace with a preset"
   },
   "ext_d_editor_confirmReplace": {
-    "message": "Replace this customized command with the “$ARG1$” preset? The current command will be replaced.",
+    "message": "This button's changes will be lost. Replace it with the $ARG1$ preset?",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
-  },
-  "ext_d_editor_confirm": {
-    "message": "Replace command"
-  },
-  "ext_d_editor_cancel": {
-    "message": "Keep command"
   },
   "ext_d_editor_cannotUpdate": {
     "message": "Could not update this button."
@@ -394,18 +343,10 @@
     "message": "This button kind has reached its button limit."
   },
   "ext_d_editor_deleteUnavailable": {
-    "message": "Each GitHub location needs at least one button."
+    "message": "Each place needs at least one button."
   },
   "ext_d_editor_inputLimit": {
     "message": "Maximum $ARG1$ inputs",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_inputExample": {
-    "message": "Example: $ARG1$",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -428,43 +369,8 @@
       }
     }
   },
-  "ext_d_editor_inputTypeShell": {
-    "message": "Shell mode"
-  },
-  "ext_d_editor_inputTypeSlash": {
-    "message": "Slash command"
-  },
-  "ext_d_editor_inputTypeDirective": {
-    "message": "Input directive"
-  },
-  "ext_d_editor_inputTypeMessage": {
-    "message": "Message"
-  },
   "ext_d_editor_exampleTitle": {
-    "message": "Example preview"
-  },
-  "ext_d_editor_exampleNotice": {
-    "message": "Display only. The app assembles the real command when you press the button."
-  },
-  "ext_d_editor_exampleCommand": {
-    "message": "Command"
-  },
-  "ext_d_editor_exampleEmptyCommand": {
-    "message": "No command is set."
-  },
-  "ext_d_editor_exampleInputs": {
-    "message": "Claude inputs"
-  },
-  "ext_d_editor_exampleNoInputs": {
-    "message": "No Claude inputs."
-  },
-  "ext_d_editor_exampleCdNote": {
-    "message": "Here {cd} enters $ARG1$ as an example. The app chooses the real location with zoxide and its Repository folder setting.",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
+    "message": "Example run"
   },
   "ext_d_editor_exampleUnsupported": {
     "message": "Variables unavailable for this page or example remain as written: $ARG1$.",
@@ -474,11 +380,8 @@
       }
     }
   },
-  "ext_d_editor_addTitle": {
-    "message": "Add to this spot"
-  },
   "ext_d_editor_addCount": {
-    "message": "$ARG1$ of $ARG2$ buttons",
+    "message": "$ARG1$ of $ARG2$",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -563,48 +466,24 @@
     "message": "The list pages renamed {pr}/{issue} to the {number} the detail pages already use; a saved list button still holding the old names would stop rendering."
   },
   "ext_override_empty": {
-    "message": "No overrides yet."
-  },
-  "ext_reorder_tooltip": {
-    "message": "Drag, or use the ↑↓ keys, to reorder"
-  },
-  "ext_section_backup_help1": {
-    "message": "Settings (PR, issue, and repository buttons, and the main branch) are stored in Chrome's account-synced area (<code>storage.sync</code>). This extension has a fixed ID (the manifest key), so any two Chrome profiles signed in to the <b>same Google account</b> with \"Extensions\" enabled in sync settings share these settings automatically. Export and import are for moving settings without an account, or for keeping a file backup."
+    "message": "No exceptions yet."
   },
   "ext_section_backup_help2": {
-    "message": "Export downloads the <b>saved</b> settings as a file; import only fills in the form — nothing takes effect until you press <b>$ARG1$</b>.",
+    "message": "Chrome syncs these settings between profiles signed in to the same Google account with extension sync on. Use a file to move them without an account, or to keep a copy. Export saves what is stored. An import only fills this page until you press <b>$ARG1$</b>.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
   },
-  "ext_section_backup_help3": {
-    "message": "The file also records which generation of the presets it was written against. Importing an older backup offers the same update notice as stored settings do — and since a file may cover only part of your settings, the notice then reviews the whole form, not just the keys the file carried. A backup written by a <b>newer</b> extension is refused rather than half-read; update the extension first."
-  },
   "ext_section_backup_title": {
-    "message": "backup <span class=\"section-where\">— export, import, account sync</span>"
-  },
-  "ext_section_issue_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — filled in by the app)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(issue number, digits only)</span> <code>{main}</code> — an issue has no PR branch, so the <code>{branch}</code> family and <code>{base}</code> are unavailable."
-  },
-  "ext_section_issueList_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — filled in by the app)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(issue number, digits only)</span> — a list page has no <code>{branch}</code> or <code>{base}</code>."
+    "message": "Backup"
   },
   "ext_section_main_help": {
-    "message": "How <code>{main}</code> is resolved: per-repository override → detected from the page → the default below. Detection reads the base branch on a PR page, and the repository default branch on repository and issue pages — the setting below is the fallback for when detection fails. To always use the branch a PR will actually be merged into, use <code>{base}</code>, which skips both the override and the default."
+    "message": "The branch that replaces <code>{main}</code>. Pull Tab reads it from the GitHub page and uses the default below when it can't. An exception always wins for its repository. For the branch a PR merges into, use <code>{base}</code>."
   },
   "ext_section_main_title": {
     "message": "main branch"
-  },
-  "ext_section_pr_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — the app fills this in with zoxide and its Repository folder setting, so it works on every page)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR number, digits only)</span> <code>{branch}</code> <span class=\"faint\">(head — the branch being merged)</span> <code>{base}</code> <span class=\"faint\">(base — the branch it merges into)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(branch with / replaced by _)</span>"
-  },
-  "ext_section_prList_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — filled in by the app)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR number, digits only)</span> — a list page has no <code>{branch}</code> or <code>{base}</code>; use <code>gh pr checkout {number}</code> to resolve the branch locally."
-  },
-  "ext_section_repo_variables": {
-    "message": "Available variables: <code>{cd}</code> <span class=\"faint\">(move into the repository — filled in by the app)</span> <code>{repo}</code> <code>{owner}</code> <code>{main}</code> — a repository page has neither a PR or issue number nor a branch, so <code>{number}</code>, the <code>{branch}</code> family, and <code>{base}</code> are unavailable. <code>{main}</code> is resolved from the repository default branch GitHub embeds in the page — a <code>master</code> repository comes out right without an override."
   },
   "ext_status_exportFailed": {
     "message": "Could not export: $ARG1$",
@@ -661,10 +540,7 @@
     }
   },
   "ext_status_saved": {
-    "message": "Settings saved."
-  },
-  "ext_status_savedWithPendingEdits": {
-    "message": "Settings saved. Changes made since then are not saved yet."
+    "message": "Saved"
   },
   "ext_status_unsaved": {
     "message": "Unsaved changes"
@@ -675,30 +551,8 @@
   "ext_table_repository": {
     "message": "repository"
   },
-  "ext_validate_command": {
-    "message": "$ARG1$[$ARG2$]: enter a command.",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
-  "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]: enter the button text.",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
   "ext_validate_override_duplicate": {
-    "message": "Override $ARG1$: the repository \"$ARG2$\" appears more than once.",
+    "message": "Exception $ARG1$: the repository \"$ARG2$\" appears more than once.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -709,21 +563,10 @@
     }
   },
   "ext_validate_override_incomplete": {
-    "message": "Override $ARG1$: enter both a repository and a main branch.",
+    "message": "Exception $ARG1$: enter both a repository and a main branch.",
     "placeholders": {
       "ARG1": {
         "content": "$1"
-      }
-    }
-  },
-  "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]: enter a description.",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
       }
     }
   },
@@ -731,19 +574,13 @@
     "message": "GitHub page preview"
   },
   "ext_d_replica_exampleBanner": {
-    "message": "Settings example page. This is not GitHub."
-  },
-  "ext_d_replica_description": {
-    "message": "The buttons here are the settings you are editing. Select one to edit it, drag it, or use the arrow keys to reorder it."
-  },
-  "ext_d_replica_mode": {
-    "message": "Edit preview"
+    "message": "Example"
   },
   "ext_d_replica_page_pr": {
-    "message": "Pull request"
+    "message": "PR"
   },
   "ext_d_replica_page_prList": {
-    "message": "Pull request list"
+    "message": "PR list"
   },
   "ext_d_replica_page_issue": {
     "message": "Issue"
@@ -753,36 +590,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "Repository"
-  },
-  "ext_d_replica_placeholders_show": {
-    "message": "Show button locations"
-  },
-  "ext_d_replica_placeholders_hide": {
-    "message": "Hide button locations"
-  },
-  "ext_d_replica_drawer_open": {
-    "message": "Open preset drawer"
-  },
-  "ext_d_replica_drawer_close": {
-    "message": "Close preset drawer"
-  },
-  "ext_d_replica_drawer_title": {
-    "message": "Preset drawer"
-  },
-  "ext_d_replica_drawer_instructions": {
-    "message": "Point at a card to light up the spot its button goes to. Add puts it at the end of that spot; drag it onto the spot to place it where you drop it, or onto a button to replace that button."
-  },
-  "ext_d_replica_drawer_inUse": {
-    "message": "In use"
-  },
-  "ext_d_replica_drawer_add": {
-    "message": "Add"
-  },
-  "ext_d_replica_drawer_limit": {
-    "message": "This page has reached its button limit."
-  },
-  "ext_d_replica_drawer_actionFailed": {
-    "message": "The preset action could not be completed."
   },
   "ext_d_replica_place_pr": {
     "message": "Beside the head branch"
@@ -798,12 +605,6 @@
   },
   "ext_d_replica_place_repo": {
     "message": "Beside the repository name"
-  },
-  "ext_d_replica_slot_empty": {
-    "message": "Button location"
-  },
-  "ext_d_replica_slot_add": {
-    "message": "Add a button"
   },
   "ext_d_replica_slot_hiddenOnGitHub": {
     "message": "Hidden on GitHub."
@@ -827,9 +628,6 @@
   },
   "ext_d_replica_move_instructions": {
     "message": "Focus a button and press the left or right arrow to reorder it. You can also drag the button."
-  },
-  "ext_d_replica_drawer_empty": {
-    "message": "Preset cards will appear here."
   },
   "ext_d_replica_action_failed": {
     "message": "The button could not be moved. Your settings were not changed."
@@ -1177,5 +975,105 @@
         "content": "$1"
       }
     }
+  },
+  "ext_d_replica_add_pr": {
+    "message": "Add a PR button"
+  },
+  "ext_d_replica_add_prList": {
+    "message": "Add a PR list button"
+  },
+  "ext_d_replica_add_issue": {
+    "message": "Add an issue button"
+  },
+  "ext_d_replica_add_issueList": {
+    "message": "Add an issue list button"
+  },
+  "ext_d_replica_add_repo": {
+    "message": "Add a repository button"
+  },
+  "ext_d_shell_mainNoExceptions": {
+    "message": "Default $ARG1$, no exceptions",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_d_shell_mainExceptions": {
+    "message": "Default $ARG1$, repository exceptions: $ARG2$",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_d_shell_backupSummary": {
+    "message": "Export, import, reset"
+  },
+  "ext_d_shell_expand": {
+    "message": "Show"
+  },
+  "ext_d_editor_choosePreset": {
+    "message": "Choose a preset"
+  },
+  "ext_d_editor_replaceHelp": {
+    "message": "This replaces the button's command, Claude inputs, text and description. If you changed any of them, you are asked first."
+  },
+  "ext_d_editor_replace": {
+    "message": "Replace"
+  },
+  "ext_d_editor_add": {
+    "message": "Add"
+  },
+  "ext_d_editor_back": {
+    "message": "Back"
+  },
+  "ext_d_editor_variables": {
+    "message": "Insert variable"
+  },
+  "ext_d_editor_showAll": {
+    "message": "Show all"
+  },
+  "ext_d_collapse": {
+    "message": "Show less"
+  },
+  "ext_d_variable_cd": {
+    "message": "Go to the repository folder. The app finds it."
+  },
+  "ext_d_variable_repo": {
+    "message": "Repository name"
+  },
+  "ext_d_variable_owner": {
+    "message": "Repository owner"
+  },
+  "ext_d_variable_number": {
+    "message": "PR or issue number"
+  },
+  "ext_d_variable_branch": {
+    "message": "The PR's branch, the one being merged"
+  },
+  "ext_d_variable_branchUnderbar": {
+    "message": "The PR's branch with / replaced by _"
+  },
+  "ext_d_variable_base": {
+    "message": "The branch the PR merges into"
+  },
+  "ext_d_variable_main": {
+    "message": "The repository's main branch, as set under Main branch"
+  },
+  "ext_d_editor_keep": {
+    "message": "Keep"
+  },
+  "ext_validate_localFace": {
+    "message": "Enter the button text."
+  },
+  "ext_validate_localCommand": {
+    "message": "Enter a command."
+  },
+  "ext_claudeInput_reorder_hint": {
+    "message": "Drag the row, or press the up or down arrow, to reorder it."
   }
 }

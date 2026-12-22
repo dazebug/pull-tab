@@ -8,7 +8,7 @@
 - [subprocess-execution.md](subprocess-execution.md) — what actually bounds a timed-out child process, and why its output is decoded lossily
 - [page-buttons.md](page-buttons.md) — why actions have text and a common shape, and how the edit can fits into GitHub’s headers
 - [localization.md](localization.md) — where the catalogues live, how macOS and Chrome independently choose each surface's language, the adjacent-generation compatibility boundary, and which strings may never become machine input
-- [options-page-reordering.md](options-page-reordering.md) — why claude input rows stay in one card, why a redraw cancels a drag, and why the reorder tooltip key is shared by meaning
+- [options-page-reordering.md](options-page-reordering.md) — why input moves stay within one payload and why a valid index cannot identify a dragged item
 - [options-page-design.md](options-page-design.md) — why the options page shows GitHub placement, keeps example scenery fixed while editing live buttons, and separates page-specific rules from app-owned themes
 - [testing.md](testing.md) — the typed source-audit boundary, the distinction between a source lint and a runtime oracle, why a gate goes on passing after the thing it describes moves, what a harness that drives its own layout stops measuring, what an out-of-tree harness of the content script can and cannot show, and why options-page help is checked against the variable contract rather than as strings
 - [repository-entry.md](repository-entry.md) — why `{cd}` enters the zoxide folder named exactly `{repo}` instead of running `z {repo}`, why z.sh was dropped, and why the appended-prompt scanner judges `{cd}` as one word

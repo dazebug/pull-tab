@@ -10,11 +10,8 @@
     "message": "从 GitHub 的 PR、issue 和仓库页面在你的终端（iTerm2/WezTerm/Warp/cmux/Rex）中运行命令",
     "description": "Chrome 显示在名称旁边的一行说明。"
   },
-  "ext_button_addInput": {
-    "message": "+ 添加输入"
-  },
   "ext_button_addOverride": {
-    "message": "+ 添加覆盖项"
+    "message": "添加例外"
   },
   "ext_button_export": {
     "message": "导出 (JSON)"
@@ -47,10 +44,7 @@
     "message": "接受另一台设备的设置并丢弃尚未保存的更改吗？"
   },
   "ext_d_shell_acceptLatest": {
-    "message": "接受最新设置"
-  },
-  "ext_d_shell_deferred": {
-    "message": "当前设置仍保留在此页面。你可以稍后接受另一台设备的设置。"
+    "message": "加载最新设置"
   },
   "ext_d_shell_discard": {
     "message": "放弃更改"
@@ -61,20 +55,11 @@
   "ext_d_shell_keepEditing": {
     "message": "继续编辑"
   },
-  "ext_d_shell_later": {
-    "message": "稍后"
-  },
   "ext_d_shell_migrationTitle": {
     "message": "预设更新审核"
   },
-  "ext_d_shell_reload": {
-    "message": "重新读取"
-  },
-  "ext_d_shell_reloadFailed": {
-    "message": "无法重新读取设置。当前编辑内容仍保留。"
-  },
   "ext_d_shell_resetConfirm": {
-    "message": "要将当前编辑替换为默认预设并清除所有仓库覆盖吗？按下 $ARG1$ 前不会保存。",
+    "message": "要将当前编辑替换为默认预设并清除所有仓库例外吗？按下 $ARG1$ 前不会保存。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -92,15 +77,6 @@
   },
   "ext_d_shell_stale": {
     "message": "另一台设备更改了设置。"
-  },
-  "ext_d_shell_staleHelp": {
-    "message": "未保存的编辑会保留在此页面。只有在没有未保存的编辑时，重新加载才会应用最新设置。若要在另一台设备更改设置后保存编辑，请先接受最新设置，再重新应用编辑并保存。"
-  },
-  "ext_d_shell_waiting": {
-    "message": "正在等待设置…"
-  },
-  "ext_d_shell_saved": {
-    "message": "已保存"
   },
   "ext_card_delete": {
     "message": "删除"
@@ -198,7 +174,12 @@
     "message": "正在保存 — 请稍候。"
   },
   "ext_error_saveConflict": {
-    "message": "设置未能保存，因为另一台设备更改了设置。编辑仍保留在此页面。只有在没有未保存的编辑时，重新加载才会应用最新设置。若要保存编辑，请接受最新设置，再重新应用编辑并保存。"
+    "message": "另一台设备更改了设置，因此未保存。编辑内容仍在此页面。请按 $ARG1$，重新编辑后保存。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   },
   "ext_error_saveLoading": {
     "message": "正在重新读取设置 — 请稍后再按一次 $ARG1$。",
@@ -247,23 +228,14 @@
   "ext_export_nothingSaved": {
     "message": "还没有保存过任何设置。请先保存，然后再导出。"
   },
-  "ext_field_claudeInput_placeholder": {
-    "message": "!gh issue view {number}，或者：总结这个 issue"
-  },
   "ext_field_claudeInputs": {
-    "message": "claude 输入"
-  },
-  "ext_field_claudeInputs_help": {
-    "message": "— 按顺序传送；<code>!</code> 行在 claude 的 shell 模式中运行"
-  },
-  "ext_field_claudeInputs_hint": {
-    "message": "<code>!</code> 行会被键入 claude 的 shell 模式，因此它们真的作为命令运行 — 连续的几条会以 <code>;</code> 连成一行输入，每条前面带一个横幅。在 Warp 上，这种键入需要辅助功能权限。如果列表里只有一条纯文本输入而没有别的，就完全跳过键入，直接成为 claude 的开场消息 — 这还要求命令以单独的 <code>claude</code> 结尾。"
+    "message": "发送给 Claude 的输入"
   },
   "ext_field_claudeInputs_warn": {
     "message": "命令没有启动 claude，因此这些输入不会被传送"
   },
   "ext_field_command": {
-    "message": "command"
+    "message": "要执行的命令"
   },
   "ext_field_defaultMain": {
     "message": "默认值"
@@ -272,7 +244,7 @@
     "message": "按钮文字"
   },
   "ext_field_tooltip": {
-    "message": "说明"
+    "message": "悬停时显示的说明"
   },
   "ext_header_options": {
     "message": "设置"
@@ -350,42 +322,19 @@
   "ext_migration_badge": {
     "message": "你保存的按钮早于当前预设 — 去查看"
   },
-  "ext_d_editor_title": {
-    "message": "编辑按钮"
-  },
   "ext_d_editor_close": {
     "message": "关闭编辑器"
   },
-  "ext_d_editor_variableInsert": {
-    "message": "在光标处插入 $ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_moveEarlier": {
-    "message": "上移"
-  },
-  "ext_d_editor_moveLater": {
-    "message": "下移"
-  },
   "ext_d_editor_replacePreset": {
-    "message": "替换为预设…"
+    "message": "替换为预设"
   },
   "ext_d_editor_confirmReplace": {
-    "message": "要将此自定义命令替换为“$ARG1$”预设吗？当前命令将被替换。",
+    "message": "此按钮的修改将丢失。要替换为 $ARG1$ 预设吗？",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
-  },
-  "ext_d_editor_confirm": {
-    "message": "替换命令"
-  },
-  "ext_d_editor_cancel": {
-    "message": "保留当前命令"
   },
   "ext_d_editor_cannotUpdate": {
     "message": "无法更新此按钮。"
@@ -394,18 +343,10 @@
     "message": "此类按钮已达到数量上限。"
   },
   "ext_d_editor_deleteUnavailable": {
-    "message": "每个 GitHub 页面位置至少需要一个按钮。"
+    "message": "每个位置至少需要一个按钮。"
   },
   "ext_d_editor_inputLimit": {
     "message": "最多 $ARG1$ 条输入",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_inputExample": {
-    "message": "示例：$ARG1$",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -428,43 +369,8 @@
       }
     }
   },
-  "ext_d_editor_inputTypeShell": {
-    "message": "Shell 模式"
-  },
-  "ext_d_editor_inputTypeSlash": {
-    "message": "斜杠命令"
-  },
-  "ext_d_editor_inputTypeDirective": {
-    "message": "输入指令"
-  },
-  "ext_d_editor_inputTypeMessage": {
-    "message": "消息"
-  },
   "ext_d_editor_exampleTitle": {
     "message": "执行示例"
-  },
-  "ext_d_editor_exampleNotice": {
-    "message": "仅供显示。实际命令由应用在按下按钮时组装。"
-  },
-  "ext_d_editor_exampleCommand": {
-    "message": "命令"
-  },
-  "ext_d_editor_exampleEmptyCommand": {
-    "message": "未设置命令。"
-  },
-  "ext_d_editor_exampleInputs": {
-    "message": "Claude 输入"
-  },
-  "ext_d_editor_exampleNoInputs": {
-    "message": "没有 Claude 输入。"
-  },
-  "ext_d_editor_exampleCdNote": {
-    "message": "此处用 $ARG1$ 作为 {cd} 的示例位置。实际位置由应用使用 zoxide 和仓库文件夹设置决定。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
   },
   "ext_d_editor_exampleUnsupported": {
     "message": "此页面或示例无法提供的变量会原样保留：$ARG1$。",
@@ -474,11 +380,8 @@
       }
     }
   },
-  "ext_d_editor_addTitle": {
-    "message": "添加到此位置"
-  },
   "ext_d_editor_addCount": {
-    "message": "当前 $ARG1$ 个，最多 $ARG2$ 个",
+    "message": "已有 $ARG1$ 个，最多 $ARG2$ 个",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -563,48 +466,24 @@
     "message": "列表页的 {pr}/{issue} 已改名为详情页所用的 {number}；仍保存旧名称的列表按钮将不再显示。"
   },
   "ext_override_empty": {
-    "message": "还没有覆盖项。"
-  },
-  "ext_reorder_tooltip": {
-    "message": "拖动或使用 ↑↓ 键重新排序"
-  },
-  "ext_section_backup_help1": {
-    "message": "设置（PR、issue 和仓库按钮，以及 main 分支）存储在 Chrome 的账号同步区域（<code>storage.sync</code>）。本扩展程序有固定的 ID（manifest key），因此在同步设置中启用了“扩展程序”并登录<b>同一个 Google 账号</b>的两个 Chrome 配置文件会自动共享这些设置。导出和导入用于在没有账号的情况下迁移设置，或者保留一份文件备份。"
+    "message": "还没有例外。"
   },
   "ext_section_backup_help2": {
-    "message": "导出会把<b>已保存</b>的设置下载为文件；导入只填充表单 — 在你按下 <b>$ARG1$</b> 之前不会生效。",
+    "message": "Chrome 会在登录同一 Google 账号且启用扩展程序同步的个人资料之间同步设置。无需账号迁移或保留副本时，请使用文件。导出包含已保存的设置，导入仅填写此页面，按 <b>$ARG1$</b> 后才生效。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
   },
-  "ext_section_backup_help3": {
-    "message": "文件还会记录它是针对哪一代预设写入的。导入较旧的备份会给出与已存储设置相同的更新提示 — 由于一个文件可能只覆盖你的一部分设置，该提示会检查整个表单，而不只是文件里带有的那些键。由<b>更新</b>版本的扩展程序写入的备份会被拒绝，而不是读到一半；请先更新扩展程序。"
-  },
   "ext_section_backup_title": {
-    "message": "backup <span class=\"section-where\">— 导出、导入、账号同步</span>"
-  },
-  "ext_section_issue_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 由应用填充）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（issue 编号，仅数字）</span> <code>{main}</code> — issue 没有 PR 分支，因此 <code>{branch}</code> 系列和 <code>{base}</code> 不可用。"
-  },
-  "ext_section_issueList_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 由应用填充）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（issue 编号，仅数字）</span> — 列表页没有 <code>{branch}</code> 或 <code>{base}</code>。"
+    "message": "备份"
   },
   "ext_section_main_help": {
-    "message": "<code>{main}</code> 的解析顺序：按仓库的覆盖项 → 从页面检测 → 下面的默认值。检测在 PR 页面读取 base 分支，在仓库和 issue 页面读取仓库的默认分支 — 下面的设置是检测失败时的后备。若想始终使用 PR 实际会合并进去的分支，请用 <code>{base}</code>，它会跳过覆盖项和默认值。"
+    "message": "用于替换 <code>{main}</code> 的分支。从 GitHub 页面读取，读不到时使用下方默认值。仓库例外始终优先。PR 的合入目标请使用 <code>{base}</code>。"
   },
   "ext_section_main_title": {
     "message": "main 分支"
-  },
-  "ext_section_pr_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 应用会用 zoxide 和仓库文件夹设置填充，因此在每个页面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 编号，仅数字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合并的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合并进去的那个分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 换成 _）</span>"
-  },
-  "ext_section_prList_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 由应用填充）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 编号，仅数字）</span> — 列表页没有 <code>{branch}</code> 或 <code>{base}</code>；使用 <code>gh pr checkout {number}</code> 在本地解析分支。"
-  },
-  "ext_section_repo_variables": {
-    "message": "可用变量：<code>{cd}</code> <span class=\"faint\">（进入仓库 — 由应用填充）</span> <code>{repo}</code> <code>{owner}</code> <code>{main}</code> — 仓库页面既没有 PR 或 issue 编号，也没有分支，因此 <code>{number}</code>、<code>{branch}</code> 系列和 <code>{base}</code> 不可用。<code>{main}</code> 由 GitHub 嵌在页面里的仓库默认分支解析得出 — 使用 <code>master</code> 的仓库无需覆盖项也能正确得出。"
   },
   "ext_status_exportFailed": {
     "message": "无法导出：$ARG1$",
@@ -661,10 +540,7 @@
     }
   },
   "ext_status_saved": {
-    "message": "设置已保存。"
-  },
-  "ext_status_savedWithPendingEdits": {
-    "message": "设置已保存。此后所做的更改尚未保存。"
+    "message": "已保存"
   },
   "ext_status_unsaved": {
     "message": "未保存的更改"
@@ -675,30 +551,8 @@
   "ext_table_repository": {
     "message": "仓库"
   },
-  "ext_validate_command": {
-    "message": "$ARG1$[$ARG2$]：请输入命令。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
-  "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]：请输入按钮文字。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
   "ext_validate_override_duplicate": {
-    "message": "覆盖项 $ARG1$：仓库“$ARG2$”出现了多次。",
+    "message": "例外 $ARG1$：仓库“$ARG2$”出现了多次。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -709,21 +563,10 @@
     }
   },
   "ext_validate_override_incomplete": {
-    "message": "覆盖项 $ARG1$：请同时输入仓库和 main 分支。",
+    "message": "例外 $ARG1$：请同时输入仓库和 main 分支。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
-      }
-    }
-  },
-  "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]：请输入说明。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
       }
     }
   },
@@ -731,19 +574,13 @@
     "message": "GitHub 页面预览"
   },
   "ext_d_replica_exampleBanner": {
-    "message": "这是设置示例页面，不是真正的 GitHub。"
-  },
-  "ext_d_replica_description": {
-    "message": "此处显示的是正在编辑的设置。选择按钮可进行编辑，也可拖动按钮或使用方向键调整顺序。"
-  },
-  "ext_d_replica_mode": {
-    "message": "编辑预览"
+    "message": "示例"
   },
   "ext_d_replica_page_pr": {
-    "message": "拉取请求"
+    "message": "PR"
   },
   "ext_d_replica_page_prList": {
-    "message": "拉取请求列表"
+    "message": "PR 列表"
   },
   "ext_d_replica_page_issue": {
     "message": "议题"
@@ -753,36 +590,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "仓库"
-  },
-  "ext_d_replica_placeholders_show": {
-    "message": "显示按钮位置"
-  },
-  "ext_d_replica_placeholders_hide": {
-    "message": "隐藏按钮位置"
-  },
-  "ext_d_replica_drawer_open": {
-    "message": "打开预设抽屉"
-  },
-  "ext_d_replica_drawer_close": {
-    "message": "关闭预设抽屉"
-  },
-  "ext_d_replica_drawer_title": {
-    "message": "预设抽屉"
-  },
-  "ext_d_replica_drawer_instructions": {
-    "message": "指向卡片时，按钮将要放入的位置会亮起。点“添加”会放到该位置末尾，拖到位置上会放在松手处，拖到现有按钮上则替换该按钮。"
-  },
-  "ext_d_replica_drawer_inUse": {
-    "message": "正在使用"
-  },
-  "ext_d_replica_drawer_add": {
-    "message": "添加"
-  },
-  "ext_d_replica_drawer_limit": {
-    "message": "此页面已达到按钮数量上限。"
-  },
-  "ext_d_replica_drawer_actionFailed": {
-    "message": "无法完成预设操作。"
   },
   "ext_d_replica_place_pr": {
     "message": "位于源分支旁"
@@ -798,12 +605,6 @@
   },
   "ext_d_replica_place_repo": {
     "message": "位于仓库名称旁"
-  },
-  "ext_d_replica_slot_empty": {
-    "message": "按钮位置"
-  },
-  "ext_d_replica_slot_add": {
-    "message": "添加按钮"
   },
   "ext_d_replica_slot_hiddenOnGitHub": {
     "message": "在 GitHub 上隐藏。"
@@ -827,9 +628,6 @@
   },
   "ext_d_replica_move_instructions": {
     "message": "聚焦按钮后按左或右方向键即可调整顺序，也可以拖动按钮。"
-  },
-  "ext_d_replica_drawer_empty": {
-    "message": "预设卡片将在此处显示。"
   },
   "ext_d_replica_action_failed": {
     "message": "无法移动按钮。设置未更改。"
@@ -1177,5 +975,105 @@
         "content": "$1"
       }
     }
+  },
+  "ext_d_replica_add_pr": {
+    "message": "添加 PR 按钮"
+  },
+  "ext_d_replica_add_prList": {
+    "message": "添加 PR 列表按钮"
+  },
+  "ext_d_replica_add_issue": {
+    "message": "添加议题按钮"
+  },
+  "ext_d_replica_add_issueList": {
+    "message": "添加议题列表按钮"
+  },
+  "ext_d_replica_add_repo": {
+    "message": "添加仓库按钮"
+  },
+  "ext_d_shell_mainNoExceptions": {
+    "message": "默认值为 $ARG1$，无仓库例外",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_d_shell_mainExceptions": {
+    "message": "默认值为 $ARG1$，有 $ARG2$ 个仓库例外",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_d_shell_backupSummary": {
+    "message": "导出、导入、重置"
+  },
+  "ext_d_shell_expand": {
+    "message": "展开"
+  },
+  "ext_d_editor_choosePreset": {
+    "message": "选择预设"
+  },
+  "ext_d_editor_replaceHelp": {
+    "message": "这将替换按钮的命令、Claude 输入、文本和说明。如果修改过其中任何一项，会先请你确认。"
+  },
+  "ext_d_editor_replace": {
+    "message": "替换"
+  },
+  "ext_d_editor_add": {
+    "message": "添加"
+  },
+  "ext_d_editor_back": {
+    "message": "返回"
+  },
+  "ext_d_editor_variables": {
+    "message": "插入变量"
+  },
+  "ext_d_editor_showAll": {
+    "message": "全部显示"
+  },
+  "ext_d_collapse": {
+    "message": "收起"
+  },
+  "ext_d_variable_cd": {
+    "message": "切换到仓库文件夹。应用会查找其位置。"
+  },
+  "ext_d_variable_repo": {
+    "message": "仓库名称"
+  },
+  "ext_d_variable_owner": {
+    "message": "仓库所有者"
+  },
+  "ext_d_variable_number": {
+    "message": "PR 或议题编号"
+  },
+  "ext_d_variable_branch": {
+    "message": "PR 的源分支"
+  },
+  "ext_d_variable_branchUnderbar": {
+    "message": "将 PR 分支名中的 / 换成 _"
+  },
+  "ext_d_variable_base": {
+    "message": "PR 合入的目标分支"
+  },
+  "ext_d_variable_main": {
+    "message": "由 main 分支设置决定的仓库 main 分支"
+  },
+  "ext_d_editor_keep": {
+    "message": "保留"
+  },
+  "ext_validate_localFace": {
+    "message": "请输入按钮文字。"
+  },
+  "ext_validate_localCommand": {
+    "message": "请输入命令。"
+  },
+  "ext_claudeInput_reorder_hint": {
+    "message": "拖动该行，或按上或下方向键，即可调整顺序。"
   }
 }

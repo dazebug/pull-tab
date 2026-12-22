@@ -15,16 +15,10 @@ function loadEditor() {
   vm.runInContext(read('options-replica.js'), context);
   vm.runInContext(source, context);
   const model = vm.runInContext(`({
-    calculatePopoverPosition: typeof calculatePopoverPosition === 'function' ? calculatePopoverPosition : null,
-    presetConfirmationNeedsRender: typeof presetConfirmationNeedsRender === 'function' ? presetConfirmationNeedsRender : null,
-    findReplicaAnchor: typeof findReplicaAnchor === 'function' ? findReplicaAnchor : null,
     isImeCompositionKeyEvent: typeof isImeCompositionKeyEvent === 'function' ? isImeCompositionKeyEvent : null,
-    hasMeasurableViewport: typeof hasMeasurableViewport === 'function' ? hasMeasurableViewport : null,
     fitsFieldLimit: typeof fitsFieldLimit === 'function' ? fitsFieldLimit : null,
     appendFaceCharacter: typeof appendFaceCharacter === 'function' ? appendFaceCharacter : null,
     variablesForKind: typeof variablesForKind === 'function' ? variablesForKind : null,
-    validationFor: typeof validationFor === 'function' ? validationFor : null,
-    classifyClaudeInput: typeof classifyClaudeInput === 'function' ? classifyClaudeInput : null,
     exampleValuesForKind: typeof exampleValuesForKind === 'function' ? exampleValuesForKind : null,
     expandExampleTemplate: typeof expandExampleTemplate === 'function' ? expandExampleTemplate : null,
     splitCommandSteps: typeof splitCommandSteps === 'function' ? splitCommandSteps : null,
@@ -33,344 +27,82 @@ function loadEditor() {
     canAddClaudeInput: typeof canAddClaudeInput === 'function' ? canAddClaudeInput : null,
     maxClaudeInputs: MAX_CLAUDE_INPUTS,
     faceMaxLength: FACE_MAX_LENGTH,
-    requiresPresetConfirmation: typeof requiresPresetConfirmation === 'function' ? requiresPresetConfirmation : null,
     buttonMoveAction: typeof buttonMoveAction === 'function' ? buttonMoveAction : null,
-    presetReplaceAction: typeof presetReplaceAction === 'function' ? presetReplaceAction : null,
-    eventPathIncludesEditor: typeof eventPathIncludesEditor === 'function' ? eventPathIncludesEditor : null,
-    editorSurfaceIsBlocked: typeof editorSurfaceIsBlocked === 'function' ? editorSurfaceIsBlocked : null,
-    eventBelongsToEditorOrAnchor: typeof eventBelongsToEditorOrAnchor === 'function' ? eventBelongsToEditorOrAnchor : null,
-    addChoiceAction: typeof addChoiceAction === 'function' ? addChoiceAction : null,
-    findAddAnchor: typeof findAddAnchor === 'function' ? findAddAnchor : null,
   })`, context);
   return { context, model, api: context.window.optionsEditor };
 }
 
-const functionBody = name => {
-  const start = source.search(new RegExp(`\\n(?:async )?function ${name}\\(`));
-  const end = source.slice(start + 1).search(/\n(?:async )?function |\n\/\*\* @type \{OptionsEditor\} \*\//);
-  assert.ok(start >= 0 && end > 0, `${name} is missing`);
-  return source.slice(start, start + 1 + end);
-};
+async function loadOptionsEngine(initialSettings) {
+  const { context, api: editorApi } = loadEditor();
+  let stored = initialSettings;
+  let writes = 0;
+  let storageChanged;
+  let holdWrite;
+  Object.assign(context, {
+    TextEncoder,
+    applyDocumentLanguage() {},
+    document: { getElementById: () => null },
+    chrome: { storage: {
+      session: { get: async () => ({}) },
+      sync: { get: async () => stored, set: async payload => { writes += 1; if (holdWrite) await holdWrite; stored = payload; } },
+      onChanged: { addListener(listener) { storageChanged = listener; } },
+    } },
+    queueMicrotask,
+    setTimeout() {},
+    clearTimeout() {},
+  });
+  context.window.optionsShell = { mount() {} };
+  context.window.optionsReplica = { mount() {} };
+  context.window.addEventListener = () => {};
+  context.window.optionsEditor = { mount() {} };
+  vm.runInContext(read('migrations.js'), context);
+  vm.runInContext(read('options.js'), context);
+  await new Promise(setImmediate);
 
-test('editor publishes mount, open, openAdd, close, and isOpen contracts', () => {
-  const { api } = loadEditor();
-  assert.deepEqual(Object.keys(api), ['mount', 'open', 'openAdd', 'close', 'isOpen']);
-  assert.equal(api.mount.length, 2);
-  assert.equal(api.open.length, 1);
-  assert.equal(api.openAdd.length, 1);
-  assert.equal(api.close.length, 0);
-  assert.equal(api.isOpen.length, 0);
-});
+  return {
+    context,
+    editorApi,
+    engine: context.window.optionsEngine,
+    stored: () => stored,
+    writes: () => writes,
+    holdNextWrite() {
+      let release;
+      holdWrite = new Promise(resolve => { release = resolve; });
+      return release;
+    },
+    remoteSave(version) { this.remoteUpdate({ version }); },
+    remoteUpdate(patch) {
+      const changes = Object.fromEntries(Object.entries(patch).map(([key, newValue]) =>
+        [key, { oldValue: stored[key], newValue }]));
+      stored = { ...stored, ...patch };
+      storageChanged(changes, 'sync');
+    },
+  };
+}
 
-test('a choice in the add picker is a blank button or this kind\'s preset, added last', () => {
-  const { model } = loadEditor();
-  const plain = value => JSON.parse(JSON.stringify(value));
-  assert.equal(typeof model.addChoiceAction, 'function');
-  assert.deepEqual(plain(model.addChoiceAction('pr', null)), { type: 'button-add', kind: 'pr' });
-  assert.deepEqual(plain(model.addChoiceAction('pr', 'pr.worktree')),
-    { type: 'preset-add', kind: 'pr', presetId: 'pr.worktree', beforeUid: null });
-  assert.equal(model.addChoiceAction('pr', 'issue.open'), null, 'another kind\'s preset cannot go in this slot');
-  assert.equal(model.addChoiceAction('unknown', null), null);
-});
-
-test('the add picker anchors to its slot\'s + control, found again after every redraw', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.findAddAnchor, 'function');
-  const plus = kind => ({ dataset: { action: 'slot-add', slotKind: kind } });
-  const root = { querySelectorAll: selector => (selector.includes('slot-add') ? [plus('repo'), plus('pr')] : []) };
-  assert.equal(model.findAddAnchor(root, 'pr').dataset.slotKind, 'pr');
-  assert.equal(model.findAddAnchor(root, 'issue'), null);
-  assert.equal(model.findAddAnchor(null, 'pr'), null);
-  for (const name of ['positionPopover', 'handleKeydown']) {
-    assert.match(functionBody(name), /activeAnchor\(\)/, `${name} must resolve the anchor of either mode`);
-  }
-  assert.match(functionBody('activeAnchor'), /findAddAnchor\([\s\S]*findReplicaAnchor\(/);
-});
-
-test('choosing in the add picker adds the button, then opens that button\'s editor', () => {
-  const choose = functionBody('addFromChoice');
-  assert.match(choose, /const action = addChoiceAction\(kind, presetId\);[\s\S]*?dispatchAction\(action\)/);
-  assert.match(choose, /focusReplicaTarget\(kind, result\.createdUid\)/);
-  assert.match(choose, /window\.optionsEditor\.open\(\{ kind, uid: result\.createdUid, anchor: target, restoreFocusTo: target \}\)/);
-  assert.match(functionBody('acceptSnapshot'), /active\.mode === 'add'/,
-    'a snapshot must not close the add picker for lacking a current button');
-});
-
-test('a whole-button preset replacement rewrites every field, the focused one included', () => {
-  assert.match(functionBody('updatePanel'), /syncFieldValues\(button\);/);
-  assert.match(functionBody('syncFieldValues'), /force \|\| document\.activeElement !== field/);
-  assert.match(functionBody('replaceWithPreset'),
-    /if \(result\?\.ok\) \{[\s\S]*?syncFieldValues\(currentButton\(\), \{ force: true \}\)/,
-    'a dropped preset replaces the button while buildPopover has focused the face field');
-});
-
-test('open can start replacing the button with a preset dropped on it', () => {
-  const choose = functionBody('choosePreset');
-  assert.match(choose, /requiresPresetConfirmation\(currentButton\(\)\)[\s\S]*replaceWithPreset\(presetId\)/);
-  assert.match(source, /case 'choose-preset':\s*choosePreset\(target\.dataset\.presetId\);/);
-  assert.match(source, /if \(typeof options\.presetId === 'string'\) choosePreset\(options\.presetId\);/);
-});
-
-test('editor open contract keeps the placement anchor separate from focus restoration', () => {
-  assert.match(source, /@typedef \{\{kind: OptionsButtonKind, uid: string, anchor: HTMLElement, restoreFocusTo: HTMLElement, presetId\?: string\}\} OptionsEditorOpenOptions/);
-  assert.match(source, /@param \{OptionsEditorOpenOptions\} options/);
-});
-
-test('outside pointer classification follows the event path after the original target detaches', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.eventPathIncludesEditor, 'function');
-  const marker = { dataset: { optionsEditorSurface: 'popover' } };
-  const detachedControl = { isConnected: false };
-  assert.equal(model.eventPathIncludesEditor({ composedPath: () => [detachedControl, marker] }), true);
-  assert.equal(model.eventPathIncludesEditor({ composedPath: () => [detachedControl, { dataset: {} }] }), false);
-  assert.ok(/panel\.dataset\.optionsEditorSurface = 'popover'/.test(source), 'popover path marker is missing');
-  assert.ok(/if \(!active \|\| editorSurfaceIsBlocked\(root\) \|\| eventPathIncludesEditor\(event\)\) return;/.test(source),
-    'outside pointer handling needs the inert guard and captured event path');
-});
-
-test('an inert ancestor blocks the editor surface', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.editorSurfaceIsBlocked, 'function');
-  const blockedParent = { inert: true, parentElement: null };
-  const editorRoot = { inert: false, parentElement: blockedParent };
-  const unblockedRoot = { inert: false, parentElement: { inert: false, parentElement: null } };
-  assert.equal(model.editorSurfaceIsBlocked(editorRoot), true);
-  assert.equal(model.editorSurfaceIsBlocked(unblockedRoot), false);
-  assert.equal(model.editorSurfaceIsBlocked(null), false);
-});
-
-test('Escape belongs only to the editor or its active button anchor', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.eventBelongsToEditorOrAnchor, 'function');
-  const editorMarker = { dataset: { optionsEditorSurface: 'popover' } };
-  const editorControl = {};
-  const anchorControl = {};
-  const otherControl = {};
-  const panel = { contains: node => node === editorControl };
-  const anchor = { contains: node => node === anchorControl };
-  assert.equal(model.eventBelongsToEditorOrAnchor(
-    { composedPath: () => [editorControl, editorMarker] }, panel, anchor, otherControl,
-  ), true);
-  assert.equal(model.eventBelongsToEditorOrAnchor(
-    { composedPath: () => [anchorControl, anchor] }, panel, anchor, otherControl,
-  ), true);
-  assert.equal(model.eventBelongsToEditorOrAnchor(
-    { composedPath: () => [otherControl] }, panel, anchor, editorControl,
-  ), true);
-  assert.equal(model.eventBelongsToEditorOrAnchor(
-    { composedPath: () => [otherControl] }, panel, anchor, anchorControl,
-  ), true);
-  assert.equal(model.eventBelongsToEditorOrAnchor(
-    { composedPath: () => [otherControl] }, panel, anchor, otherControl,
-  ), false);
-});
-
-test('document key and pointer listeners leave a blocked editor alone', () => {
-  const keydown = source.slice(source.indexOf('function handleDocumentKeydown'), source.indexOf('function handlePointerDown'));
-  const editorKeydown = source.slice(source.indexOf('function handleKeydown'), source.indexOf('function handleDocumentKeydown'));
-  const pointerdown = source.slice(source.indexOf('function handlePointerDown'), source.indexOf('function handleWindowChange'));
-  const mouseup = source.slice(source.indexOf('function handleInputMouseUp'), source.indexOf('function editorMessage'));
-  const windowChange = source.slice(source.indexOf('function handleWindowChange'), source.indexOf('function handleMouseDown'));
-  assert.match(keydown, /function handleDocumentKeydown\(event\) \{\s*if \(editorSurfaceIsBlocked\(root\)\) return;\s*handleKeydown\(event\);/,
-    'a blocked editor must not call its key handler');
-  assert.match(source, /document\.addEventListener\('keydown', handleDocumentKeydown, true\)/,
-    'the document capture listener must use the inert gate');
-  assert.match(editorKeydown, /eventBelongsToEditorOrAnchor\(event, currentPanel\(\), anchor, document\.activeElement\)/,
-    'Escape must be scoped to the editor or its current anchor');
-  assert.match(pointerdown, /if \(!active \|\| editorSurfaceIsBlocked\(root\) \|\| eventPathIncludesEditor\(event\)\) return;/,
-    'a blocked editor must not close in response to background pointer events');
-  assert.match(mouseup, /if \(editorSurfaceIsBlocked\(root\)\) return;/,
-    'the temporary document mouseup listener must not handle a blocked editor surface');
-  const escape = editorKeydown.slice(editorKeydown.indexOf("if (event.key === 'Escape')"));
-  assert.match(escape, /if \(!eventBelongsToEditorOrAnchor\(event, currentPanel\(\), anchor, document\.activeElement\)\) return;[\s\S]*event\.preventDefault\(\);[\s\S]*event\.stopPropagation\(\);/,
-    'Escape cancellation must follow the editor-or-anchor ownership check');
-  assert.doesNotMatch(pointerdown, /preventDefault\(\)|stopPropagation\(\)/,
-    'outside-pointer detection must not cancel or stop the pointer event');
-  assert.doesNotMatch(mouseup, /preventDefault\(\)|stopPropagation\(\)/,
-    'the one-shot drag cleanup must not cancel or stop mouseup');
-  assert.match(windowChange, /schedulePopoverPosition\(\);/);
-  assert.doesNotMatch(windowChange, /preventDefault\(\)|stopPropagation\(\)/,
-    'viewport changes must not cancel or stop unrelated events');
-});
-
-test('external snapshot close only restores focus when the focus owner was inside the popover', () => {
-  assert.ok(/if \(!currentButton\(\)\) \{\s*const restoreFocus = currentPanel\(\)\?\.contains\(document\.activeElement\) \?\? false;\s*closePopover\(\{ restoreFocus \}\);/.test(source),
-    'external close does not preserve focus ownership');
-});
-
-test('preset confirmation rendering recognizes unchanged confirmation content', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.presetConfirmationNeedsRender, 'function');
-  const existing = { dataset: { presetId: 'pr.checkout', presetName: 'Checkout' } };
-  assert.equal(model.presetConfirmationNeedsRender(existing, { id: 'pr.checkout', name: 'Checkout' }), false);
-  assert.equal(model.presetConfirmationNeedsRender(existing, { id: 'pr.fetch', name: 'Fetch' }), true);
-  assert.equal(model.presetConfirmationNeedsRender(existing, { id: 'pr.checkout', name: 'Checkout changed' }), true);
-  assert.equal(model.presetConfirmationNeedsRender(existing, null), true);
-  const renderer = source.slice(source.indexOf('function renderPresetConfirmation'), source.indexOf('function updatePanel'));
-  assert.match(renderer, /presetConfirmationNeedsRender\(confirmation, selected\)/,
-    'the confirmation renderer must skip rebuilding an unchanged region');
-  assert.match(renderer, /confirmation\.contains\(document\.activeElement\)/);
-  assert.match(renderer, /focusElement\(replacement \|\| toggle\)/,
-    'a changed confirmation must move focus to the same action or its toggle');
-});
-
-test('replica anchors are resolved by kind and uid under the documented replica root', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.findReplicaAnchor, 'function');
-  const replacement = { dataset: { kind: 'pr', uid: 'b2' } };
-  const root = { querySelectorAll: selector => {
-    assert.equal(selector, '[data-kind][data-uid]');
-    return [{ dataset: { kind: 'issue', uid: 'b2' } }, replacement];
-  } };
-  assert.equal(model.findReplicaAnchor(root, 'pr', 'b2'), replacement);
-  assert.equal(model.findReplicaAnchor(root, 'pr', 'missing'), null);
-  assert.equal(model.findReplicaAnchor(null, 'pr', 'b2'), null);
-  assert.match(source, /#options-replica-root[\s\S]*data-kind[\s\S]*data-uid/,
-    'the JSDoc must record the replica anchor attribute contract');
-  const placement = source.slice(source.indexOf('function positionPopover()'), source.indexOf('function updateEditorFacePreview'));
-  assert.match(placement, /const anchor = activeAnchor\(\);/,
-    'every placement must resolve the current replica node by the active identity');
-  assert.match(source, /findReplicaAnchor\(replicaRoot, active\.kind, active\.uid\)/,
-    'an open button editor resolves its button by kind and uid');
-  assert.match(placement, /if \(!anchor\?\.isConnected\) return;/,
-    'a temporarily missing anchor must leave the last panel coordinates alone');
-});
-
-test('snapshot renderers preserve focus in the confirmation and Claude input regions', () => {
-  const claudeInputs = source.slice(source.indexOf('function renderClaudeInputs'), source.indexOf('function renderExampleDock'));
-  assert.match(claudeInputs, /rows\.contains\(document\.activeElement\)/,
-    'a Claude row that must be removed needs a focus bookmark');
-  assert.match(claudeInputs, /focusElement\(usableTarget\)/,
-    'a removed focused Claude control needs a same-role replacement');
-});
-
-test('popover placement flips above when below is short and keeps the surface inside the viewport', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.calculatePopoverPosition, 'function');
-  const placed = model.calculatePopoverPosition(
-    { left: 280, right: 320, top: 580, bottom: 600, width: 40, height: 20 },
-    { width: 400, height: 240 },
-    { width: 900, height: 800 },
-  );
-  assert.equal(placed.placement, 'top');
-  assert.equal(placed.top, 328);
-  assert.equal(placed.left, 280);
-  assert.ok(placed.arrowX >= 16 && placed.arrowX <= placed.width - 16);
-  assert.ok(placed.left >= 12);
-  assert.ok(placed.left + placed.width <= 888);
-  assert.ok(placed.top >= 12);
-  assert.ok(placed.top + placed.height <= 788);
-});
-
-test('a low anchor in a narrow viewport flips above when there is room there', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 100, right: 150, top: 650, bottom: 680, width: 50, height: 30 },
-    { width: 440, height: 560 },
-    { width: 579, height: 700 },
-  );
-  assert.equal(placed.placement, 'top');
-  assert.equal(placed.height, 560);
-  assert.ok(placed.maxHeight >= placed.height);
-  assert.ok(placed.top >= 12);
-  assert.ok(placed.top + placed.height <= 688);
-});
-
-test('equally short sides break ties below when both sides constrain the popover', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 100, right: 150, top: 190, bottom: 210, width: 50, height: 20 },
-    { width: 300, height: 320 },
-    { width: 800, height: 400 },
-  );
-  assert.equal(placed.placement, 'bottom');
-  assert.equal(placed.maxHeight, 166);
-  assert.equal(placed.height, 166);
-  assert.equal(placed.top, 222);
-});
-
-test('when neither side fits, the larger side gets a minimum scroll height', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 100, right: 150, top: 70, bottom: 90, width: 50, height: 20 },
-    { width: 300, height: 320 },
-    { width: 579, height: 150 },
-  );
-  assert.equal(placed.placement, 'top');
-  assert.ok(placed.maxHeight >= 120);
-  assert.ok(placed.height >= 120);
-  assert.ok(placed.top >= 12);
-  assert.ok(placed.top + placed.height <= 138);
-});
-
-test('zero-sized viewports produce zero-sized popover geometry', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 },
-    { width: 440, height: 560 },
-    { width: 0, height: 0 },
-  );
-  assert.equal(placed.placement, 'bottom');
-  assert.equal(placed.top, 0);
-  assert.equal(placed.left, 0);
-  assert.equal(placed.width, 0);
-  assert.equal(placed.height, 0);
-  assert.equal(placed.maxHeight, 0);
-});
-
-test('every editor keydown shortcut leaves IME composition events untouched', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.isImeCompositionKeyEvent, 'function');
-  assert.equal(model.isImeCompositionKeyEvent({ key: 'Escape', isComposing: true, keyCode: 229 }), true);
-  assert.equal(model.isImeCompositionKeyEvent({ key: 'Enter', isComposing: false, keyCode: 229 }), true);
-  assert.equal(model.isImeCompositionKeyEvent({ key: 'ArrowUp', isComposing: false, keyCode: 38 }), false);
-  assert.match(source, /function handleKeydown\(event\) \{\s*if \(!active \|\| isImeCompositionKeyEvent\(event\)\) return;/,
-    'all editor shortcuts must check composition before Escape or arrow handling');
-});
-
-test('narrow viewports keep the popover below and clamp its width and horizontal position', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 350, right: 390, top: 300, bottom: 320, width: 40, height: 20 },
-    { width: 500, height: 320 },
-    { width: 420, height: 700 },
-  );
-  assert.equal(placed.placement, 'bottom');
-  assert.equal(placed.left, 12);
-  assert.equal(placed.width, 396);
-  assert.equal(placed.top, 332);
-  assert.equal(placed.arrowX, 358);
-});
-
-test('a taller editor gets an internal height bound instead of leaving the viewport', () => {
-  const { model } = loadEditor();
-  const placed = model.calculatePopoverPosition(
-    { left: 80, right: 120, top: 180, bottom: 200, width: 40, height: 20 },
-    { width: 300, height: 900 },
-    { width: 700, height: 500 },
-  );
-  assert.equal(placed.height, 276);
-  assert.equal(placed.maxHeight, 276);
-  assert.ok(placed.top >= 12);
-  assert.ok(placed.top + placed.height <= 488);
-});
-
-test('popover placement waits for a nonzero viewport and recalculates after resize', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.hasMeasurableViewport, 'function');
-  assert.equal(model.hasMeasurableViewport({ width: 0, height: 600 }), false);
-  assert.equal(model.hasMeasurableViewport({ width: 800, height: 0 }), false);
-  assert.equal(model.hasMeasurableViewport({ width: 800, height: 600 }), true);
-
-  const anchor = { left: 740, right: 780, top: 120, bottom: 140, width: 40, height: 20 };
-  const large = model.calculatePopoverPosition(anchor, { width: 440, height: 360 }, { width: 800, height: 600 });
-  const resized = model.calculatePopoverPosition(anchor, { width: 440, height: 360 }, { width: 380, height: 500 });
-  assert.equal(large.width, 440);
-  assert.equal(resized.width, 356);
-  assert.equal(resized.left, 12);
-  assert.equal(resized.placement, 'bottom');
-  assert.equal(model.hasMeasurableViewport({ width: 0, height: 0 }), false);
-});
+async function loadSaveAccentScenario(version, extraButtons = []) {
+  const scenario = await loadOptionsEngine({
+    version,
+    buttons: [{ face: 'PR', label: 'Checkout', command: 'echo existing' }, ...extraButtons],
+    prListButtons: [{ face: 'PR', label: 'Checkout', command: 'gh pr checkout {pr}' }],
+  });
+  const { context, engine } = scenario;
+  vm.runInContext(read('options-shell.js'), context);
+  const update = vm.runInContext('updateOptionsSaveAccent', context);
+  return {
+    ...scenario,
+    async act(type, args = {}) {
+      const result = await engine.dispatch({ type, ...args });
+      assert.equal(result.ok, true, `${type}: ${result.reason}`);
+    },
+    accented() {
+      const snapshot = engine.getSnapshot();
+      let accent;
+      update({ disabled: !snapshot.save.canSave, classList: { toggle: (_, value) => { accent = value; } } }, false, snapshot);
+      return accent;
+    },
+  };
+}
 
 test('face limit uses the same UTF-16 length unit as maxlength', () => {
   const { model } = loadEditor();
@@ -403,51 +135,6 @@ test('variable chips come from the actual kind definition and include app variab
   assert.deepEqual(Array.from(model.variablesForKind('unknown')), []);
 });
 
-test('editor validation is projected from the engine snapshot and uses existing messages', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.validationFor, 'function');
-  const button = { uid: 'runtime-1', validation: { errors: [], warnings: [] } };
-  const snapshot = {
-    validation: {
-      buttons: [{ kind: 'pr', uid: 'runtime-1', errors: ['face'], warnings: ['claude-inputs-without-claude-command'] }],
-    },
-  };
-  assert.deepEqual(Array.from(model.validationFor(snapshot, 'pr', button)), [
-    'ext.validate.face:buttons|0',
-    'ext.field.claudeInputs.warn:',
-  ]);
-});
-
-test('validation button positions match the zero-based storage key used by Save', () => {
-  const { model } = loadEditor();
-  const buttons = [{ uid: 'first' }, { uid: 'second' }];
-  const snapshot = {
-    buttons: { pr: buttons },
-    validation: { buttons: [
-      { kind: 'pr', uid: 'first', errors: ['face'] },
-      { kind: 'pr', uid: 'second', errors: ['command'] },
-    ] },
-  };
-  assert.equal(model.validationFor(snapshot, 'pr', buttons[0])[0], 'ext.validate.face:buttons|0');
-  assert.equal(model.validationFor(snapshot, 'pr', buttons[1])[0], 'ext.validate.command:buttons|1');
-});
-
-test('Claude input type is classified without changing the entered value', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.classifyClaudeInput, 'function');
-  for (const [value, kind] of [
-    ['  !gh issue view {number}', 'shell'],
-    ['/review', 'slash'],
-    ['# remember this', 'directive'],
-    ['summarize this issue', 'message'],
-    ['\t!not-trimmed-as-space', 'message'],
-  ]) {
-    const original = value;
-    assert.equal(model.classifyClaudeInput(value), kind);
-    assert.equal(value, original);
-  }
-});
-
 test('example variables come from the replica example context and the real kind definitions', () => {
   const { model, context } = loadEditor();
   const replica = context.window.optionsReplica;
@@ -460,7 +147,7 @@ test('example variables come from the replica example context and the real kind 
   assert.equal(values.branch_underbar, 'example_options');
   assert.equal(values.base, 'main');
   assert.equal(values.main, 'main');
-  assert.equal(values.cd, '/work/sample-repo');
+  assert.equal(values.cd, '~/Codes/sample-repo');
   const issueList = model.exampleValuesForKind('issue-list', replica.getExampleContext());
   assert.equal(issueList.number, 17);
   assert.equal(Object.hasOwn(issueList, 'branch'), false);
@@ -473,8 +160,8 @@ test('example expansion leaves unsupported or absent variables unchanged and ide
   const pr = model.expandExampleTemplate(
     '{cd} && gh pr view {number} {branch} {missing}', 'pr', example,
   );
-  assert.equal(pr.text, "cd /work/sample-repo && gh pr view 42 example/options {missing}");
-  assert.equal(model.splitCommandSteps(pr.text)[0], 'cd /work/sample-repo',
+  assert.equal(pr.text, "cd ~/Codes/sample-repo && gh pr view 42 example/options {missing}");
+  assert.equal(model.splitCommandSteps(pr.text)[0], 'cd ~/Codes/sample-repo',
     '{cd} must appear as one example command step');
   assert.deepEqual(Array.from(pr.unsupported), ['missing']);
   assert.deepEqual(Array.from(pr.missing), []);
@@ -529,14 +216,6 @@ test('input add availability follows MAX_CLAUDE_INPUTS', () => {
   assert.equal(model.canAddClaudeInput(max + 1), false);
 });
 
-test('only custom commands require the editor confirmation step for preset replacement', () => {
-  const { model } = loadEditor();
-  assert.equal(typeof model.requiresPresetConfirmation, 'function');
-  assert.equal(model.requiresPresetConfirmation({ customCommand: true }), true);
-  assert.equal(model.requiresPresetConfirmation({ customCommand: false }), false);
-  assert.equal(model.requiresPresetConfirmation({}), false);
-});
-
 test('up and down controls translate to the engine beforeUid ordering', () => {
   const { model } = loadEditor();
   const snapshot = { buttons: { pr: [{ uid: 'a' }, { uid: 'b' }, { uid: 'c' }, { uid: 'd' }] } };
@@ -554,220 +233,11 @@ test('up and down controls translate to the engine beforeUid ordering', () => {
   assert.equal(model.buttonMoveAction(snapshot, 'pr', 'd', 1), null);
 });
 
-test('preset replacement adds confirmed only after the editor confirmation step', () => {
-  const { model } = loadEditor();
-  const plain = value => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(model.presetReplaceAction('pr', 'u1', 'pr.checkout')),
-    { type: 'preset-replace', kind: 'pr', uid: 'u1', presetId: 'pr.checkout' });
-  assert.deepEqual(plain(model.presetReplaceAction('pr', 'u1', 'pr.checkout', true)),
-    { type: 'preset-replace', kind: 'pr', uid: 'u1', presetId: 'pr.checkout', confirmed: true });
-});
-
-test('editor does not call browser dialogs or define mockup settings data', () => {
-  assert.doesNotMatch(source, /\b(?:window\.)?(?:confirm|alert|prompt)\s*\(/);
-  assert.doesNotMatch(source, /\bchrome\./);
-  assert.doesNotMatch(source, /\bconst\s+(?:KINDS|SAVED|PRESETS)\s*=/);
-});
-
-test('hidden editor surfaces only receive flex display while visible', () => {
-  const css = read('options-editor.css');
-  for (const name of ['validation', 'presets', 'preset-confirmation']) {
-    const escaped = `\\.options-editor-${name}:not\\(\\[hidden\\]\\)`;
-    assert.match(css, new RegExp(`${escaped}\\s*\\{[^}]*display:\\s*flex\\s*;`, 's'));
-  }
-});
-
-test('variables are inline accessible insertion controls inside their explanatory text', () => {
-  assert.match(source, /replaceVariableReferences\(variablesHelp, kind\)/);
-  assert.doesNotMatch(source, /makeElement\('div', 'options-editor-variables'\)/);
-  assert.doesNotMatch(source, /options-editor-command-example/);
-  assert.doesNotMatch(source, /commandPlaceholder/);
-});
-
-test('placing the popover keeps where its content was scrolled to', () => {
-  // Measuring the natural height clears the content's max-height, which clamps its scroll to the top;
-  // every keystroke and every scroll inside the popover places it again.
-  const place = functionBody('positionPopover');
-  const saved = place.indexOf('const scrollTop = content?.scrollTop ?? 0;');
-  const cleared = place.indexOf("if (content) content.style.maxHeight = '';");
-  const restored = place.indexOf('if (content) content.scrollTop = scrollTop;');
-  const reapplied = place.indexOf('if (content) content.style.maxHeight = `${Math.max(0, placed.maxHeight - 2)}px`;');
-  assert.ok(saved >= 0 && saved < cleared, 'the scroll position is read before the max-height is cleared');
-  assert.ok(reapplied >= 0 && restored > reapplied, 'it is written back after the max-height is applied again');
-});
-
-test('editor sections keep their height and scroll instead of being squeezed', () => {
-  // A section allowed to shrink in the height-limited column painted its overflow over the action bar.
-  const css = read('options-editor.css');
-  assert.match(css, /\.options-editor-content\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0;/);
-  assert.doesNotMatch(css, /\.options-editor-followup-slot\s*\{[^}]*min-height/);
-});
-
-test('nothing scrolls into view beneath the sticky action bar', () => {
-  const css = read('options-editor.css');
-  // A sticky child stops at the scroll container's padding edge, so a bottom padding would leave a
-  // strip under the bar where scrolled content shows.
-  assert.match(css, /\.options-editor-content\s*\{[^}]*padding:\s*14px\s+14px\s+0;/);
-  assert.match(css, /\.options-editor-add\s+\.options-editor-content\s*\{[^}]*padding-bottom:\s*14px;/,
-    'the add picker has no action bar, so it keeps a bottom padding');
-  // Every rule for the column, breakpoints included, so a narrower layout cannot put the padding back.
-  const columnRules = [...css.matchAll(/^\s*\.options-editor-content\s*\{([^}]*)\}/gm)].map(match => match[1]);
-  assert.ok(columnRules.length >= 2, 'the base rule and the narrow-width rule');
-  for (const body of columnRules) {
-    for (const [, value] of body.matchAll(/(?:^|;)\s*padding:\s*([^;]+);/g)) {
-      const sides = value.trim().split(/\s+/);
-      const bottom = sides.length >= 3 ? sides[2] : sides[0];
-      assert.equal(bottom, '0', `padding: ${value} leaves a strip under the action bar`);
-    }
-    assert.doesNotMatch(body, /padding-bottom:\s*(?!0\b)/);
-  }
-});
-
-test('the reorder hint is one line under the inputs, shown only when there is something to reorder', () => {
-  const css = read('options-editor.css');
-  assert.doesNotMatch(source, /options-editor-reorder-tooltip/, 'a hint drawn over the next control is what overlapped Add input');
-  assert.doesNotMatch(css, /options-editor-reorder-tooltip/);
-  assert.match(functionBody('buildClaudeInputSection'),
-    /const reorderHint = makeElement\('p', 'options-editor-reorder-hint', tr\('ext\.reorder\.tooltip'\)\);[\s\S]*section\.append\(heading, help, hint, warning, rows, reorderHint, limit, add\);/);
-  const render = functionBody('renderClaudeInputs');
-  assert.match(render, /reorderHint\.hidden = values\.length < 2;/);
-  for (const control of ['handle', 'earlier', 'later']) {
-    assert.match(render, new RegExp(`${control}\\.setAttribute\\('aria-describedby', reorderHint\\.id\\)`));
-  }
-  assert.doesNotMatch(css, /\.options-editor-reorder-hint\s*\{[^}]*position:\s*absolute/);
-});
-
-test('the action bar is an opaque sticky end to the scrollable editor content', () => {
-  const css = read('options-editor.css');
-  assert.match(css, /\.options-editor-actions\s*\{[^}]*position:\s*sticky/s);
-  assert.match(css, /\.options-editor-actions\s*\{[^}]*background:\s*var\(--panel\)/s);
-  assert.match(css, /\.options-editor-actions\s*\{[^}]*padding:\s*\d+px\s+0\s+\d+px/s);
-});
-
-test('the editor locale block follows its anchor in the same order in all five catalogues', () => {
-  const keys = [
-    'ext_d_editor_title', 'ext_d_editor_close',
-    'ext_d_editor_variableInsert', 'ext_d_editor_moveEarlier', 'ext_d_editor_moveLater',
-    'ext_d_editor_replacePreset', 'ext_d_editor_confirmReplace', 'ext_d_editor_confirm',
-    'ext_d_editor_cancel', 'ext_d_editor_cannotUpdate', 'ext_d_editor_limitReached',
-    'ext_d_editor_deleteUnavailable', 'ext_d_editor_inputLimit', 'ext_d_editor_inputExample',
-    'ext_d_editor_inputLabel', 'ext_d_editor_inputRemove',
-    'ext_d_editor_inputTypeShell', 'ext_d_editor_inputTypeSlash', 'ext_d_editor_inputTypeDirective',
-    'ext_d_editor_inputTypeMessage', 'ext_d_editor_exampleTitle', 'ext_d_editor_exampleNotice',
-    'ext_d_editor_exampleCommand', 'ext_d_editor_exampleEmptyCommand', 'ext_d_editor_exampleInputs', 'ext_d_editor_exampleNoInputs',
-    'ext_d_editor_exampleCdNote', 'ext_d_editor_exampleUnsupported',
-    'ext_d_editor_addTitle', 'ext_d_editor_addCount', 'ext_d_editor_addBlank', 'ext_d_editor_addBlankDescription',
-  ];
-  const catalogues = ['en', 'ko', 'ja', 'zh_CN', 'zh_TW'].map(locale => ({
-    locale,
-    messages: JSON.parse(fs.readFileSync(path.join(extension, '_locales', locale, 'messages.json'), 'utf8')),
-  }));
-  for (const { locale, messages } of catalogues) {
-    const names = Object.keys(messages);
-    const anchor = names.indexOf('ext_migration_badge');
-    assert.ok(anchor >= 0, `${locale} has no migration anchor`);
-    assert.deepEqual(names.slice(anchor + 1, anchor + 1 + keys.length), keys, `${locale} editor block is misplaced`);
-    for (const key of keys) assert.ok(messages[key].message.trim(), `${locale}/${key} is empty`);
-  }
-  const placeholders = entry => Object.keys(entry.placeholders || {}).sort();
-  for (const key of keys) {
-    const expected = placeholders(catalogues[0].messages[key]);
-    for (const { locale, messages } of catalogues.slice(1)) {
-      assert.deepEqual(placeholders(messages[key]), expected, `${locale}/${key} placeholder set differs`);
-    }
-  }
-});
-
-async function loadOptionsEngine(initialSettings) {
-  const { context } = loadEditor();
-  let stored = initialSettings;
-  let writes = 0;
-  let storageChanged;
-  Object.assign(context, {
-    TextEncoder,
-    applyDocumentLanguage() {},
-    document: { getElementById: () => null },
-    chrome: { storage: {
-      session: { get: async () => ({}) },
-      sync: { get: async () => stored, set: async payload => { writes += 1; stored = payload; } },
-      onChanged: { addListener(listener) { storageChanged = listener; } },
-    } },
-    queueMicrotask,
-    setTimeout() {},
-    clearTimeout() {},
-  });
-  context.window.optionsShell = { mount() {} };
-  context.window.optionsReplica = { mount() {} };
-  context.window.addEventListener = () => {};
-  context.window.optionsEditor = { mount() {} };
-  vm.runInContext(read('migrations.js'), context);
-  vm.runInContext(read('options.js'), context);
-  await new Promise(setImmediate);
-
-  return {
-    context,
-    engine: context.window.optionsEngine,
-    stored: () => stored,
-    writes: () => writes,
-    remoteSave(version) {
-      const oldValue = stored.version;
-      stored = { ...stored, version };
-      storageChanged({ version: { oldValue, newValue: version } }, 'sync');
-    },
-  };
-}
-
-test('saving with a pending preset replacement writes the current command', async () => {
-  const command = 'echo keep the custom command';
-  const { context, engine, stored } = await loadOptionsEngine({
-    buttons: [{ face: 'PR', label: 'Custom PR', command: 'echo previously saved' }],
-  });
-  const button = engine.getSnapshot().buttons.pr[0];
-  const edit = await engine.dispatch({ type: 'button-patch', kind: 'pr', uid: button.uid, patch: { command } });
-  assert.equal(edit.ok, true);
-  vm.runInContext(`
-    snapshot = window.optionsEngine.getSnapshot();
-    active = { mode: 'edit', kind: 'pr', uid: snapshot.buttons.pr[0].uid };
-    renderPresetConfirmation = () => {};
-    positionPopover = () => {};
-    choosePreset('pr.checkout');
-  `, context);
-  assert.equal(vm.runInContext('pendingPresetId', context), 'pr.checkout');
-
-  const saved = await engine.dispatch({ type: 'save' });
-  assert.equal(saved.ok, true, saved.snapshot.status.message);
-  assert.equal(stored().buttons[0].command, command);
-});
-
-async function loadSaveAccentScenario(version, extraButtons = []) {
-  const scenario = await loadOptionsEngine({
-    version,
-    buttons: [{ face: 'PR', label: 'Checkout', command: 'echo existing' }, ...extraButtons],
-    prListButtons: [{ face: 'PR', label: 'Checkout', command: 'gh pr checkout {pr}' }],
-  });
-  const { context, engine } = scenario;
-  vm.runInContext(read('options-shell.js'), context);
-  const update = vm.runInContext('updateOptionsSaveAccent', context);
-  return {
-    ...scenario,
-    async act(type, args = {}) {
-      const result = await engine.dispatch({ type, ...args });
-      assert.equal(result.ok, true, `${type}: ${result.reason}`);
-    },
-    accented() {
-      const snapshot = engine.getSnapshot();
-      let accent;
-      update({ disabled: !snapshot.save.canSave, classList: { toggle: (_, value) => { accent = value; } } }, false, snapshot);
-      return accent;
-    },
-  };
-}
-
 test('Save accent follows migration decisions, not opening and closing the notice', async () => {
   const apply = await loadSaveAccentScenario(2);
   await apply.act('migration-panel-toggle');
   await apply.act('migration-panel-toggle');
-  assert.equal(apply.engine.getSnapshot().save.reviewTouched, true);
+  assert.equal(apply.engine.getSnapshot().save.reviewTouched, false);
   assert.equal(apply.accented(), false, 'reading the notice leaves nothing to write');
   const [candidate] = apply.engine.getSnapshot().migration.actionable;
   await apply.act('migration-selection', { uid: candidate.uid, selected: true });
@@ -852,3 +322,584 @@ test('Save accent reflects writable edits while unchanged settings can still be 
     });
   }
 });
+
+async function mountedEditor(settings, { withShell = false } = {}) {
+  const scenario = await loadOptionsEngine(settings);
+  const { context, engine, editorApi } = scenario;
+  const documentEvents = new Map();
+  let root;
+  class Element {
+    constructor(tag, text = '') {
+      this.tagName = tag.toUpperCase();
+      this.textContent = text;
+      this.children = [];
+      this.dataset = {};
+      this.style = {};
+      this.attrs = new Map();
+      this.events = new Map();
+      this.value = '';
+      this.selectionStart = this.selectionEnd = 0;
+      this.clientWidth = 100;
+      this.clientHeight = 20;
+      this.offsetHeight = 20;
+      this.scrollHeight = 35;
+      this.scrollWidth = 150;
+      this.scrollTop = this.scrollLeft = 0;
+    }
+    insertBefore(node, next) {
+      node.remove();
+      if (!next) this.append(node);
+      else { this.children.splice(this.children.indexOf(next), 0, node); node.parent = this; }
+    }
+    appendChild(node) { this.append(node); }
+    get childNodes() { return this.children; }
+    classList = { add() {}, toggle() {} };
+    append(...nodes) { this.children.push(...nodes); nodes.forEach(node => { node.parent = this; }); }
+    prepend(node) { this.children.unshift(node); node.parent = this; }
+    after(node) { this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, node); node.parent = this.parent; }
+    replaceChildren(...nodes) { this.children.forEach(node => { node.parent = null; }); this.children = []; this.append(...nodes); }
+    remove() { this.parent.children.splice(this.parent.children.indexOf(this), 1); this.parent = null; }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
+    get lastElementChild() { return this.children.at(-1); }
+    get firstElementChild() { return this.children[0]; }
+    get isConnected() { return root.contains(this); }
+    setAttribute(name, value) { this.attrs.set(name, String(value)); }
+    removeAttribute(name) { this.attrs.delete(name); }
+    addEventListener(type, handler) { this.events.set(type, [...(this.events.get(type) || []), handler]); }
+    emit(type, attrs = {}) {
+      const event = { target: this, preventDefault() { this.defaultPrevented = true; }, ...attrs };
+      for (const listener of this.events.get(type) || []) listener(event);
+      return event;
+    }
+    focus() { context.document.activeElement = this; this.emit('focus'); }
+    scrollIntoView() { this.scrolled = true; }
+    closest(selector) {
+      if (selector !== '[inert]') return null;
+      for (let node = this; node; node = node.parent) if (node.inert) return node;
+      return null;
+    }
+    querySelector(selector) {
+      if (selector.startsWith('#')) return find(this, node => node.id === selector.slice(1));
+      return find(this, node => selector === 'textarea' ? node.tagName === 'TEXTAREA'
+        : selector === 'button' ? node.tagName === 'BUTTON' : Object.hasOwn(node.dataset, 'cancelReplace'));
+    }
+    insertAdjacentHTML() {}
+    setRangeText(text, start, end) {
+      this.value = this.value.slice(0, start) + text + this.value.slice(end);
+      this.selectionStart = this.selectionEnd = start + text.length;
+    }
+    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+    dispatchEvent(event) { this.emit(event.type); }
+  }
+  function find(parent, predicate) {
+    if (predicate(parent)) return parent;
+    for (const child of parent.children) {
+      const result = find(child, predicate);
+      if (result) return result;
+    }
+    return null;
+  }
+  root = new Element('aside');
+  const shell = new Element('div');
+  const notices = new Element('div');
+  context.document = {
+    getElementById: id => id === 'options-shell-notices' ? notices : null,
+    createElementNS: (_, tag) => new Element(tag),
+    createElement: tag => new Element(tag),
+    createTextNode: text => new Element('#text', text),
+    createDocumentFragment: () => new Element('#fragment'),
+    addEventListener: (name, handler) => documentEvents.set(name, handler),
+    removeEventListener() {},
+    execCommand: () => false,
+  };
+  let resize;
+  context.ResizeObserver = class { constructor(callback) { resize = callback; } observe() {} disconnect() {} };
+  context.Event = Event;
+  context.window.matchMedia = () => ({ matches: true });
+  const focus = [];
+  context.window.optionsReplica = {
+    describePlace: kind => kind,
+    getExampleContext: () => ({}),
+    refreshEditorTarget() {},
+    focusButton: (...target) => focus.push(target),
+  };
+  vm.runInContext(read('options-shell.js'), context);
+  editorApi.mount(root, engine);
+  if (withShell) {
+    root.append(shell, notices);
+    context.window.optionsShell.mount(shell, engine, new Element('div'));
+  }
+  return {
+    ...scenario, root, focus, api: editorApi, resize: () => resize(),
+    find: predicate => find(root, predicate),
+    prototype: Element,
+    flush: () => new Promise(setImmediate),
+    active: () => context.document.activeElement,
+    escape: (target, composing = false) => documentEvents.get('keydown')({
+      key: 'Escape', target, isComposing: composing, preventDefault() {},
+    }),
+  };
+}
+
+test('side panel preserves edit controls, returns from replacement, and exits when uid disappears', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'Custom', label: '', command: 'echo custom' }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  const command = h.active();
+  assert.equal(command.dataset.field, 'command');
+  assert.equal(h.root.scrolled, true);
+  const previous = command;
+  command.emit('compositionstart');
+  command.value = '한';
+  command.emit('input', { isComposing: true });
+  await h.engine.dispatch({ type: 'main-patch', value: 'other' });
+  assert.equal(h.active(), previous);
+  assert.equal(command.value, '한');
+  h.escape(command, true);
+  assert.equal(h.api.target().mode, 'edit');
+  command.emit('compositionend');
+  await h.flush();
+  const replace = h.find(node => node.textContent === 'ext.d.editor.replacePreset:');
+  replace.emit('click');
+  assert.equal(h.api.target().mode, 'replace');
+  h.escape(h.active());
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.find(node => node.dataset.field === 'command'), previous);
+  h.escape(h.active());
+  assert.equal(h.api.target().mode, 'add');
+  assert.deepEqual(h.focus.at(-1), ['pr', uid]);
+  h.api.open('pr', uid);
+  await h.engine.dispatch({ type: 'discard', confirmed: true });
+  await h.flush();
+  assert.equal(h.api.target().mode, 'add');
+});
+
+test('variable insertion uses the last row selection and only edited legacy rows lose newlines', async () => {
+  const h = await mountedEditor({
+    buttons: [{ face: 'Custom', label: '', command: 'claude', claudeInputs: ['one\ntwo', 'keep\nme'] }],
+  });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  const row = h.find(node => node.className === 'editor-control editor-input');
+  assert.equal(row.value, 'one\ntwo');
+  assert.equal(row.emit('keydown', { key: 'Enter', isComposing: true }).defaultPrevented, undefined);
+  assert.equal(row.emit('keydown', { key: 'Enter' }).defaultPrevented, true);
+  row.focus();
+  row.setSelectionRange(0, 3);
+  h.find(node => node.tagName === 'BUTTON' && node.textContent === '{repo}').emit('click');
+  await h.flush();
+  assert.deepEqual(Array.from(h.engine.getSnapshot().buttons.pr[0].claudeInputs), ['{repo} two', 'keep\nme']);
+  assert.equal(h.active(), row);
+  assert.equal(row.scrolled, true);
+  row.scrolled = false;
+  row.setSelectionRange(0, row.value.length);
+  assert.equal(row.emit('paste', { clipboardData: { getData: () => 'abc\r\ndef' } }).defaultPrevented, true);
+  await h.flush();
+  assert.equal(h.engine.getSnapshot().buttons.pr[0].claudeInputs[0], 'abc def');
+  assert.equal(row.scrolled, false);
+});
+
+test('preview highlights allowed variables with text nodes and never parses saved markup', async () => {
+  const h = await mountedEditor({
+    buttons: [{ face: 'Custom', label: '', command: '<img src=x> {repo} {unknown}' }],
+  });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const mirror = h.find(node => node.className === 'editor-mirror');
+  assert.equal(mirror.children[0].children[0].textContent, '<img src=x> ');
+  assert.equal(h.find(node => node.tagName === 'IMG'), null);
+  assert.equal(h.find(node => node.tagName === 'MARK').textContent, '{repo}');
+  assert.equal(mirror.children[0].children.at(-2).textContent, '{unknown}');
+});
+
+test('the panel disables full lists and the last delete, and asks before replacing custom content', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'Custom', label: 'Custom tooltip', command: 'echo custom', claudeInputs: ['custom input'] }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  assert.equal(h.find(node => node.className === 'editor-quiet editor-delete').disabled, true);
+  assert.equal(h.find(node => node.textContent === '←').hidden, true);
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  h.find(node => node.textContent === 'ext.d.editor.replace:').emit('click');
+  assert.ok(h.find(node => node.className === 'editor-replace-confirm'));
+  await h.engine.dispatch({ type: 'save' });
+  assert.equal(h.stored().buttons[0].command, 'echo custom');
+  const uid = h.api.target().uid;
+  h.find(node => node.className === 'editor-replace-confirm').lastElementChild.emit('click');
+  await h.flush();
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.api.target().uid, uid);
+  const replacement = h.engine.getSnapshot().buttons.pr[0];
+  const preset = vm.runInContext('BUTTON_KINDS.pr.presets[0]', h.context);
+  assert.equal(replacement.face, preset.face);
+  assert.equal(replacement.label, preset.description);
+  assert.equal(replacement.command, preset.command);
+  assert.deepEqual(Array.from(replacement.claudeInputs), Array.from(preset.claudeInputs || []));
+  for (const field of ['face', 'label', 'command']) {
+    assert.equal(h.find(node => node.dataset.field === field).value, replacement[field]);
+  }
+  for (let i = 1; i < 5; i++) await h.engine.dispatch({ type: 'button-add', kind: 'pr' });
+  h.api.select('pr');
+  assert.equal(h.find(node => node.textContent === 'ext.d.editor.add:').disabled, true);
+  assert.equal(h.find(node => node.textContent === 'ext.d.editor.limitReached:').hidden, false);
+});
+
+test('choosing a preset adds and focuses its command, then excludes that preset from replacement', async () => {
+  const h = await mountedEditor({});
+  h.find(node => node.textContent === 'ext.d.editor.add:').emit('click');
+  await h.flush();
+  const target = h.api.target();
+  assert.equal(target.mode, 'edit');
+  assert.equal(h.active().dataset.field, 'command');
+  const button = h.engine.getSnapshot().buttons[target.kind].find(button => button.uid === target.uid);
+  assert.equal(button.presetReplacementNeedsConfirmation, false);
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  const firstAlternative = h.find(node => node.className === 'editor-choice');
+  assert.notEqual(firstAlternative.children[0].textContent, button.face);
+  firstAlternative.children[2].emit('click');
+  await h.flush();
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.api.target().uid, target.uid);
+});
+
+test('Escape closes inner disclosures before leaving the editor', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'pwd' }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  for (const text of ['ext.d.editor.variables:', '☺']) {
+    const toggle = h.find(node => node.textContent === text);
+    toggle.emit('click');
+    assert.equal(toggle.attrs.get('aria-expanded'), 'true');
+    h.escape(toggle);
+    assert.equal(h.api.target().mode, 'edit');
+    assert.equal(toggle.attrs.get('aria-expanded'), 'false');
+    assert.equal(h.active(), toggle);
+  }
+});
+
+test('Claude inputs share the command mirror and Save focus reveals the local reason', async () => {
+  const h = await mountedEditor({ buttons: [{ face: '', command: 'claude {repo}', claudeInputs: ['{number}'] }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid, 'face');
+  const error = h.find(node => node.id === 'editor-face-error');
+  assert.equal(error.textContent, 'ext.validate.localFace:');
+  assert.equal(error.scrolled, true);
+  assert.equal(h.find(node => node.tagName === 'MARK' && node.textContent === '{number}')?.textContent, '{number}');
+});
+
+test('Escape leaves editing and focus alone while an ancestor is inert', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'Custom', command: 'pwd' }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  const command = h.active();
+  const app = new h.prototype('main');
+  app.append(h.root);
+  app.inert = true;
+
+  h.escape(command);
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.active(), command);
+  assert.deepEqual(h.focus, []);
+
+  app.inert = false;
+  h.escape(command);
+  assert.equal(h.api.target().mode, 'add');
+  assert.deepEqual(h.focus, [['pr', uid]]);
+});
+
+test('moving first below second keeps variable insertion on the moved input node', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['first', 'second'] }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const first = h.find(node => node.value === 'first');
+  first.focus();
+  first.setSelectionRange(5, 5);
+  h.find(node => node.textContent === '⠿').emit('keydown', { key: 'ArrowDown' });
+  await h.flush();
+  h.find(node => node.tagName === 'BUTTON' && node.textContent === '{repo}').emit('click');
+  await h.flush();
+  assert.deepEqual(Array.from(h.engine.getSnapshot().buttons.pr[0].claudeInputs), ['second', 'first{repo}']);
+});
+
+test('cancelled composition leaves a legacy multiline input and its draft unchanged', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['line one\nline two'] }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const field = h.find(node => node.value === 'line one\nline two');
+  field.emit('compositionstart');
+  field.emit('compositionend');
+  await h.flush();
+  assert.equal(h.engine.getSnapshot().buttons.pr[0].claudeInputs[0], 'line one\nline two');
+  assert.equal(h.engine.getSnapshot().save.hasUnsavedWork, false);
+});
+
+test('one-line example marks command boundaries and exposes short multiline commands', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'echo one\necho two' }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const summary = h.find(node => node.className === 'editor-example-line');
+  summary.scrollWidth = summary.clientWidth;
+  await h.engine.dispatch({ type: 'main-patch', value: 'other' });
+  await h.flush();
+  assert.equal(summary.textContent, 'echo one ⏎ echo two');
+  assert.equal(h.find(node => node.textContent === 'ext.d.editor.showAll:').disabled, false);
+});
+
+test('remote replacement focuses the add panel without adding a close button', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'Original', command: 'pwd' }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  assert.equal(h.active().dataset.field, 'command');
+
+  h.remoteUpdate({ buttons: [{ face: 'Remote', command: 'pwd' }] });
+  await h.flush();
+
+  assert.equal(h.api.target().mode, 'add');
+  assert.equal(h.find(node => node.tagName === 'BUTTON' && node.textContent === '×'), null);
+  assert.equal(h.active(), h.root.firstElementChild);
+});
+
+test('Claude row handles share a single reorder hint below the input list', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['first', 'second'] }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const rows = h.find(node => node.className === 'editor-input-rows');
+  const hint = rows.parent.children[rows.parent.children.indexOf(rows) + 1];
+  assert.equal(hint.textContent, 'ext.claudeInput.reorder.hint:');
+  for (const row of rows.children) {
+    assert.equal(row.firstElementChild.attrs.get('aria-describedby'), hint.id);
+    assert.equal(row.firstElementChild.title, hint.textContent);
+    assert.equal(row.children.length, 3);
+  }
+});
+
+test('replacement resets insertion to the command instead of a previous Claude row', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['custom'] }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  h.find(node => node.value === 'custom').focus();
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  const review = h.find(node => node.className === 'editor-choice' && node.children[0].textContent.includes('review'));
+  assert.ok(review);
+  review.children[2].emit('click');
+  h.find(node => node.className === 'editor-replace-confirm').lastElementChild.emit('click');
+  await h.flush();
+  const before = h.engine.getSnapshot().buttons.pr[0];
+  const command = h.find(node => node.dataset.field === 'command');
+  command.setSelectionRange(command.value.length, command.value.length);
+  h.find(node => node.tagName === 'BUTTON' && node.textContent === '{repo}').emit('click');
+  await h.flush();
+  const after = h.engine.getSnapshot().buttons.pr[0];
+  assert.equal(after.command, before.command + '{repo}');
+  assert.deepEqual(Array.from(after.claudeInputs), Array.from(before.claudeInputs));
+});
+
+test('accepting the only preset focuses the command', async () => {
+  const h = await mountedEditor({ prListButtons: [{ face: 'Custom', command: 'echo custom' }] });
+  h.api.open('pr-list', h.engine.getSnapshot().buttons['pr-list'].at(-1).uid);
+  h.active().scrolled = false;
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  h.find(node => node.textContent === 'ext.d.editor.replace:').emit('click');
+  const confirm = h.find(node => node.className === 'editor-replace-confirm').children.at(-1);
+  confirm.focus();
+  confirm.emit('click');
+  await h.flush();
+  assert.equal(h.active().dataset.field, 'command');
+  assert.equal(h.active().scrolled, true);
+});
+
+test('remote adoption that fills a place moves Add focus to the panel', async () => {
+  const buttons = Array.from({ length: 4 }, (_, i) => ({ face: String(i), command: 'pwd' }));
+  const h = await mountedEditor({ buttons });
+  h.find(node => node.textContent === 'ext.d.editor.add:').focus();
+  h.remoteUpdate({ buttons: [...buttons, { face: '5', command: 'pwd' }] });
+  await h.flush();
+  assert.equal(h.active(), h.root.firstElementChild);
+});
+
+test('deleting a composing row releases automatic sync protection', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['first'] }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  const row = h.find(node => node.className === 'editor-input-row');
+  row.querySelector('textarea').emit('compositionstart');
+  row.children[2].emit('click');
+  await h.flush();
+  await h.engine.dispatch({ type: 'save' });
+  h.remoteUpdate({ buttons: [{ face: 'Remote', command: 'pwd' }] });
+  await h.flush();
+  assert.equal(h.engine.getSnapshot().buttons.pr[0].face, 'Remote');
+});
+
+test('Save refusal in replacement mode reuses the original command node', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'pwd' }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  const command = h.active();
+  command.value = '';
+  command.emit('input');
+  await h.flush();
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  h.find(node => node.textContent === 'ext.d.editor.replace:').emit('click');
+  h.context.window.optionsEditor = h.api;
+  h.context.window.optionsReplica.showPage = kind => h.api.select(kind);
+  const result = await h.engine.dispatch({ type: 'save' });
+  vm.runInContext('focusOptionsSaveDiagnostic', h.context)(result.diagnostic);
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.active(), command);
+});
+
+test('Save cleanup moves focus from a deleted empty Claude row to the panel', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'claude', claudeInputs: ['first'] }] });
+  const uid = h.engine.getSnapshot().buttons.pr[0].uid;
+  h.api.open('pr', uid);
+  await h.engine.dispatch({ type: 'input-add', kind: 'pr', buttonUid: uid });
+  const release = h.holdNextWrite();
+  const saving = h.engine.dispatch({ type: 'save' });
+  await h.flush();
+  const empty = h.find(node => node.tagName === 'TEXTAREA' && node.value === '');
+  empty.focus();
+  release();
+  await saving;
+  await h.flush();
+  assert.equal(empty.isConnected, false);
+  assert.equal(h.active(), h.root.firstElementChild);
+});
+
+test('applying a migration resets variable insertion to the command', async () => {
+  const kind = 'pr-list';
+  const h = await mountedEditor({ version: 2, prListButtons: [
+    { face: 'A', command: 'claude', claudeInputs: ['!gh pr diff {pr}'] },
+  ] });
+  const { uid } = h.engine.getSnapshot().buttons[kind][0];
+  h.api.open(kind, uid);
+  h.find(node => node.value === '!gh pr diff {pr}').focus();
+  assert.equal((await h.engine.dispatch({ type: 'migration-apply' })).ok, true);
+  await h.flush();
+  const command = h.find(node => node.dataset.field === 'command');
+  command.setSelectionRange(command.value.length, command.value.length);
+  h.find(node => node.tagName === 'BUTTON' && node.textContent === '{repo}').emit('click');
+  await h.flush();
+  const button = h.engine.getSnapshot().buttons[kind][0];
+  assert.equal(button.command, 'claude{repo}');
+  assert.deepEqual(Array.from(button.claudeInputs), ['!gh pr diff {number}']);
+});
+
+test('resizing wider keeps Show all focused until focus leaves the page control', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'echo something' }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const show = h.find(node => node.textContent === 'ext.d.editor.showAll:');
+  const command = h.active();
+  command.scrolled = false;
+  show.focus();
+  const line = h.find(node => node.className === 'editor-example-line');
+  line.clientWidth = line.scrollWidth;
+  h.resize();
+  assert.equal(h.active(), show);
+  assert.equal(show.disabled, false);
+  show.emit('blur');
+  assert.equal(show.disabled, false, 'window blur keeps the active element');
+  command.focus();
+  show.emit('blur');
+  assert.equal(show.disabled, true);
+  assert.equal(command.scrolled, false);
+});
+
+test('example truncation is independent of previous Show all visibility', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'echo something' }] });
+  h.api.open('pr', h.engine.getSnapshot().buttons.pr[0].uid);
+  const show = h.find(node => node.textContent === 'ext.d.editor.showAll:');
+  const line = h.find(node => node.className === 'editor-example-line');
+  Object.defineProperty(line, 'clientWidth', { get: () => show.hidden ? 160 : 100 });
+  line.scrollWidth = 150;
+  h.resize();
+  assert.ok(!show.hidden && !show.disabled);
+  line.scrollWidth = 80;
+  h.resize();
+  assert.ok(show.hidden || show.disabled);
+  line.scrollWidth = 150;
+  h.resize();
+  assert.ok(!show.hidden && !show.disabled);
+});
+
+test('review that leaves no alternative preset returns to the edited command', async () => {
+  const kind = 'pr-list';
+  const { context } = loadEditor();
+  const preset = vm.runInContext("BUTTON_KINDS['pr-list'].presets[0]", context);
+  const h = await mountedEditor({ version: 2, prListButtons: [{
+    face: preset.face, label: preset.description,
+    command: preset.command.replaceAll('{number}', '{pr}'),
+    claudeInputs: Array.from(preset.claudeInputs || [], input => input.replaceAll('{number}', '{pr}')),
+  }] });
+  h.api.open(kind, h.engine.getSnapshot().buttons[kind][0].uid);
+  h.find(node => node.textContent === 'ext.d.editor.replacePreset:').emit('click');
+  const { uid } = h.engine.getSnapshot().migration.actionable[0];
+  await h.engine.dispatch({ type: 'migration-selection', uid, selected: true });
+  await h.engine.dispatch({ type: 'migration-apply' });
+  await h.flush();
+  assert.equal(h.api.target().mode, 'edit');
+  assert.equal(h.active().dataset.field, 'command');
+});
+
+test('a focused example toggle can collapse and expand a now-short example', async () => {
+  const h = await mountedEditor({ buttons: [{ face: 'PR', command: 'echo something' }] });
+  const { uid } = h.engine.getSnapshot().buttons.pr[0];
+  h.api.open('pr', uid);
+  const show = h.find(node => node.textContent === 'ext.d.editor.showAll:');
+  show.focus();
+  show.emit('click');
+  await h.engine.dispatch({ type: 'button-patch', kind: 'pr', uid, patch: { command: 'pwd' } });
+  const line = h.find(node => node.className === 'editor-example-line');
+  line.scrollWidth = line.clientWidth;
+  show.emit('click');
+  assert.equal(show.disabled, false);
+  assert.equal(h.active(), show);
+  assert.equal(show.attrs.get('aria-expanded'), 'false');
+  show.emit('click');
+  assert.equal(show.attrs.get('aria-expanded'), 'true');
+});
+
+test('a storage update keeps the focused review Apply button at its previous height', async () => {
+  const button = { face: 'A', command: 'gh pr checkout {pr}' };
+  const h = await mountedEditor({ version: 2, prListButtons: [button] }, { withShell: true });
+  await h.engine.dispatch({ type: 'migration-panel-toggle' });
+  await h.flush();
+  const panel = h.find(node => node.id === 'shell-migration-panel');
+  const apply = () => h.find(node => node.id === 'shell-migration-apply');
+  const oldApply = apply();
+  h.prototype.prototype.getBoundingClientRect = function () {
+    return { top: (this === oldApply ? 120 : 210) - panel.scrollTop };
+  };
+  panel.scrollTop = 20;
+  oldApply.focus();
+  h.remoteUpdate({ prListButtons: [button, { ...button, face: 'B' }] });
+  await h.flush();
+  assert.notEqual(apply(), oldApply);
+  assert.equal(h.active(), apply());
+  assert.equal(panel.scrollTop, 110);
+});
+
+for (const trigger of ['Collapse', 'resize']) {
+  test(`${trigger} keeps Show all focused and preserves the last Claude insertion target`, async () => {
+    const h = await mountedEditor({ buttons: [{
+      face: 'PR', command: 'claude --verbose', claudeInputs: ['review'],
+    }] });
+    const { uid } = h.engine.getSnapshot().buttons.pr[0];
+    h.api.open('pr', uid);
+    const command = h.active();
+    const show = h.find(node => node.textContent === 'ext.d.editor.showAll:');
+    if (trigger === 'Collapse') show.emit('click');
+    command.value = 'claude';
+    command.emit('input');
+    await h.flush();
+    const row = h.find(node => node.value === 'review');
+    row.focus();
+    row.setSelectionRange(6, 6);
+    show.focus();
+    const line = h.find(node => node.className === 'editor-example-line');
+    line.clientWidth = line.scrollWidth;
+    if (trigger === 'Collapse') show.emit('click');
+    else h.resize();
+    assert.equal(h.active(), show);
+    assert.equal(show.disabled, false);
+    const variables = h.find(node => node.textContent === 'ext.d.editor.variables:');
+    variables.focus();
+    show.emit('blur');
+    assert.equal(show.disabled, true);
+    variables.emit('click');
+    h.find(node => node.tagName === 'BUTTON' && node.textContent === '{repo}').emit('click');
+    await h.flush();
+    const button = h.engine.getSnapshot().buttons.pr[0];
+    assert.deepEqual([button.command, button.claudeInputs[0]], ['claude', 'review{repo}']);
+  });
+}

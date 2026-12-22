@@ -59,18 +59,6 @@ test('locale messages leave leading status glyphs to the options renderer', () =
   assert.deepEqual(matches, []);
 });
 
-test('the command prompt and textarea share the browser focus outline', () => {
-  assert.match(css[1], /\.options-editor-command-box:focus-within\s*\{\s*outline: auto -webkit-focus-ring-color;\s*\}/);
-  assert.match(css[1], /\.options-editor-command-box \.options-editor-control:focus\s*\{\s*outline: none;\s*\}/);
-});
-
-test('hovering an unselected page card does not give it the selected outline', () => {
-  const hover = '.replica-page-card:hover { background: var(--panel); }';
-  const selected = '.replica-page-card[aria-current="page"] { border-color: var(--outline); background: var(--selected); }';
-  assert.ok(css[2].includes(hover));
-  assert.ok(css[2].indexOf(selected) > css[2].indexOf(hover));
-});
-
 function checkDropTargetRing(selector) {
   const declarations = css[2].matchAll(/([^{}]+)\{([^{}]*)\}/g);
   const rule = [...declarations].find(([, selectors]) => selectors.trim() === selector);

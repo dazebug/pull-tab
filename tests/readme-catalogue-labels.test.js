@@ -83,3 +83,16 @@ test('Rex recovery distinguishes the problem-block action from the Help recheck'
     }), file);
   }
 });
+
+test('the preset instructions name the Add action and both tables use the option tabs', () => {
+  for (const { file, extensionLocale } of readmes) {
+    const markdown = fs.readFileSync(path.join(root, file), 'utf8');
+    const messages = JSON.parse(fs.readFileSync(path.join(root, 'extension/_locales', extensionLocale, 'messages.json'), 'utf8'));
+    const line = markdown.split('\n').find(line => line.includes(`[${messages.ext_d_editor_addBlank.message}]`));
+    assert.ok(line?.includes(`[${messages.ext_d_editor_add.message}]`), file);
+    const tabs = new Set(['pr', 'prList', 'issue', 'issueList', 'repo'].map(kind => messages[`ext_d_replica_page_${kind}`].message));
+    const tables = markdown.slice(markdown.indexOf('<a name="pr-pages">'), markdown.indexOf('</details>', markdown.indexOf('<a name="pr-pages">')));
+    const rows = [...tables.matchAll(/^\| ([^|]+) \|/gm)].map(match => match[1]).slice(1);
+    assert.equal(rows.filter(name => tabs.has(name)).length, 18, file);
+  }
+});

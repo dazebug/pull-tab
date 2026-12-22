@@ -650,8 +650,8 @@ test('a save onto a settings object that moved is refused, not merged', () => {
   assert.equal(outcome.message, SAVE_CONFLICT_MESSAGE());
   // The way out has to be in the message: what happened, how to see it, how not to lose your edits
   assert.match(SAVE_CONFLICT_MESSAGE(), /another device/i);
-  assert.match(SAVE_CONFLICT_MESSAGE(), /reload/i);
-  assert.match(SAVE_CONFLICT_MESSAGE(), /accept the latest settings, reapply your edits, then Save/i);
+  assert.match(SAVE_CONFLICT_MESSAGE(), /Load the latest settings/i);
+  assert.match(SAVE_CONFLICT_MESSAGE(), /Load the latest settings, then make your edits again and save/i);
   assert.doesNotMatch(SAVE_CONFLICT_MESSAGE(), /export/i);
   // B's settings stay exactly as B left them
   assert.deepEqual(savedByB, { buttons: [{ command: '{cd} && claude' }], version: 1 });
@@ -1159,8 +1159,8 @@ test('the report says what Save is going to do about what it skipped', () => {
 
 // --- One page-changing task at a time, and one definition of "unsaved" ---
 
-const { IMPORT_BUSY_MESSAGE, hasUnsavedWork } =
-  vm.runInThisContext('({ IMPORT_BUSY_MESSAGE, hasUnsavedWork })');
+const { IMPORT_BUSY_MESSAGE } =
+  vm.runInThisContext('({ IMPORT_BUSY_MESSAGE })');
 
 test('a second import while one is still being read is refused, and says why', () => {
   // Two files chosen in quick succession both captured revision 0. Whichever `file.text()` finished
@@ -1171,18 +1171,6 @@ test('a second import while one is still being read is refused, and says why', (
   assert.equal(shouldStartPageTask({ loaded: false, importing: false }), false);
   assert.match(IMPORT_BUSY_MESSAGE(), /already being read|in progress/i);
   assert.match(IMPORT_BUSY_MESSAGE(), /again/i, 'a refusal has to say what to do next');
-});
-
-test('leaving with a decided-but-unsaved review is leaving unsaved work', () => {
-  // The repro: open the notice, uncheck a candidate, close the tab. Nothing was typed, so `dirty`
-  // was false and beforeunload said nothing — the decision went with the tab.
-  assert.equal(hasUnsavedWork({ dirty: false, reviewTouched: true }), true);
-  assert.equal(hasUnsavedWork({ dirty: true, reviewTouched: false }), true);
-  assert.equal(hasUnsavedWork({ dirty: false, reviewTouched: false }), false);
-  // Leaving mid-write is losing work too, but a remote change during a save is deferred rather than
-  // refused, so the sync path asks the same question without this term.
-  assert.equal(hasUnsavedWork({ dirty: false, reviewTouched: false, saving: true }), true);
-  assert.equal(hasUnsavedWork({ dirty: false, reviewTouched: false, saving: false }), false);
 });
 
 test('the applied count is what was actually rewritten, not what was checked', () => {

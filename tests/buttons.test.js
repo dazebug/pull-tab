@@ -87,9 +87,10 @@ test('duplicateButton: numbers already in use are skipped', () => {
   assert.equal(duplicateButton(once, 1)[2].face, 'a (2)'); // duplicating the copy gives the same slot
 });
 
-test('duplicateButton: an emoji copy numbers an empty description', () => {
+test('duplicateButton: an emoji copy with an empty description numbers its face', () => {
   const empty = [{ face: '📂', label: '', command: '', claudeInputs: [] }];
-  assert.equal(duplicateButton(empty, 0)[1].label, '(1)');
+  assert.equal(duplicateButton(empty, 0)[1].face, '📂 (1)');
+  assert.equal(duplicateButton(empty, 0)[1].label, '');
 });
 
 test('duplicateButton: claudeInputs is an array separate from the original', () => {
@@ -200,7 +201,7 @@ test('classifyPresetCommand uses exact trimmed commands for preset identity and 
 
 test('validateButtonValue returns the shared required-field errors and Claude warning', () => {
   assert.deepEqual(validateButtonValue({ face: ' ', label: '', command: 'echo run', claudeInputs: ['!run'] }), {
-    errors: ['face', 'label'],
+    errors: ['face'],
     warnings: ['claude-inputs-without-claude-command'],
   });
   assert.deepEqual(validateButtonValue({ face: 'x', label: 'Run', command: 'claude', claudeInputs: ['!run'] }), {

@@ -30,6 +30,7 @@
  * @property {ReadonlyArray<string>} claudeInputs Stored Claude input rows in their current order.
  * @property {string|null} presetId Exact matching preset id for this kind, or null.
  * @property {boolean} customCommand Non-empty command matching no preset command for this kind.
+ * @property {boolean} presetReplacementNeedsConfirmation Whether replacement requires consent.
  * @property {OptionsButtonValidation} validation Read-only button diagnostics.
  */
 
@@ -83,6 +84,7 @@
  * @property {number} revision Monotonic edit revision.
  * @property {{buttons: ReadonlyArray<{kind: OptionsButtonKind, uid: string, errors: ReadonlyArray<OptionsButtonRequiredField>, warnings: ReadonlyArray<OptionsButtonWarningCode>}>, overrides: ReadonlyArray<{index: number, errors: ReadonlyArray<OptionsOverrideErrorCode>}>}} validation The same button and override rules Save uses.
  * @property {{defaultMain: string, repoMainBranch: ReadonlyArray<OptionsOverrideSnapshot>}} globalSettings Raw editable default main and ordered overrides.
+ * @property {string} saveRefusal
  * @property {{status: 'unloaded'|'loading'|'loaded'|'reloading'|'error', loaded: boolean, generation: number, appliedGeneration: number, inFlight: number, errorMessage: string|null, retryAvailable: boolean}} load
  * @property {{status: 'blocked'|'clean'|'dirty'|'saving', saving: boolean, importing: boolean, dirty: boolean, reviewTouched: boolean, hasUnsavedWork: boolean, hasChangesToWrite: boolean, canSave: boolean, loadedVersion: number|null, versionToWrite: number|null}} save
  * @property {{staleSinceLoad: boolean, deferredChangePending: boolean, changedDuringSave: boolean}} sync
@@ -97,12 +99,11 @@
  * @property {'chrome.storage.sync.set'} api
  */
 
+/** @typedef {{type: 'dismiss-status'}} OptionsDismissStatusAction */
 /** @typedef {{type: 'save'}} OptionsSaveAction */
 /** @typedef {{type: 'discard', confirmed?: true}} OptionsDiscardAction `confirmed` is true only after the view has asked before dropping unsaved work. */
 /** @typedef {{type: 'retry-load'}} OptionsRetryLoadAction */
-/** @typedef {{type: 'reload-latest'}} OptionsReloadLatestAction */
 /** @typedef {{type: 'adopt-latest', confirmed?: true}} OptionsAdoptLatestAction `confirmed` is true only after the view has asked before dropping unsaved work. */
-/** @typedef {{type: 'defer-latest'}} OptionsDeferLatestAction */
 /** @typedef {{type: 'reset'}} OptionsResetAction */
 /** @typedef {{type: 'export-saved'}} OptionsExportAction */
 /** @typedef {{type: 'import-file', file: File}} OptionsImportAction */
@@ -128,8 +129,8 @@
 
 /**
  * @typedef {
- *   OptionsSaveAction|OptionsDiscardAction|OptionsRetryLoadAction|OptionsReloadLatestAction|
- *   OptionsAdoptLatestAction|OptionsDeferLatestAction|OptionsResetAction|OptionsExportAction|
+ *   OptionsSaveAction|OptionsDismissStatusAction|OptionsDiscardAction|OptionsRetryLoadAction|
+ *   OptionsAdoptLatestAction|OptionsResetAction|OptionsExportAction|
  *   OptionsImportAction|OptionsMigrationApplyAction|OptionsMigrationKeepAction|
  *   OptionsMigrationSelectionAction|OptionsMigrationPanelToggleAction|OptionsMainPatchAction|
  *   OptionsOverrideAddAction|OptionsOverridePatchAction|OptionsOverrideRemoveAction|
@@ -140,6 +141,7 @@
  * @typedef {Object} OptionsDispatchResult
  * @property {boolean} ok Whether the action completed or was accepted.
  * @property {('not-loaded'|'busy'|'limit'|'not-found'|'needs-confirmation'|'invalid'|'failed')=} [reason] Failure category when `ok` is false.
+ * @property {({kind: OptionsButtonKind, uid: string, field: 'face'|'command'}|{override: number, field: 'repo'|'branch'})=} [diagnostic] Invalid Save field. Override rows are zero-indexed.
  * @property {string=} [createdUid] Runtime uid created by button-add, button-duplicate, or preset-add.
  * @property {OptionsEngineSnapshot} snapshot Snapshot after the action was handled.
  *
@@ -149,7 +151,7 @@
  * @property {(action: OptionsEngineAction) => Promise<OptionsDispatchResult>} dispatch Applies an action to engine state. It never opens a browser dialog; a caller confirms in its own UI and resends confirmed: true.
  * @property {(reason: OptionsInertReason, elements: ReadonlyArray<HTMLElement>, active: boolean) => void} setInertReason Adds or removes one owner's page-interaction blocker; an element stays inert while any owner remains.
  *
- * `preset-replace` needs confirmed: true when the current command is non-empty and does not exactly match a preset for the same kind. `discard` and `adopt-latest` need confirmed: true only when there is unsaved work. Without it the result is needs-confirmation. `reload-latest` uses the existing load path and applies only when the edit state remains unchanged. Confirmed discard/adopt re-read through that path; if the read fails, existing edits remain. `defer-latest` preserves the edit state and stale warning. `migration-selection` takes a migration candidate uid and boolean `selected`; it records review intent without marking settings dirty. `migration-panel-toggle` changes the shared migration panel visibility and records review intent. `button-move` and `input-move` insert before `beforeUid` or `beforeIndex` as counted before the move; a null `beforeUid` or a `beforeIndex` equal to the length means last.
+ * `preset-replace` needs confirmed: true when the four button fields do not match a same-kind preset or the blank button. `discard` and `adopt-latest` need confirmed: true only when there is unsaved work. Without it the result is needs-confirmation. Confirmed discard/adopt re-read through that path; if the read fails, existing edits remain. `migration-selection` takes a migration candidate uid and boolean `selected`; it records review intent without marking settings dirty. `migration-panel-toggle` changes the shared migration panel visibility. `button-move` and `input-move` insert before `beforeUid` or `beforeIndex` as counted before the move; a null `beforeUid` or a `beforeIndex` equal to the length means last.
  */
 
 const SECTIONS = Object.entries(BUTTON_KINDS).map(([kind, section]) => ({ kind, ...section }));
@@ -171,7 +173,7 @@ const state = {
   buttons: Object.fromEntries(SECTIONS.map(s => [s.kind, []])),
   overrides: [],
   defaultMain: DEFAULT_MAIN,
-  dirty: false,
+  comparisonBaseline: null,
   // Bumped on every edit. Used after a save to tell whether the user changed anything in the meantime.
   revision: 0,
   // False until the first load answers. The page has no settings before then, so nothing may be
@@ -219,11 +221,14 @@ const state = {
   // edit — nothing has been typed — but it is unsaved work all the same, and re-planning underneath
   // it silently restores the choices they just made.
   reviewTouched: false,
+  reviewChoices: new Map(),
+  composing: false,
   reviewed: false,
   plan: null,
   migrationPanelOpen: false,
   loadErrorMessage: null,
   status: { type: 'idle', message: '' },
+  showSaveRefusal: false,
   // Ids of the checked candidates — they start checked, so this starts as all of them.
   selection: new Set(),
 };
@@ -337,19 +342,30 @@ function hideLoadFailure() {
   if (pendingOptionsKind !== undefined) queueMicrotask(applyPendingOptionsKind);
 }
 
-// Unsaved work that a remote change must never overwrite: text typed, and a review being decided.
-// A save in flight is handled on its own axis — a change arriving then is deferred, not refused.
-function editsInProgress() {
-  return hasUnsavedWork({ dirty: state.dirty, reviewTouched: state.reviewTouched });
+function comparableSettings(payload, invalidOverrides = []) {
+  return JSON.stringify({
+    ...payload,
+    repoMainBranch: Object.entries(payload.repoMainBranch).sort(([a], [b]) => a < b ? -1 : Number(a > b)),
+    invalidOverrides,
+  });
 }
 
-// Unsaved work that leaving the page would lose — the same definition, plus the write still in
-// flight. Asking `dirty` alone here let a decided review go with the tab: unchecking a candidate
-// types nothing, so the browser said nothing on the way out.
-function wouldLoseWork() {
-  return hasUnsavedWork({
-    dirty: state.dirty, reviewTouched: state.reviewTouched, saving: state.saving,
+function hasSettingsChanges(validation = validateEditState()) {
+  if (!state.loaded) return false;
+  const { payload } = settingsToWrite(validation);
+  return comparableSettings(payload, invalidOverrideRows(validation)) !== state.comparisonBaseline;
+}
+
+function invalidOverrideRows(validation) {
+  return validation.overrides.filter(row => row.errors.length).map(({ index }) => {
+    const { repo, branch } = state.overrides[index];
+    return [repo.trim(), branch.trim()];
   });
+}
+
+// Remote adoption protects explicit review choices as well as pending writes.
+function editsInProgress() {
+  return hasSettingsChanges() || state.reviewTouched || state.composing;
 }
 
 // Our own write, whether or not it has been recorded as the loaded snapshot yet — the change event
@@ -405,41 +421,23 @@ function editStateSnapshot() {
 
 // --- Unsaved-change indicator ---
 
-// The one place a user action becomes state. Everything the user can do — typing, checking a box,
-// opening the review, pressing a panel button — comes through here, and nothing else assigns
-// `revision`, `dirty` or `reviewTouched`.
-//
-// One funnel, for two reasons. Before the load there is nothing to change, and refusing here covers
-// every route in: `inert` stops clicks, but a dispatched event or a programmatic `.click()` walks
-// straight past it, and guarding listeners one at a time means the listener added next year is the
-// one that was forgotten. After the load, `revision` is the primary signal — the three half-signals
-// it replaces were each maintained at their own call sites, and every boundary between them leaked
-// (a save cleared `reviewTouched` before checking the revision; the badge click bumped neither).
-function touch({ dirty = false, review = false } = {}) {
+// A reverted edit still invalidates asynchronous work that started before the edit.
+function touch({ review = false } = {}) {
   if (!shouldAcceptUserAction(state.loaded)) return false;
   state.revision++;
-  if (dirty) state.dirty = true;
   if (review) state.reviewTouched = true;
   return true;
 }
 
 // The guard and edit run together so a rejected action cannot partially change engine state.
 function edit(change) {
-  const accepted = userAction(() => touch({ dirty: true }), change);
+  const accepted = userAction(touch, change);
   if (accepted) scheduleOptionsEngineNotify();
   return accepted;
 }
 
 function review(change) {
   const accepted = userAction(() => touch({ review: true }), change);
-  if (accepted) scheduleOptionsEngineNotify();
-  return accepted;
-}
-
-// Applying, declining and resetting are all decisions about the migration *and* changes that have
-// to be saved, so they raise both signals.
-function editAndReview(change) {
-  const accepted = userAction(() => touch({ dirty: true, review: true }), change);
   if (accepted) scheduleOptionsEngineNotify();
   return accepted;
 }
@@ -505,6 +503,8 @@ function prepareButtonMove(kind, uid, beforeUid) {
   return preparedEdit(() => { state.buttons[kind] = next; });
 }
 
+const buttonReplacements = new WeakMap();
+
 function preparePresetReplace(kind, uid, presetId, confirmed = false) {
   const buttonSection = section(kind);
   const index = buttonIndexForUid(kind, uid);
@@ -513,7 +513,7 @@ function preparePresetReplace(kind, uid, presetId, confirmed = false) {
   const preset = presetById(buttonSection.presets, presetId);
   if (!preset) return rejectedEdit('not-found');
   const current = state.buttons[kind][index];
-  if (classifyPresetCommand(current.command, buttonSection.presets).customCommand && confirmed !== true) {
+  if (presetReplacementNeedsConfirmation(current, buttonSection.presets) && confirmed !== true) {
     return rejectedEdit('needs-confirmation');
   }
   const nextButton = reshapeButton({
@@ -522,7 +522,10 @@ function preparePresetReplace(kind, uid, presetId, confirmed = false) {
     command: preset.command,
     claudeInputs: [...(preset.claudeInputs || [])],
   }, current.uid);
-  return preparedEdit(() => { state.buttons[kind][index] = nextButton; });
+  return preparedEdit(() => {
+    buttonReplacements.set(nextButton, state.revision);
+    state.buttons[kind][index] = nextButton;
+  });
 }
 
 function preparePresetAdd(kind, presetId, beforeUid) {
@@ -628,16 +631,32 @@ function prepareReset() {
 
 function prepareMigrationApply() {
   if (!state.plan) return rejectedEdit('not-found');
-  const { settings: migrated, applied } = applyMigrationPlan(editStateSnapshot(), state.plan, state.selection);
+  const draft = editStateSnapshot();
+  const { settings: migrated, applied } = applyMigrationPlan(draft, state.plan, state.selection);
+  const plan = planMigration(migrated, state.loadedVersion);
+  const remaining = new Set([...plan.actionable, ...plan.informational].map(item => item.id));
+  const stillNeedsReview = state.plan.actionable.some(item => state.selection.has(item.id)
+    && remaining.has(item.id)
+    && migrated[item.storageKey].find(button => button.uid === item.id)
+      === draft[item.storageKey].find(button => button.uid === item.id));
   const declined = state.selection.size - applied;
   const buttons = Object.fromEntries(SECTIONS.map(({ kind, storageKey }) => [
     kind,
-    migrated[storageKey].map(button => reshapeButton(button, button.uid)),
+    migrated[storageKey].map((button, index) => {
+      if (button === draft[storageKey][index]) return button;
+      return reshapeButton(button, button.uid);
+    }),
   ]));
   return {
     ...preparedEdit(() => {
+      for (const { kind, storageKey } of SECTIONS) {
+        buttons[kind].forEach((button, index) => {
+          if (button !== draft[storageKey][index]) buttonReplacements.set(button, state.revision);
+        });
+      }
       state.buttons = buttons;
-      recordMigrationReviewed();
+      if (stillNeedsReview) setPlan(plan, true);
+      else recordMigrationReviewed();
     }),
     applied,
     declined,
@@ -648,20 +667,7 @@ function prepareMigrationKeep() {
   return preparedEdit(recordMigrationReviewed);
 }
 
-function clearDirty() {
-  state.dirty = false;
-}
-
 // --- Validation ---
-
-// A complete sentence per field, not a noun phrase spliced into one. `enter ${label}.` needed
-// `a face` to carry an English article, and an article is a fact about English grammar that no
-// other language here inflects the same way, so never assemble a translated clause.
-const REQUIRED_FIELDS = [
-  { field: 'face', describe: (key, index) => tr('ext.validate.face', key, index) },
-  { field: 'label', describe: (key, index) => tr('ext.validate.tooltip', key, index) },
-  { field: 'command', describe: (key, index) => tr('ext.validate.command', key, index) },
-];
 
 function validateEditState() {
   const buttons = SECTIONS.flatMap(({ kind }) => state.buttons[kind].map(button => ({
@@ -676,35 +682,25 @@ function validateEditState() {
 function validateButtons(validation = validateEditState()) {
   const diagnostic = validation.buttons.find(button => button.errors.length > 0);
   if (!diagnostic) return null;
-  const index = buttonIndexForUid(diagnostic.kind, diagnostic.uid);
-  const field = diagnostic.errors[0];
-  return {
-    message: REQUIRED_FIELDS.find(item => item.field === field)
-      .describe(section(diagnostic.kind).storageKey, index),
-  };
+  return { diagnostic: { kind: diagnostic.kind, uid: diagnostic.uid, field: diagnostic.errors[0] } };
 }
 
-// Turn the shared override diagnostics back into the storage schema (an object).
-function serializeOverrides(validation = validateEditState()) {
+function validateOverridesForSave(validation) {
   const diagnostic = validation.overrides.find(row => row.errors.length > 0);
-  if (!diagnostic) return { value: validation.overrideValue };
+  if (!diagnostic) return null;
 
   const row = state.overrides[diagnostic.index];
   const code = diagnostic.errors[0];
   const repo = row.repo.trim();
   return {
-    error: {
-      message: code === 'duplicate'
-        ? tr('ext.validate.override.duplicate', diagnostic.index + 1, repo)
-        : tr('ext.validate.override.incomplete', diagnostic.index + 1),
-    },
+    diagnostic: { override: diagnostic.index, field: code === 'duplicate' || !repo ? 'repo' : 'branch' },
   };
 }
 
 // --- Load / save ---
 
 // The terminal choice is owned solely by the Pull Tab app (its settings window)
-async function loadSettings() {
+async function loadSettings({ discard = false } = {}) {
   // The user can act while storage is being read, and a second load can start before the first
   // answers. Remember both where the page was and which request this is, so an answer that has been
   // overtaken is dropped instead of landing on top of newer settings.
@@ -737,8 +733,8 @@ async function loadSettings() {
   }
 
   if (!shouldApplyLoadedSnapshot({
-    revisionAtStart, revisionNow: state.revision, dirty: state.dirty,
-    reviewTouched: state.reviewTouched,
+    revisionAtStart, revisionNow: state.revision, dirty: !discard && hasSettingsChanges(),
+    reviewTouched: !discard && (state.reviewTouched || state.composing),
     generation, latestGeneration: state.loadGeneration, initial,
   })) {
     // Not applying is not the same as not having read. This answer is evidence about the store, and
@@ -771,10 +767,14 @@ async function loadSettings() {
   state.reviewTouched = false;
   state.reviewed = false;
   state.loaded = true;
+  const validation = validateEditState();
+  state.comparisonBaseline = comparableSettings(settingsToWrite(validation).payload, invalidOverrideRows(validation));
   // The form has been replaced. This is what a save in flight compares against — counting requests
   // instead of applications is what let a load applied mid-save go unnoticed.
   state.appliedGeneration += 1;
   hideLoadFailure();
+  state.showSaveRefusal = false;
+  showStatus('idle', '');
   updateLoadedGate();
   const dropped = describeSkipped(skippedByKey);
   if (dropped.length) {
@@ -799,11 +799,23 @@ async function loadSettings() {
 
 function prepareSave(validation = validateEditState()) {
   const invalidButton = validateButtons(validation);
-  if (invalidButton) return { reason: 'invalid', message: invalidButton.message };
+  if (invalidButton) return { reason: 'invalid', ...invalidButton };
 
-  const overrides = serializeOverrides(validation);
-  if (overrides.error) return { reason: 'invalid', message: overrides.error.message };
+  const overrideError = validateOverridesForSave(validation);
+  if (overrideError) return { reason: 'invalid', ...overrideError };
 
+  const settings = settingsToWrite(validation);
+  const { payload } = settings;
+  const refusal = saveRefusalFor(payload);
+  if (refusal) return { reason: 'failed', message: refusal.message, showSaveRefusal: !refusal.stale };
+  return settings;
+}
+
+function saveRefusalFor(payload) {
+  return knownSaveRefusal({ payload, loadedVersion: state.loadedVersion, staleSinceLoad: state.staleSinceLoad });
+}
+
+function settingsToWrite(validation) {
   // toStoredButton is what decides the stored shape — including dropping the runtime uid
   const cleaned = Object.fromEntries(SECTIONS.map(({ kind }) => [
     kind, state.buttons[kind].map(toStoredButton),
@@ -817,15 +829,11 @@ function prepareSave(validation = validateEditState()) {
   const payload = {
     ...Object.fromEntries(SECTIONS.map(({ kind, storageKey }) => [storageKey, cleaned[kind]])),
     defaultMain,
-    repoMainBranch: overrides.value,
+    repoMainBranch: validation.overrideValue,
     [VERSION_KEY]: versionToSave({ loadedVersion: state.loadedVersion, reviewed: state.reviewed }),
   };
 
-  const refusal = knownSaveRefusal({
-    payload, loadedVersion: state.loadedVersion, staleSinceLoad: state.staleSinceLoad,
-  });
-  if (refusal) return { reason: 'failed', message: refusal.message };
-  return { payload, cleaned, defaultMain, overrides };
+  return { payload, cleaned, defaultMain };
 }
 
 async function saveSettings() {
@@ -842,10 +850,16 @@ async function saveSettings() {
 
   const prepared = prepareSave();
   if (prepared.reason) {
-    showError(prepared.message);
-    return rejectedEdit(prepared.reason);
+    if (prepared.showSaveRefusal) {
+      state.showSaveRefusal = true;
+      if (state.status.type === 'success' || state.status.type === 'error') showStatus('idle', '');
+      else scheduleOptionsEngineNotify();
+    } else if (!prepared.diagnostic) {
+      showStatus('error', prepared.message);
+    }
+    return { ...rejectedEdit(prepared.reason), diagnostic: prepared.diagnostic };
   }
-  const { payload, cleaned, defaultMain, overrides } = prepared;
+  const { payload, cleaned, defaultMain } = prepared;
 
   // Settle against these values, captured once, and never against `state`: adopting a remote change
   // mid-save replaces `state.loadedSnapshot` without bumping a revision, so the comparison would find
@@ -900,7 +914,7 @@ async function saveSettings() {
       showStatus('error', tr('ext.status.saveFailed', error.message));
       return rejectedEdit('failed');
     }
-    settleSave({ payload, cleaned, defaultMain, overrides, savedRevision });
+    settleSave({ payload, cleaned, defaultMain, savedRevision });
     return { ok: true };
   } finally {
     state.saving = false;
@@ -914,18 +928,20 @@ async function saveSettings() {
 
 // Everything that follows a successful write, kept out of saveSettings so the try/finally around the
 // asynchronous part stays readable.
-function settleSave({ payload, cleaned, defaultMain, overrides, savedRevision }) {
+function settleSave({ payload, cleaned, defaultMain, savedRevision }) {
   // Facts about storage, true whatever the user did meanwhile: it now holds exactly this payload,
   // so that is what a later save must find there, and our own change event is no longer a conflict
   // with ourselves.
   state.loadedSnapshot = payload;
   hideLoadFailure();
+  state.comparisonBaseline = comparableSettings(payload);
   // …but only if nothing arrived while we were writing. A remote change that landed after the
   // pre-write read is still unadopted, so clearing the banner here would erase a warning that is
   // still true — and if the user had also been typing, the held change was then dropped as well and
   // nothing at all showed it.
   if (!state.changedDuringSave) state.staleSinceLoad = false;
   const version = payload[VERSION_KEY];
+  state.loadedVersion = version;
 
   // Everything below is a claim about the *user* — that they have nothing outstanding — and none of
   // it may be made if they acted while the save was in flight. Clearing `reviewTouched` above this
@@ -933,30 +949,30 @@ function settleSave({ payload, cleaned, defaultMain, overrides, savedRevision })
   // was adopted, the selection snapped back to the defaults, and Apply rewrote a candidate they had
   // declined. One predicate now guards the whole settlement.
   if (!nothingHappenedSince(savedRevision, state.revision)) {
-    showStatus('success', tr('ext.status.savedWithPendingEdits'));
+    if (state.reviewed && version >= SETTINGS_VERSION) state.reviewed = false;
+    showStatus('success', tr('ext.status.saved'), { expires: true });
     return;
   }
-  state.reviewTouched = false;
-
   // Bring the view in line with what was saved (empty rows cleared, whitespace trimmed). The uids
   // are carried over: these are the same buttons, only tidied, and a candidate the user is looking
   // at must keep its name across a save.
   state.defaultMain = defaultMain;
   for (const { kind } of SECTIONS) {
-    state.buttons[kind] = cleaned[kind].map(
-      (button, index) => reshapeButton(button, state.buttons[kind][index].uid)
-    );
+    state.buttons[kind] = cleaned[kind].map((button, index) => {
+      const previous = state.buttons[kind][index];
+      const next = reshapeButton(button, previous.uid);
+      if (buttonReplacements.has(previous)) buttonReplacements.set(next, buttonReplacements.get(previous));
+      return next;
+    });
   }
-  state.overrides = Object.entries(overrides.value).map(([repo, branch]) => ({ repo, branch }));
+  state.overrides = Object.entries(payload.repoMainBranch).map(([repo, branch]) => ({ repo, branch }));
 
   // What was just written is now what is stored, so the notice reflects that — and because the
   // version rode along, the other machines on this account drop their notice as the change syncs.
-  state.loadedVersion = version;
   state.reviewed = false;
-  setPlan(planMigration(editStateSnapshot(), version));
+  setPlan(planMigration(editStateSnapshot(), version), true);
 
-  clearDirty();
-  showStatus('success', tr('ext.status.saved'));
+  showStatus('success', tr('ext.status.saved'), { expires: true });
 }
 
 // --- The update notice ---
@@ -965,11 +981,28 @@ function settleSave({ payload, cleaned, defaultMain, overrides, savedRevision })
 // item; anything else is only pointed at. Applying fills the edit state — the write still goes
 // through Save, like import.
 
-function setPlan(plan) {
+function setPlan(plan, preserveChoices = false) {
+  const proposed = new Set(defaultSelection(plan));
+  const retained = new Map();
+  if (preserveChoices) {
+    const previous = new Map((state.plan?.actionable || []).map(item => [item.id, item]));
+    for (const item of plan.actionable) {
+      const prior = previous.get(item.id);
+      if (!state.reviewChoices.has(item.id) || !prior
+        || toStoredButton({ command: prior.from }).command !== toStoredButton({ command: item.from }).command
+        || toStoredButton({ command: prior.to }).command !== toStoredButton({ command: item.to }).command
+        || JSON.stringify(normalizeClaudeInputs(prior.fromInputs)) !== JSON.stringify(normalizeClaudeInputs(item.fromInputs))
+        || JSON.stringify(normalizeClaudeInputs(prior.toInputs)) !== JSON.stringify(normalizeClaudeInputs(item.toInputs))) continue;
+      const selected = state.reviewChoices.get(item.id);
+      retained.set(item.id, selected);
+      if (selected) proposed.add(item.id);
+      else proposed.delete(item.id);
+    }
+  }
   state.plan = plan;
-  // Only the candidates nothing can go wrong with start checked. A behavior change is opted into
-  // after reading it, never opted out of after missing it (defaultSelection in migrations.js).
-  state.selection = new Set(defaultSelection(plan));
+  state.selection = proposed;
+  state.reviewChoices = retained;
+  state.reviewTouched = retained.size > 0;
   scheduleOptionsEngineNotify();
 }
 
@@ -978,6 +1011,7 @@ function prepareMigrationSelection(uid, selected) {
     || !state.plan.actionable.some(item => item.id === uid)) return rejectedEdit('not-found');
   if (state.selection.has(uid) === selected) return preparedEdit(() => {}, undefined, false);
   return preparedEdit(() => {
+    state.reviewChoices.set(uid, selected);
     if (selected) state.selection.add(uid);
     else state.selection.delete(uid);
     state.migrationPanelOpen = true;
@@ -995,7 +1029,9 @@ function prepareMigrationPanelToggle() {
 // resetting. That decision is what lets the next save move the version.
 function recordMigrationReviewed() {
   state.reviewed = true;
+  state.reviewTouched = false;
   state.plan = null;
+  state.reviewChoices.clear();
   state.migrationPanelOpen = false;
   state.selection = new Set();
   scheduleOptionsEngineNotify();
@@ -1105,7 +1141,7 @@ async function exportSettings() {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000); // revoking immediately can cancel the download
 
-  if (state.dirty) showStatus('info', tr('ext.export.excludedUnsaved'));
+  if (hasSettingsChanges()) showStatus('info', tr('ext.export.excludedUnsaved'));
   return true;
 }
 
@@ -1127,6 +1163,7 @@ function applyImportedSettings(settings, mergedVersion) {
     // `defaultMain` leaves every button section untouched. So the generation to answer for is the
     // *older* of the two, and the plan covers the merged whole rather than the file's keys.
     state.loadedVersion = mergedVersion;
+    state.reviewTouched = false;
     state.reviewed = false;
     setPlan(planMigration(editStateSnapshot(), state.loadedVersion));
   });
@@ -1203,18 +1240,15 @@ async function importSettings(file) {
 
 let statusTimer = null;
 
-function showStatus(type, message) {
+function showStatus(type, message, { expires = false } = {}) {
   state.status = { type, message };
   clearTimeout(statusTimer);
   scheduleOptionsEngineNotify();
+  if (!expires) return;
   statusTimer = setTimeout(() => {
     state.status = { type: 'idle', message: '' };
     scheduleOptionsEngineNotify();
   }, 4000);
-}
-
-function showError(message) {
-  showStatus('error', message);
 }
 
 // A save on another machine on this account arrives here as a storage change. Adopting it is what
@@ -1269,7 +1303,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 // The manifest uses options_page (a full tab), so the leave-site warning dialog actually appears.
 // Switching to options_ui (embedded) makes the browser suppress it.
 window.addEventListener('beforeunload', (e) => {
-  if (!wouldLoseWork()) return;
+  if (!state.saving && !editsInProgress()) return;
   e.preventDefault();
   e.returnValue = '';
 });
@@ -1286,8 +1320,12 @@ function freezeSnapshot(value) {
   return Object.freeze(value);
 }
 
-function optionsStatusSnapshot() {
-  return { ...state.status };
+function saveRefusalMessage(validation) {
+  if (!state.showSaveRefusal) return '';
+  const refusal = saveRefusalFor(settingsToWrite(validation).payload);
+  if (refusal && !refusal.stale) return refusal.message;
+  state.showSaveRefusal = false;
+  return '';
 }
 
 /** @returns {OptionsEngineSnapshot} */
@@ -1298,11 +1336,13 @@ function getOptionsEngineSnapshot() {
     kind,
     state.buttons[kind].map(button => ({
       uid: button.uid,
+      replacementRevision: buttonReplacements.get(button) || 0,
       face: button.face,
       label: button.label,
       command: button.command,
       claudeInputs: [...button.claudeInputs],
       ...classifyPresetCommand(button.command, section(kind).presets),
+      presetReplacementNeedsConfirmation: presetReplacementNeedsConfirmation(button, section(kind).presets),
       validation: {
         errors: [...validationByButton.get(button.uid).errors],
         warnings: [...validationByButton.get(button.uid).warnings],
@@ -1364,14 +1404,14 @@ function getOptionsEngineSnapshot() {
       note: item.note || '',
     })),
   };
+  const dirty = hasSettingsChanges(editValidation);
   const saveBlocked = !shouldStartPageTask({ loaded: state.loaded, ...pageTasks() });
   const saveStatus = state.saving ? 'saving'
     : saveBlocked ? 'blocked'
-      : (state.dirty || state.reviewTouched) ? 'dirty' : 'clean';
-  const status = optionsStatusSnapshot();
+      : dirty ? 'dirty' : 'clean';
   return freezeSnapshot({
     buttons,
-    dirty: state.dirty,
+    dirty,
     revision: state.revision,
     validation,
     globalSettings: {
@@ -1391,10 +1431,10 @@ function getOptionsEngineSnapshot() {
       status: saveStatus,
       saving: state.saving,
       importing: state.importing,
-      dirty: state.dirty,
+      dirty,
       reviewTouched: state.reviewTouched,
-      hasUnsavedWork: editsInProgress(),
-      hasChangesToWrite: (state.dirty || state.reviewed) && Boolean(prepareSave(editValidation).payload),
+      hasUnsavedWork: dirty,
+      hasChangesToWrite: dirty && Boolean(prepareSave(editValidation).payload),
       canSave: !saveBlocked && !state.saving,
       loadedVersion: state.loadedVersion,
       versionToWrite: state.loaded ? versionToSave({ loadedVersion: state.loadedVersion, reviewed: state.reviewed }) : null,
@@ -1405,7 +1445,8 @@ function getOptionsEngineSnapshot() {
       changedDuringSave: state.changedDuringSave,
     },
     migration,
-    status,
+    status: { ...state.status },
+    saveRefusal: saveRefusalMessage(editValidation),
   });
 }
 
@@ -1422,10 +1463,10 @@ function buttonIndexForUid(kind, uid) {
   return state.buttons[buttonSection.kind].findIndex(button => button.uid === uid);
 }
 
-function runPreparedEdit(operation, { review: isReview = false } = {}) {
+function runPreparedEdit(operation) {
   if (!operation.ok) return operation;
   if (operation.changed === false) return { ok: true };
-  const accepted = (isReview ? editAndReview : edit)(operation.apply);
+  const accepted = edit(operation.apply);
   if (!accepted) return rejectedEdit(state.loaded ? 'busy' : 'not-loaded');
   return { ok: true, ...(operation.createdUid ? { createdUid: operation.createdUid } : {}) };
 }
@@ -1443,25 +1484,11 @@ async function discardOptionsEdits(confirmed) {
     showStatus('info', pageBusyMessage(pageTasks()));
     return rejectedEdit('busy');
   }
-  const hadUnsavedWork = editsInProgress();
-  if (hadUnsavedWork && confirmed !== true) return rejectedEdit('needs-confirmation');
+  if (hasSettingsChanges() && confirmed !== true) return rejectedEdit('needs-confirmation');
 
-  const revisionAtStart = state.revision;
   const appliedGenerationAtStart = state.appliedGeneration;
-  const previousDirty = state.dirty;
-  const previousReviewTouched = state.reviewTouched;
-  if (hadUnsavedWork) {
-    clearDirty();
-    state.reviewTouched = false;
-    scheduleOptionsEngineNotify();
-  }
-  await loadSettings();
+  await loadSettings({ discard: true });
   const applied = state.appliedGeneration !== appliedGenerationAtStart;
-  if (!applied && state.revision === revisionAtStart && hadUnsavedWork) {
-    state.dirty = previousDirty;
-    state.reviewTouched = previousReviewTouched;
-    scheduleOptionsEngineNotify();
-  }
   return applied ? { ok: true } : rejectedEdit('failed');
 }
 
@@ -1469,6 +1496,7 @@ function dispatchResult(outcome) {
   return {
     ok: outcome.ok,
     ...(outcome.reason ? { reason: outcome.reason } : {}),
+    ...(outcome.diagnostic ? { diagnostic: outcome.diagnostic } : {}),
     ...(outcome.createdUid ? { createdUid: outcome.createdUid } : {}),
     snapshot: getOptionsEngineSnapshot(),
   };
@@ -1495,6 +1523,16 @@ async function dispatchOptionsEngineAction(action) {
   try {
     let outcome;
     switch (type) {
+      case 'editor-composition':
+        if (action.active === true && !state.composing) state.revision++;
+        state.composing = action.active === true;
+        outcome = { ok: true };
+        break;
+      case 'dismiss-status':
+        state.showSaveRefusal = false;
+        showStatus('idle', '');
+        outcome = { ok: true };
+        break;
       case 'save':
         outcome = await saveSettings();
         break;
@@ -1512,21 +1550,8 @@ async function dispatchOptionsEngineAction(action) {
         }
         break;
       }
-      case 'reload-latest': {
-        if (!state.loaded) outcome = rejectedEdit('not-loaded');
-        else if (!shouldStartPageTask({ loaded: state.loaded, ...pageTasks() })) outcome = rejectedEdit('busy');
-        else {
-          const appliedBefore = state.appliedGeneration;
-          await loadSettings();
-          outcome = state.appliedGeneration !== appliedBefore ? { ok: true } : rejectedEdit('failed');
-        }
-        break;
-      }
-      case 'defer-latest':
-        outcome = { ok: true };
-        break;
       case 'reset':
-        outcome = runPreparedEdit(prepareReset(), { review: true });
+        outcome = runPreparedEdit(prepareReset());
         if (outcome.ok) showStatus('info', tr('ext.status.reset', tr('ext.button.save')));
         break;
       case 'export-saved':
@@ -1541,19 +1566,19 @@ async function dispatchOptionsEngineAction(action) {
       case 'migration-apply':
         {
           const operation = prepareMigrationApply();
-          outcome = runPreparedEdit(operation, { review: true });
+          outcome = runPreparedEdit(operation);
           if (outcome.ok) completeMigrationApply(operation);
         }
         break;
       case 'migration-keep':
-        outcome = runPreparedEdit(prepareMigrationKeep(), { review: true });
+        outcome = runPreparedEdit(prepareMigrationKeep());
         if (outcome.ok) completeMigrationKeep();
         break;
       case 'migration-selection':
         outcome = runPreparedReview(prepareMigrationSelection(action.uid, action.selected));
         break;
       case 'migration-panel-toggle':
-        outcome = runPreparedReview(prepareMigrationPanelToggle());
+        outcome = runPreparedEdit(prepareMigrationPanelToggle());
         break;
       case 'main-patch':
         outcome = runPreparedEdit(prepareMainPatch(action.value));

@@ -96,7 +96,7 @@ Then refresh the extension at `chrome://extensions` (↻ on the extension card) 
 <details>
 <summary>Presets improved since you last saved?</summary>
 
-Your saved buttons keep the exact command you already had — nothing is rewritten behind your back. When presets change, the options page lists each affected button as `old → new`, explains the change and provides a checkbox. Shipped preset rewrites are pre-checked; a customized command is unchecked and marked as a behavior change because the rest will run in the directory chosen by the new entry clause. Applying selected changes updates the draft; [Save] writes it, while [Keep mine] records the review without changing your command. If another device changes settings after this page loads, Save is refused rather than overwriting them, and your edits stay on this page. Reload applies the latest settings only when there are no unsaved edits. To keep your edits, accept the latest settings, reapply your changes, then press [Save]. Export contains only saved settings. A command you customized is rewritten only when its first clause is exactly the old one — anything else is listed for you to handle. Since the schema version travels in `storage.sync`, deciding once settles it on every machine on your account.
+Your saved buttons keep the exact command you already had — nothing is rewritten behind your back. When presets change, the options page lists each affected button as `old → new`, explains the change and provides a checkbox. Shipped preset rewrites are pre-checked; a customized command is unchecked and marked as a behavior change because the rest will run in the directory chosen by the new entry clause. Applying selected changes updates the draft; [Save] writes it, while [Keep mine] records the review without changing your command. If another device changes settings after this page loads, Save is refused rather than overwriting them, and your edits stay on this page. If the page shows a sync conflict, choose [Load the latest settings], make your edits again, then press [Save]. Export contains only saved settings. A command you customized is rewritten only when its first clause is exactly the old one — anything else is listed for you to handle. Since the schema version travels in `storage.sync`, deciding once settles it on every machine on your account.
 
 </details>
 
@@ -106,7 +106,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 
 | Page | Where the button appears | Default button |
 |:---|:---|:---|
-| Pull request | Next to the branch names in the PR header | **Checkout** — checks out the PR branch, or enters its `../{repo}-{branch_underbar}` worktree if that fails |
+| PR | Next to the branch names in the PR header | **Checkout** — checks out the PR branch, or enters its `../{repo}-{branch_underbar}` worktree if that fails |
 | Issue | Next to the Open/Closed badge | **Open in Claude** — starts claude with the issue, its comments and its cross-reference numbers, fetched in shell mode |
 | Repository | Next to the repository name | **Terminal** — moves into the repository |
 | PR list | Above the list | **Checkout + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
@@ -119,15 +119,15 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 <details>
 <summary>All 13 presets</summary>
 
-Press + beside a button spot to add a button there: pick one of that spot's presets or [Blank button], and the new button's editor opens. [Open preset drawer] shows every preset by page kind and lights up where each one goes; [Add] puts it at the end of its spot, dragging it to the spot places it where you drop it, and dropping it on a button replaces that button. To turn an existing button into a preset, click the button and choose [Replace with preset…]. Replacing a custom command asks for confirmation. You can also write your own commands with [variables](#variables).
+Press + beside a button spot, then [Add] next to one of that spot's presets or next to [Blank button]: the button is added and its editor opens. To turn an existing button into a preset, click the button and choose [Replace with a preset], which appears when that spot has a preset other than the button's own. A replaced button loses its edits to the command, Claude inputs, text and description. Pull Tab asks first if the button differs from a preset or an untouched blank. You can also write your own commands with [variables](#variables).
 
 | Page | Button text | What it runs |
 |:---|:---|:---|
-| Pull request | Checkout | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
-| Pull request | Checkout + Claude | the same, then `claude` |
-| Pull request | Worktree + Claude | fetch, create or reuse `../{repo}-{branch_underbar}` as a worktree of `{branch}`, fast-forward it, then `claude` |
-| Pull request | Worktree | the same, without claude |
-| Pull request | Review with Claude | `{cd} && claude`, then `!gh pr view {number} --comments` and `!gh pr diff {number}` in claude's shell mode |
+| PR | Checkout | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
+| PR | Checkout + Claude | the same, then `claude` |
+| PR | Worktree + Claude | fetch, create or reuse `../{repo}-{branch_underbar}` as a worktree of `{branch}`, fast-forward it, then `claude` |
+| PR | Worktree | the same, without claude |
+| PR | Review with Claude | `{cd} && claude`, then `!gh pr view {number} --comments` and `!gh pr diff {number}` in claude's shell mode |
 | PR list | Checkout + Claude | per selected PR: a detached worktree `../{repo}-pr-{number}`, `gh pr checkout {number} --detach`, then `claude` |
 | Issue | Open in Claude | `{cd} && claude`, then the issue, its comments, and the numbers of the issues and PRs that cross-reference it, through shell mode |
 | Issue | Start work | creates or reuses a worktree `../{repo}-issue-{number}` (a new branch `issue-{number}` from `origin/{main}` when it creates one), then `claude` with the issue's comments |
@@ -242,14 +242,14 @@ The shortcut works whichever app is in front, Slack included. The clipboard deci
 The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons] in GitHub, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
-- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub.
-- Settings live in Chrome's `storage.sync`, so Chromes signed into the same Google account with "Extensions" sync enabled share them.
-- The **backup** section contains [Reset to Defaults], [Export (JSON)] and [Import…]. Reset requires confirmation and updates the draft; export contains saved settings only, and import fills the draft for review before [Save].
+- Choose a page tab, then select a button in the example to edit its command, Claude inputs, text or description beside the example. Use + at a location to add a preset or a blank button. Drag buttons within their location or use `←` and `→` to change their order on GitHub.
+- Settings live in Chrome's `storage.sync`, so Chromes signed into the same Google account with "Extensions" sync enabled share them. Backups record the settings generation, and importing a partial backup reviews the combined draft against the older generation.
+- The **Backup** section contains [Reset to Defaults], [Export (JSON)] and [Import…]. Reset requires confirmation and updates the draft; export contains saved settings only, and import fills the draft for review before [Save].
 
 <details>
 <summary>More on sync and backups</summary>
 
-Sync works across machines because the extension ID is pinned by the manifest `key`, so it is the same everywhere. Duplicating a button adds a `(1)`-style suffix to its button text, or to its description if its face is an emoji.
+Sync works across machines because the extension ID is pinned by the manifest `key`, so it is the same everywhere. Duplicating a button adds a `(1)`-style suffix to its button text, or to the description of an emoji button when it has one. Older versions can read and run buttons with empty descriptions, but their options page requires a description before it can save settings.
 
 The backup file records which generation of the presets it was written against: an older backup gets the same update notice as saved buttons do, covering the whole form afterwards rather than just the keys the file carried, and a backup from a newer extension is refused instead of half-read.
 
@@ -301,9 +301,9 @@ The middle step checks that `<base>/{repo}` really is a git repository rather th
 
 Variables work identically in commands and claude inputs. Page-supplied values are restricted to ASCII letters, digits, and `-_./`. `{cd}` is app-generated shell syntax assembled from validated ingredients, and it requires `{repo}`. A detail-page template works on a list only when every variable it uses is available there; a missing variable gets the run rejected.
 
-**`{main}`** resolves as per-repo override → page detection → global default. PR pages detect the base branch; repository and issue pages detect the repository's default branch, so a `master` repository needs no override.
+**`{main}`** resolves as per-repo exception → page detection → global default. PR pages detect the base branch; repository and issue pages detect the repository's default branch, so a `master` repository needs no exception.
 
-**`{base}`** is read from the PR page as-is, with no override or fallback — use it where the true merge target matters (`git rebase origin/{base}`). If it can't be read, the run is rejected rather than substituted.
+**`{base}`** is read from the PR page as-is, with no exception or fallback — use it where the true merge target matters (`git rebase origin/{base}`). If it can't be read, the run is rejected rather than substituted.
 
 ### Language
 

@@ -84,14 +84,13 @@ test('sync conflict copy does not offer export as a way to preserve unsaved edit
   };
   for (const [locale, term] of Object.entries(exportTerms)) {
     const messages = JSON.parse(fs.readFileSync(path.join(root, locale, 'messages.json'), 'utf8'));
-    for (const key of ['ext_error_saveConflict', 'ext_d_shell_staleHelp']) {
+    for (const key of ['ext_error_saveConflict']) {
       assert.doesNotMatch(messages[key].message, term, `${locale}/${key} recommends export`);
     }
   }
 
   const english = JSON.parse(fs.readFileSync(path.join(root, 'en/messages.json'), 'utf8'));
-  assert.match(english.ext_error_saveConflict.message, /accept the latest settings, reapply your edits, then Save/i);
-  assert.match(english.ext_d_shell_staleHelp.message, /accept the latest settings, reapply your edits, then Save/i);
+  assert.match(english.ext_error_saveConflict.message, /Press \$ARG1\$, then make your edits again and save/i);
 });
 
 test('global settings view state follows the snapshot and maps override validation', () => {
@@ -200,34 +199,118 @@ test('shell modal traps Tab and restores focus on every close path', () => {
   assert.match(source, /if \(restoreFocus && canRestoreFocus\(returnFocus\)\) returnFocus\.focus\(\)/);
 });
 
-test('a clean save bar uses a state label, not the successful-save announcement', () => {
-  assert.match(source, /saved:\s*tr\('ext\.d\.shell\.saved'\)/);
+test('the folded main branch summary uses draft branch and exception count', () => {
+  const context = vm.createContext({ window: {}, DEFAULT_MAIN: 'main', tr: (...args) => args.join('|') });
+  vm.runInContext(source, context);
+  const summary = vm.runInContext('mainBranchSummary', context);
+  assert.equal(summary({ defaultMain: ' ', repoMainBranch: [] }), 'ext.d.shell.mainNoExceptions|main');
+  assert.equal(summary({ defaultMain: 'trunk', repoMainBranch: [
+    { repo: '', branch: '' }, { repo: 'a/b', branch: 'work' },
+  ] }), 'ext.d.shell.mainExceptions|trunk|1');
+});
 
-  const expected = {
-    en: 'Saved',
-    ko: '저장됨',
-    ja: '保存済み',
-    zh_CN: '已保存',
-    zh_TW: '已儲存',
-  };
-  const root = path.join(__dirname, '../extension/_locales');
-  for (const [locale, label] of Object.entries(expected)) {
-    const messages = JSON.parse(fs.readFileSync(path.join(root, locale, 'messages.json'), 'utf8'));
-    assert.equal(messages.ext_d_shell_saved.message, label, `${locale} state label`);
-    assert.notEqual(messages.ext_d_shell_saved.message, messages.ext_status_saved.message, `${locale} event copy`);
+test('stale settings expose one adopt action and retired strings are absent from all catalogues', () => {
+  const stale = source.slice(source.indexOf('const stale ='), source.indexOf('const migrationBadge ='));
+  assert.equal([...stale.matchAll(/optionsShellButton\(/g)].length, 1);
+  assert.match(source, /staleAccept\.addEventListener\('click'.*type: 'adopt-latest'/);
+  for (const locale of ['en', 'ko', 'ja', 'zh_CN', 'zh_TW']) {
+    const catalogue = JSON.parse(fs.readFileSync(path.join(__dirname, `../extension/_locales/${locale}/messages.json`), 'utf8'));
+    for (const key of ['d_shell_reload', 'd_shell_later', 'd_shell_deferred', 'd_editor_addTitle',
+      'd_replica_drawer_open', 'd_replica_drawer_instructions', 'd_replica_placeholders_show', 'd_replica_mode']) {
+      assert.equal(Object.hasOwn(catalogue, `ext_${key}`), false, `${locale}/${key}`);
+    }
+  }
+});
+
+test('a refused Save opens the matching tab and editor field or expands the exception row', () => {
+  const focus = [];
+  const context = vm.createContext({ window: {
+    optionsReplica: { showPage: kind => focus.push(kind) },
+    optionsEditor: { open: (...args) => focus.push(args) },
+  } });
+  vm.runInContext(source, context);
+  const reveal = vm.runInContext('focusOptionsSaveDiagnostic', context);
+  reveal({ kind: 'issue', uid: 'missing-text', field: 'face' });
+  assert.deepEqual(focus, ['issue', ['issue', 'missing-text', 'face']]);
+  const details = { open: false };
+  reveal({ override: 2, field: 'branch' }, { closest: () => details }, {
+    querySelector: selector => ({ focus: () => focus.push(selector) }),
+  });
+  assert.equal(details.open, true);
+  assert.equal(focus.at(-1), '#shell-override-2-branch');
+});
+
+test('recovery notices share the sticky Save container while migration stays in page flow', () => {
+  const root = { replaceChildren(...children) { this.children = children; } };
+  const flow = { append(...children) { this.children = children; } };
+  const parts = Object.fromEntries(['saveBar', 'confirmation', 'stale', 'status', 'loadError', 'migrationBadge', 'migrationPanel'].map(key => [key, {}]));
+  const context = vm.createContext({ window: {} });
+  vm.runInContext(source, context);
+  const mount = vm.runInContext('mountOptionsNotices', context);
+  mount(root, flow, parts);
+  assert.ok(root.children.includes(parts.status));
+  assert.ok(root.children.includes(parts.stale));
+  assert.ok(root.children.includes(parts.loadError));
+  assert.deepEqual(flow.children, [parts.migrationBadge, parts.migrationPanel]);
+});
+
+test('review redraw restores the same candidate checkbox or falls back to the panel', () => {
+  const context = vm.createContext({ window: {}, document: {} });
+  vm.runInContext(source, context);
+  const redraw = vm.runInContext('preserveOptionsFocus', context);
+  const node = uid => ({
+    dataset: { migrationUid: uid }, isConnected: true, closest: () => null,
+    focus() { context.document.activeElement = this; },
+  });
+  const panel = node();
+  let checkbox = node('candidate');
+  panel.contains = target => target === checkbox || target === panel;
+  for (const exists of [true, false]) {
+    checkbox.focus();
+    const same = previous => checkbox?.dataset.migrationUid === previous.dataset.migrationUid ? checkbox : null;
+    redraw(panel, () => {
+      checkbox.isConnected = false;
+      checkbox = exists ? node('candidate') : null;
+    }, () => panel, same);
+    assert.equal(context.document.activeElement, checkbox || panel);
+  }
+});
+
+test('review redraw restores Apply and Keep focus unless the replacement is disabled', () => {
+  const context = vm.createContext({ window: {}, document: {} });
+  vm.runInContext(source, context);
+  const redraw = vm.runInContext('preserveOptionsFocus', context);
+  const equivalent = vm.runInContext('equivalentMigrationControl', context);
+  const node = (id, disabled = false) => ({
+    id, disabled, isConnected: true, closest: () => null,
+    focus() { context.document.activeElement = this; },
+  });
+  for (const id of ['shell-migration-apply', 'shell-migration-keep']) {
+    for (const disabled of [false, true]) {
+      let control = node(id);
+      const panel = node('panel');
+      panel.contains = target => target === control || target === panel;
+      panel.querySelector = selector => selector === `#${id}` ? control : null;
+      control.focus();
+      redraw(panel, () => {
+        control.isConnected = false;
+        control = node(id, disabled);
+      }, () => panel, previous => equivalent(panel, previous));
+      assert.equal(context.document.activeElement, disabled ? panel : control);
+    }
   }
 });
 
 test('a confirmed discard or reset releases the waiting editor location after settling', async () => {
   for (const action of ['discard', 'reset', 'failed discard', 'retry', 'retry after Tab']) {
     const nodes = [];
-    const app = {};
+    const app = { append() {} };
     const document = {
       activeElement: null, body: {},
       createElement() {
         const node = {
           events: {}, dataset: {}, classList: { toggle() {} }, isConnected: true,
-          append() {}, appendChild() {}, replaceChildren() {}, insertAdjacentHTML() {}, setAttribute() {}, closest: () => null,
+          append() {}, appendChild() {}, replaceChildren() {}, insertAdjacentHTML() {}, setAttribute() {}, closest: () => null, contains: () => false,
           addEventListener(type, callback) { this.events[type] = callback; },
           focus() { document.activeElement = this; },
         };
@@ -265,7 +348,7 @@ test('a confirmed discard or reset releases the waiting editor location after se
         return new Promise(resolve => { settle = resolve; });
       },
     };
-    const context = vm.createContext({ window: {}, document, tr: key => key, tHTML: key => key, STATUS_GLYPH_PATHS: new Map() });
+    const context = vm.createContext({ window: {}, document, tr: key => key, tHTML: key => key, DEFAULT_MAIN: 'main', ResizeObserver: class { observe() {} }, createCanIcon: () => ({ classList: { add() {} }, setAttribute() {} }), STATUS_GLYPH_PATHS: new Map() });
     vm.runInContext(source, context);
     context.window.optionsShell.mount(document.createElement(), engine, document.createElement());
     const byId = id => nodes.find(node => node.id === id);

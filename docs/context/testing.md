@@ -125,7 +125,7 @@ The same split applies to a step this work could *not* perform: whether a langua
 **Source:** PR #57 (commit `a24e27a`); `CLAUDE.md`; measured with a disposable out-of-tree jsdom harness that loaded the real `options.html` with only `chrome` stubbed; for the content script, PR #90 and the lints in `tests/claude-note.test.js` those harnesses backed
 **Revisit when:** the suite gains a faithful DOM harness, or browser automation can complete a native `drop`
 
-The options page has no DOM unit-test harness, and this change did not add one. The replacement for the hands-on portion was an out-of-tree jsdom harness that loads the real `options.html` with only `chrome` stubbed. Its geometry is deliberately supplied: jsdom returns all-zero rectangles, so deterministic stacked rectangles can exercise the zone logic, index arithmetic and focus restore, but not real hit-testing or a native drop. CDP cannot carry the latter either.
+The committed options-page tests run the editor against a small hand-written DOM (`tests/options-editor.test.js`), which lays nothing out and loads no `options.html`. The hands-on portion was replaced by an out-of-tree jsdom harness that loads the real page with only `chrome` stubbed. Its geometry is deliberately supplied: jsdom returns all-zero rectangles, so deterministic stacked rectangles can exercise the zone logic, index arithmetic and focus restore, but not real hit-testing or a native drop. CDP cannot carry the latter either.
 
 The harness's checks need toggles just as the committed suite's checks do. The cross-card check passed when its guard was removed, and a toggle intended to disable the keyboard branch matched an identical `if` a hundred lines earlier and reddened the drag checks instead. Both looked like evidence while proving the wrong thing. An out-of-tree harness receives less scrutiny than the suite, so a check never shown to fail is worth less than no check.
 
@@ -155,7 +155,7 @@ Grouped cmux placement shipped 630 green tests, and one of its three arrangement
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed (measured — the contract test failed on exactly the ten list-section strings before the edit, passed after, and failed again with the edit reverted)
-**Source:** issue #78; PR #82 (commit `855a4c7`); `tests/i18n.test.js` (`every page kind help advertises its variables in every locale`)
+**Source:** issue #78; PR #82 (commit `855a4c7`); `tests/i18n.test.js` (`each shipped variable has help in every locale`)
 **Revisit when:** a kind's help legitimately needs to leave out a variable it accepts, or the help strings gain a structured variable list the options page renders itself
 
 The list-section help on the options page omitted `{owner}` in all five catalogues while `BUTTON_KINDS` accepted it and every batch item carried it. The obvious red — assert that those ten strings mention `{owner}` — would have fixed the report and nothing else: the next kind, the next variable, or the next locale could drift the same way and no gate would notice.
@@ -164,4 +164,6 @@ So the test is a contract instead: for every kind in `BUTTON_KINDS` and every lo
 
 **Rejected alternative — assert the ten strings.** Green after the fix, blind to the class; see the third-instance rule above for why a class-wide gate beats another instance fix.
 
-**Consequence, accepted:** the check is token presence (`{name}` as a substring), so a help string that *denied* an allowed variable — "has no `{owner}`" — would pass. That string would contradict the kind's own contract, which is not a mistake a translator makes by accident, so the weaker check was kept rather than parsing the sentence.
+The page now describes each variable once instead of listing them per section, so the check asks that every variable any kind accepts has that description in every locale.
+
+**Consequence, accepted:** the check asks only that each description exists and is not empty, so a description that says the wrong thing would pass. Reading the sentence is a translator's review, not a test.

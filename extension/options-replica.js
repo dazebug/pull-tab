@@ -4,7 +4,7 @@
  * @property {'sample-repo'} repo
  * @property {{number: 42, branch: 'example/options', base: 'main', title: 'Add button presets'}} pullRequest
  * @property {{number: 17, title: 'Example tracking issue'}} issue
- * @property {'/work/sample-repo'} repoPath
+ * @property {'~/Codes/sample-repo'} repoPath
  *
  * @typedef {
  *   'code'|'issues'|'pullRequests'|'actions'|'projects'|'wiki'|'security'|'insights'|'settings'|'search'|
@@ -15,12 +15,10 @@
  *   'about'|'readme'|'activity'|'branches'|'updated'|'timeline'
  * } GitHubUICopyKey
  * @typedef {Readonly<Record<GitHubUICopyKey, string>>} GitHubUICopy
- * @typedef {{kind: OptionsButtonKind, uid: string, anchor: HTMLElement, restoreFocusTo: HTMLElement, presetId?: string}} ReplicaEditorOpenOptions
  * @typedef {{mount: (root: HTMLElement, engine: OptionsEngine, editor: OptionsEditor) => void,
  *   showPage: (kind: OptionsButtonKind) => void,
  *   focusButton: (kind: OptionsButtonKind, uid: string) => boolean,
- *   openDrawer: () => void, closeDrawer: () => void, isDrawerOpen: () => boolean,
- *   describePlace: (kind: OptionsButtonKind) => string, describePreset: (presetId: string) => string,
+ *   describePlace: (kind: OptionsButtonKind) => string,
  *   getExampleContext: () => Readonly<ExampleContext>}} OptionsReplica
  */
 
@@ -36,7 +34,7 @@ const EXAMPLE_CONTEXT = Object.freeze({
     title: 'Add button presets',
   }),
   issue: Object.freeze({ number: 17, title: 'Example tracking issue' }),
-  repoPath: '/work/sample-repo',
+  repoPath: '~/Codes/sample-repo',
 });
 
 /** @type {GitHubUICopy} */
@@ -96,37 +94,22 @@ const GITHUB_UI_COPY = Object.freeze({
 const REPLICA_MESSAGE_READERS = Object.freeze({
   label: () => tr('ext.d.replica.label'),
   exampleBanner: () => tr('ext.d.replica.exampleBanner'),
-  description: () => tr('ext.d.replica.description'),
-  mode: () => tr('ext.d.replica.mode'),
   'page.pr': () => tr('ext.d.replica.page.pr'),
   'page.prList': () => tr('ext.d.replica.page.prList'),
   'page.issue': () => tr('ext.d.replica.page.issue'),
   'page.issueList': () => tr('ext.d.replica.page.issueList'),
   'page.repo': () => tr('ext.d.replica.page.repo'),
-  'placeholders.show': () => tr('ext.d.replica.placeholders.show'),
-  'placeholders.hide': () => tr('ext.d.replica.placeholders.hide'),
-  'drawer.open': () => tr('ext.d.replica.drawer.open'),
-  'drawer.close': () => tr('ext.d.replica.drawer.close'),
-  'drawer.title': () => tr('ext.d.replica.drawer.title'),
-  'drawer.instructions': () => tr('ext.d.replica.drawer.instructions'),
-  'drawer.inUse': () => tr('ext.d.replica.drawer.inUse'),
-  'drawer.add': () => tr('ext.d.replica.drawer.add'),
-  'drawer.limit': () => tr('ext.d.replica.drawer.limit'),
-  'drawer.actionFailed': () => tr('ext.d.replica.drawer.actionFailed'),
   'place.pr': () => tr('ext.d.replica.place.pr'),
   'place.prList': () => tr('ext.d.replica.place.prList'),
   'place.issue': () => tr('ext.d.replica.place.issue'),
   'place.issueList': () => tr('ext.d.replica.place.issueList'),
   'place.repo': () => tr('ext.d.replica.place.repo'),
-  'slot.empty': () => tr('ext.d.replica.slot.empty'),
-  'slot.add': () => tr('ext.d.replica.slot.add'),
   'slot.hiddenOnGitHub': () => tr('ext.d.replica.slot.hiddenOnGitHub'),
   'slot.hiddenReason': variables => tr('ext.d.replica.slot.hiddenReason', variables),
   'slot.hiddenReasonGeneric': () => tr('ext.d.replica.slot.hiddenReasonGeneric'),
   'move.left': () => tr('ext.d.replica.move.left'),
   'move.right': () => tr('ext.d.replica.move.right'),
   'move.instructions': () => tr('ext.d.replica.move.instructions'),
-  'drawer.empty': () => tr('ext.d.replica.drawer.empty'),
   'action.failed': () => tr('ext.d.replica.action.failed'),
 });
 const REPLICA_MESSAGE_KEYS = Object.freeze(
@@ -134,28 +117,6 @@ const REPLICA_MESSAGE_KEYS = Object.freeze(
 );
 
 const REPLICA_KIND_ORDER = Object.freeze(Object.keys(BUTTON_KINDS));
-/** @param {string} kind */
-function replicaRoute(kind) {
-  switch (kind) {
-    case 'pr': return `/pull/${EXAMPLE_CONTEXT.pullRequest.number}`;
-    case 'pr-list': return '/pulls';
-    case 'issue': return `/issues/${EXAMPLE_CONTEXT.issue.number}`;
-    case 'issue-list': return '/issues';
-    case 'repo': return '/';
-    default: return null;
-  }
-}
-
-/** Return route data projected from the live default kind registry. */
-function replicaKinds() {
-  return REPLICA_KIND_ORDER.map(kind => ({
-    kind,
-    storageKey: BUTTON_KINDS[kind].storageKey,
-    route: replicaRoute(kind),
-    presetCount: BUTTON_KINDS[kind].presets.length,
-  }));
-}
-
 /** Whether content.js draws the split-note caret beside this button. */
 function replicaButtonHasCaret(button) {
   if (typeof button?.hasCaret === 'boolean') return button.hasCaret;
@@ -193,94 +154,6 @@ function replicaButtonPageStatus(kind, button) {
   };
 }
 
-/** Return only the buttons GitHub would draw, for scenery that previews an actual page action. */
-function replicaButtonsShownOnGitHub(kind, buttons) {
-  if (!Object.hasOwn(BUTTON_KINDS, kind) || !Array.isArray(buttons)) return [];
-  if (kind !== 'pr-list' && kind !== 'issue-list') return buttons.slice();
-  return buttons.filter(button => buttonUsesAllowedVariables(kind, button));
-}
-
-/** Return true only when the engine identifies a button with this exact kind's preset id. */
-function presetInUse(kind, presetId, snapshot) {
-  if (!Object.hasOwn(BUTTON_KINDS, kind) || typeof presetId !== 'string') return false;
-  const buttons = snapshot?.buttons?.[kind];
-  return Array.isArray(buttons) && buttons.some(button => button.presetId === presetId);
-}
-
-/** Return whether a new preset can be added without relying on a stale view count. */
-function presetAddAvailability(kind, snapshot) {
-  if (!Object.hasOwn(BUTTON_KINDS, kind)) return 'invalid';
-  if (snapshot?.load?.loaded !== true) return 'not-loaded';
-  const buttons = snapshot.buttons?.[kind];
-  if (!Array.isArray(buttons)) return 'invalid';
-  return buttons.length >= MAX_BUTTONS ? 'limit' : 'available';
-}
-
-/** The page, card, and slot that show where a preset of this kind will appear. */
-function presetHighlightTarget(kind) {
-  return Object.hasOwn(BUTTON_KINDS, kind)
-    ? { pageKind: kind, pageCardKind: kind, slotKind: kind }
-    : null;
-}
-
-/** Pick the visible button before the drop point, or append when the point follows them all. */
-function presetInsertionBeforeUid(kind, buttons, positions, clientX, clientY = undefined) {
-  if (!Object.hasOwn(BUTTON_KINDS, kind) || !Array.isArray(buttons) || !Array.isArray(positions)) return null;
-  const visible = replicaButtonsForSlot(kind, buttons);
-  const hasRows = Number.isFinite(clientY) && visible.every(button => {
-    const position = positions.find(item => item.uid === button.uid);
-    return position && Number.isFinite(position.left) && Number.isFinite(position.width)
-      && Number.isFinite(position.top) && Number.isFinite(position.height);
-  });
-  if (hasRows) {
-    for (const button of visible) {
-      const position = positions.find(item => item.uid === button.uid);
-      if (clientY < position.top) return button.uid;
-      if (clientY <= position.top + position.height
-        && clientX < position.left + position.width / 2) return button.uid;
-    }
-    return null;
-  }
-  for (const button of visible) {
-    const position = positions.find(item => item.uid === button.uid);
-    if (position && Number.isFinite(position.left) && Number.isFinite(position.width)
-      && clientX < position.left + position.width / 2) return button.uid;
-  }
-  return null;
-}
-
-/** Build the engine action for adding one live preset at a runtime-uid insertion point. */
-function presetAddAction(kind, presetId, beforeUid = null) {
-  if (!Object.hasOwn(BUTTON_KINDS, kind) || !presetById(BUTTON_KINDS[kind].presets, presetId)) return null;
-  if (beforeUid !== null && typeof beforeUid !== 'string') return null;
-  if (beforeUid !== null && !beforeUid) return null;
-  return { type: 'preset-add', kind, presetId, beforeUid };
-}
-
-/** Group the live presets by page kind into the drawer's cards. */
-function presetGroups(snapshot) {
-  return REPLICA_KIND_ORDER.map(kind => {
-    const buttons = Array.isArray(snapshot?.buttons?.[kind]) ? snapshot.buttons[kind] : [];
-    return {
-      kind,
-      label: pageName(kind),
-      placement: placeName(kind),
-      buttonCount: buttons.length,
-      availability: presetAddAvailability(kind, snapshot),
-      cards: BUTTON_KINDS[kind].presets.map(preset => ({
-        kind,
-        presetId: preset.id,
-        face: preset.face,
-        hasCaret: replicaButtonHasCaret(preset),
-        description: preset.description,
-        inUse: presetInUse(kind, preset.id, snapshot),
-      })),
-    };
-  });
-}
-
-
-/** Build the beforeUid action used by the left and right arrow alternatives to dragging. */
 function buttonMoveAction(kind, buttons, uid, direction) {
   if (direction !== -1 && direction !== 1) return null;
   const visible = replicaButtonsForSlot(kind, buttons);
@@ -311,14 +184,6 @@ function shouldSuppressReplicaDragClick(pendingUid, clickedUid, event) {
 }
 
 /** Classify a document click from the path captured for that event, even if a redraw detached its target. */
-function isOutsideDrawerEventPath(path) {
-  if (!Array.isArray(path)) return true;
-  return !path.some(entry => entry?.dataset?.replicaDrawerSurface === 'true'
-    || entry?.dataset?.action === 'drawer-toggle'
-    || entry?.dataset?.action === 'slot-add');
-}
-
-/** An inert option surface must not react to an event dispatched on or inside it. */
 function isReplicaEventBlocked(path, surfaceIsInert = false) {
   return Boolean(surfaceIsInert || (Array.isArray(path) && path.some(entry => entry?.inert === true
     || entry?.hasAttribute?.('inert') === true
@@ -326,27 +191,18 @@ function isReplicaEventBlocked(path, surfaceIsInert = false) {
 }
 
 const model = Object.freeze({
-  replicaKinds,
   replicaButtonHasCaret,
   replicaButtonsForSlot,
   replicaButtonPageStatus,
-  replicaButtonsShownOnGitHub,
-  presetInUse,
-  presetAddAvailability,
-  presetHighlightTarget,
-  presetInsertionBeforeUid,
-  presetAddAction,
-  presetGroups,
+  nextReplicaTab,
   buttonMoveAction,
   dropMoveAction,
   shouldSuppressReplicaDragClick,
-  isOutsideDrawerEventPath,
   isReplicaEventBlocked,
 });
 
 let mounted = null;
 let dragUid = null;
-let dragPreset = null;
 
 /** Ignore interactions when this view or the event target is under an inert ancestor. */
 function replicaInteractionIsBlocked(event) {
@@ -393,22 +249,10 @@ function placeName(kind) {
 }
 
 /** @param {string} kind */
-function routeAddress(kind) {
-  return `github.com/${EXAMPLE_CONTEXT.owner}/${EXAMPLE_CONTEXT.repo}${replicaRoute(kind)}`;
-}
-
-/** @param {string} kind */
 function routeSection(kind) {
   if (kind === 'pr' || kind === 'pr-list') return 'pullRequests';
   if (kind === 'issue' || kind === 'issue-list') return 'issues';
   return 'code';
-}
-
-/** @param {OptionsButtonSnapshot | {face: string, hasCaret: boolean}} button @param {{decorative?: boolean}} [options] */
-function renderDecorativeButton(button, { decorative = true } = {}) {
-  const face = buttonFace(button);
-  const caret = replicaButtonHasCaret(button) ? '<span class="gh-button-caret" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 6h10l-5 5z"/></svg></span>' : '';
-  return `<span class="gh-button${caret ? ' has-split-caret' : ''}"${decorative ? ' aria-hidden="true"' : ''}><span>${replicaEscape(face)}</span>${caret}</span>`;
 }
 
 /** @param {string} kind @param {OptionsButtonSnapshot} button @param {boolean} loaded @param {string} describedBy */
@@ -419,9 +263,10 @@ function renderEditButton(kind, button, loaded, describedBy = '') {
     ? description && description !== face ? `${face}, ${description}` : face
     : description || face;
   const hasCaret = replicaButtonHasCaret(button);
-  const caret = hasCaret ? '<span class="gh-button-caret" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 6h10l-5 5z"/></svg></span>' : '';
+  const caret = hasCaret ? '<span class="terminal-note-caret" aria-hidden="true"><svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor"><path d="M3 6h10l-5 5z"/></svg></span>' : '';
   const describedByIds = ['replica-reorder-instructions', describedBy].filter(Boolean).join(' ');
-  return `<button type="button" class="gh-button${hasCaret ? ' has-split-caret' : ''} replica-edit-button" data-replica-button="true" data-kind="${replicaEscape(kind)}" data-uid="${replicaEscape(button.uid)}" data-focus-key="button:${replicaEscape(kind)}:${replicaEscape(button.uid)}" aria-describedby="${replicaEscape(describedByIds)}" aria-keyshortcuts="ArrowLeft ArrowRight" draggable="${loaded}"${loaded ? '' : ' disabled'}><span class="replica-sr-only">${replicaEscape(label)}</span><span class="replica-button-face" aria-hidden="true">${replicaEscape(face)}</span>${caret}</button>`;
+  return `<span class="${hasCaret ? 'terminal-split-btn' : 'replica-button-wrap'}"><button type="button" class="terminal-command-button replica-edit-button" data-replica-button="true" data-kind="${replicaEscape(kind)}" data-uid="${replicaEscape(button.uid)}" data-focus-key="button:${replicaEscape(kind)}:${replicaEscape(button.uid)}" aria-label="${replicaEscape(label)}" aria-describedby="${replicaEscape(describedByIds)}" aria-keyshortcuts="ArrowLeft ArrowRight" draggable="${loaded}"${loaded ? '' : ' disabled'}><span class="terminal-command-face">${replicaEscape(face)}</span></button>${caret}</span>`;
+
 }
 
 /** Keep an unexecutable GitHub-list button editable and explain why beside its face. */
@@ -435,90 +280,48 @@ function renderReplicaEditEntry(kind, button, loaded) {
   return `<span class="replica-edit-entry is-hidden-on-github">${renderEditButton(kind, button, loaded, noteId)}<span class="replica-button-hidden-note" id="${replicaEscape(noteId)}" role="note"><span class="replica-button-hidden-label">${replicaEscape(replicaText('slot.hiddenOnGitHub'))}</span><span>${replicaEscape(reason)}</span></span></span>`;
 }
 
-/** @param {string} kind @param {OptionsEngineSnapshot} snapshot @param {boolean} showPlaceholders */
-function renderSlot(kind, snapshot, showPlaceholders) {
-  const all = snapshot.buttons?.[kind] || [];
-  const buttons = replicaButtonsForSlot(kind, all);
-  const location = placeName(kind);
-  const canAdd = all.length < MAX_BUTTONS;
-  const controls = buttons.map(button => renderReplicaEditEntry(kind, button, Boolean(snapshot.load?.loaded))).join('');
-  const emptySlotHint = showPlaceholders && all.length === 0
-    ? `<span class="replica-slot-empty">${replicaEscape(replicaText('slot.empty'))}</span>`
-    : '';
-  const presetTarget = mounted.previewPreset?.kind === kind;
-  return `<div class="replica-slot${showPlaceholders ? ' is-marked' : ' is-quiet'}${all.length ? ' has-buttons' : ' is-empty'}${presetTarget ? ' is-preset-target' : ''}" role="group" aria-labelledby="replica-slot-label-${replicaEscape(kind)}" data-drop-kind="${replicaEscape(kind)}" data-focus-key="slot:${replicaEscape(kind)}" tabindex="-1"><span id="replica-slot-label-${replicaEscape(kind)}" class="replica-slot-label${showPlaceholders ? '' : ' is-visually-hidden'}">${replicaEscape(location)}</span><span class="replica-slot-buttons"><span class="replica-slot-can" aria-hidden="true"></span>${controls}${emptySlotHint}</span><button type="button" class="replica-slot-add" data-action="slot-add" data-slot-kind="${replicaEscape(kind)}" data-focus-key="slot-add:${replicaEscape(kind)}" aria-haspopup="dialog" aria-labelledby="replica-slot-label-${replicaEscape(kind)} replica-slot-add-name-${replicaEscape(kind)}"${canAdd && snapshot.load?.loaded ? '' : ' disabled'}><span class="replica-sr-only" id="replica-slot-add-name-${replicaEscape(kind)}">${replicaEscape(replicaText('slot.add'))}</span><span aria-hidden="true">+</span></button><span class="replica-slot-count">${all.length}/${MAX_BUTTONS}</span></div>`;
-}
-
 /** @param {string} kind @param {OptionsEngineSnapshot} snapshot */
-function renderFilmstripCard(kind, snapshot) {
-  const buttons = snapshot.buttons?.[kind] || [];
-  const previewButton = replicaButtonsShownOnGitHub(kind, buttons)[0] || null;
-  const preview = previewButton
-    ? renderDecorativeButton(previewButton)
-    : `<span class="replica-filmstrip-empty" aria-hidden="true">+</span>`;
-  return `<button type="button" class="replica-page-card" data-page-kind="${replicaEscape(kind)}" data-focus-key="page:${replicaEscape(kind)}"><span class="replica-page-card-name">${replicaEscape(pageName(kind))}</span><span class="replica-page-card-preview">${preview}</span><span class="replica-page-card-location">${replicaEscape(placeName(kind))}</span></button>`;
+function renderSlot(kind, snapshot) {
+  const all = snapshot.buttons?.[kind] || [];
+  const loaded = Boolean(snapshot.load?.loaded);
+  const controls = replicaButtonsForSlot(kind, all).map(button => renderReplicaEditEntry(kind, button, loaded)).join('');
+  const count = tr('ext.d.editor.addCount', all.length, MAX_BUTTONS);
+  return `<div class="replica-slot terminal-button-group" role="group" aria-label="${replicaEscape(placeName(kind) + ' · ' + count)}" data-drop-kind="${kind}" data-kind="${kind}" tabindex="-1"><span class="terminal-options-can replica-slot-can" aria-hidden="true"></span>${controls}<button type="button" class="replica-slot-add" data-action="slot-add" data-slot-kind="${kind}" data-focus-key="slot-add:${kind}" aria-controls="options-editor-root" aria-label="${replicaEscape(tr('ext.d.editor.add') + ' · ' + placeName(kind))}"${loaded && all.length < MAX_BUTTONS ? '' : ' disabled'}>+</button></div>`;
 }
 
-/** @param {ReplicaPresetGroup} group @param {ReplicaPresetCard} card @param {OptionsEngineSnapshot} snapshot */
-function renderPresetCard(group, card, snapshot) {
-  const kind = group.kind;
-  const presetId = card.presetId;
-  const focusPrefix = `preset:${kind}:${presetId}`;
-  const limitId = `replica-drawer-limit-${kind}`;
-  const canAdd = group.availability === 'available';
-  const useStatus = card.inUse
-    ? `<span class="replica-preset-use">${replicaEscape(replicaText('drawer.inUse'))}</span>`
-    : '';
-  return `<article class="replica-preset-card" role="group" aria-labelledby="${focusPrefix}-name" tabindex="0" draggable="${snapshot.load?.loaded === true}" data-preset-kind="${replicaEscape(kind)}" data-preset-id="${replicaEscape(presetId)}" data-focus-key="${focusPrefix}-card">
-    <div class="replica-preset-card-main">
-      <h4 class="replica-preset-face" id="${focusPrefix}-name">${renderDecorativeButton(card, { decorative: false })}</h4>
-      <div class="replica-preset-copy">
-        <p>${replicaEscape(card.description)}</p>
-        ${useStatus}
-      </div>
-    </div>
-    <div class="replica-preset-actions">
-      <button type="button" class="replica-preset-action" data-action="preset-add" data-preset-kind="${replicaEscape(kind)}" data-preset-id="${replicaEscape(presetId)}" data-focus-key="${focusPrefix}-add"${canAdd ? '' : ' disabled'}${group.availability === 'limit' ? ` aria-describedby="${limitId}"` : ''}>${replicaEscape(replicaText('drawer.add'))}</button>
-    </div>
-  </article>`;
+function nextReplicaTab(kind, key) {
+  const order = REPLICA_KIND_ORDER;
+  const index = order.indexOf(kind);
+  if (index === -1) return null;
+  if (key === 'Home') return order[0];
+  if (key === 'End') return order.at(-1);
+  if (key === 'ArrowRight') return order[(index + 1) % order.length];
+  if (key === 'ArrowLeft') return order[(index + order.length - 1) % order.length];
+  return null;
 }
 
-/** @param {OptionsEngineSnapshot} snapshot */
-function renderPresetDrawer(snapshot) {
-  const groups = presetGroups(snapshot);
-  return `<p class="replica-drawer-instructions">${replicaEscape(replicaText('drawer.instructions'))}</p><div class="replica-preset-groups">${groups.map(group => {
-    const limitId = `replica-drawer-limit-${group.kind}`;
-    return `<section class="replica-preset-group" aria-labelledby="replica-preset-group-${group.kind}">
-      <header class="replica-preset-group-heading"><div><h3 id="replica-preset-group-${group.kind}">${replicaEscape(group.label)}</h3><p>${replicaEscape(group.placement)}</p></div><span class="replica-preset-count">${group.buttonCount}/${MAX_BUTTONS}</span></header>
-      ${group.availability === 'limit' ? `<p class="replica-preset-limit" id="${limitId}">${optionsStatusGlyph('warning')}${replicaEscape(replicaText('drawer.limit'))}</p>` : ''}
-      <div class="replica-preset-cards">${group.cards.map(card => renderPresetCard(group, card, snapshot)).join('')}</div>
-    </section>`;
-  }).join('')}</div>`;
-}
-
-/** @param {string} kind @param {OptionsEngineSnapshot} snapshot @param {boolean} showPlaceholders */
-function renderGitHubPage(kind, snapshot, showPlaceholders) {
+function renderGitHubPage(kind, snapshot) {
   const context = EXAMPLE_CONTEXT;
-  const repoSlot = renderSlot('repo', snapshot, showPlaceholders);
+  const repoSlot = renderSlot('repo', snapshot);
   const navKeys = ['code', 'issues', 'pullRequests', 'actions', 'projects', 'wiki', 'security', 'insights', 'settings'];
   const nav = navKeys.map(key => `<span class="gh-nav-item${key === routeSection(kind) ? ' is-current' : ''}"${key === routeSection(kind) ? ' aria-current="page"' : ''}>${gh(key)}</span>`).join('');
   const tabs = ['conversation', 'commits', 'checks', 'filesChanged'].map((key, index) => `<span class="gh-content-tab${index === 0 ? ' is-current' : ''}">${gh(key)}</span>`).join('');
   let body;
 
   if (kind === 'pr') {
-    const branchSlot = renderSlot('pr', snapshot, showPlaceholders);
-    body = `<header class="gh-detail-heading"><h1>${ghScenery(context.pullRequest.title)} <span class="gh-number">#${context.pullRequest.number}</span></h1><div class="gh-status-line"><span class="gh-state gh-state-open">${gh('open')}</span><span>${ghScenery(context.owner)} ${gh('openedBy')} ${ghScenery(context.owner)}</span></div><div class="gh-branch-line"><span class="gh-branch-relation">${gh('wantsToMergeInto')}</span><span class="gh-branch">${ghScenery(context.pullRequest.base)}</span><span class="gh-branch-relation">${gh('from')}</span><span class="gh-branch">${ghScenery(context.pullRequest.branch)}</span>${branchSlot}</div></header><nav class="gh-content-tabs">${tabs}</nav><div class="gh-pr-grid"><article class="gh-conversation-card"><div class="gh-card-heading"><span class="gh-avatar" lang="en">${replicaEscape(context.owner.slice(0, 1).toUpperCase())}</span><b>${ghScenery(context.owner)}</b><span>${gh('openedBy')} ${ghScenery(context.owner)}</span><button type="button" class="gh-muted-button">${gh('edit')}</button></div><div class="gh-card-body"><p>${ghScenery(context.pullRequest.title)}</p><div class="gh-merge-summary"><span class="gh-state gh-state-open">${gh('open')}</span><span>${gh('noConflicts')}</span></div><span>${gh('mergingAutomatically')}</span></div><div class="gh-card-footer"><span>${gh('comments')}</span><span>${gh('reviews')}</span></div></article><aside class="gh-sidebar"><h2>${gh('reviewers')}</h2><p>${gh('noReviews')}</p><h2>${gh('assignees')}</h2><p>${gh('noneYet')}</p><h2>${gh('labels')}</h2><p>${gh('noneYet')}</p><h2>${gh('milestone')}</h2><p>${gh('noneYet')}</p><h2>${gh('development')}</h2><p>${gh('noneYet')}</p></aside></div>`;
+    const branchSlot = renderSlot('pr', snapshot);
+    body = `<header class="gh-detail-heading"><h1>${ghScenery(context.pullRequest.title)} <span class="gh-number">#${context.pullRequest.number}</span></h1><div class="gh-status-line"><span class="gh-state gh-state-open">${gh('open')}</span><span>${gh('openedBy')} ${ghScenery(context.owner)}</span></div><div class="gh-branch-line"><span class="gh-branch-relation">${gh('wantsToMergeInto')}</span><span class="gh-branch">${ghScenery(context.pullRequest.base)}</span><span class="gh-branch-relation">${gh('from')}</span><span class="gh-branch">${ghScenery(context.pullRequest.branch)}</span>${branchSlot}</div></header><nav class="gh-content-tabs">${tabs}</nav>`;
   } else if (kind === 'pr-list') {
-    const listSlot = renderSlot('pr-list', snapshot, showPlaceholders);
-    body = `<header class="gh-list-heading"><h1>${gh('pullRequests')}</h1><button type="button" class="gh-green-button">${gh('newPullRequest')}</button></header><div class="gh-list-tools">${listSlot}<div class="gh-filter-row"><span>${gh('filters')}</span><span>${gh('author')}</span><span>${gh('labels')}</span><span class="gh-spacer"></span><span>${gh('sort')}: ${gh('updated')}</span></div></div><div class="gh-list"><div class="gh-list-row"><span class="gh-open-dot">●</span><b>${ghScenery(context.pullRequest.title)}</b><span class="gh-row-meta">#${context.pullRequest.number}</span></div><div class="gh-list-row"><span class="gh-open-dot">●</span><span>${gh('noneYet')}</span><span class="gh-row-meta">${gh('author')}</span></div></div>`;
+    const listSlot = renderSlot('pr-list', snapshot);
+    body = `<header class="gh-list-heading"><h1>${gh('pullRequests')}</h1><span class="gh-green-button">${gh('newPullRequest')}</span></header><div class="gh-list-tools">${listSlot}<div class="gh-filter-row"><span>${gh('filters')}</span><span>${gh('author')}</span><span>${gh('labels')}</span><span class="gh-spacer"></span><span>${gh('sort')}: ${gh('updated')}</span></div></div><div class="gh-list"><div class="gh-list-row"><span class="gh-open-dot">●</span><b>${ghScenery(context.pullRequest.title)}</b><span class="gh-row-meta">#${context.pullRequest.number}</span></div><div class="gh-list-row"><span class="gh-open-dot">●</span><span>${gh('noneYet')}</span><span class="gh-row-meta">${gh('author')}</span></div></div>`;
   } else if (kind === 'issue') {
-    const issueSlot = renderSlot('issue', snapshot, showPlaceholders);
-    body = `<header class="gh-detail-heading"><h1>${ghScenery(context.issue.title)} <span class="gh-number">#${context.issue.number}</span></h1><div class="gh-status-line gh-issue-status"><span class="gh-state gh-state-open">${gh('open')}</span><span>${ghScenery(context.owner)} ${gh('openedBy')} ${ghScenery(context.owner)}</span>${issueSlot}</div></header><nav class="gh-content-tabs">${['conversation', 'commits', 'checks'].map((key, index) => `<span class="gh-content-tab${index === 0 ? ' is-current' : ''}">${gh(key)}</span>`).join('')}</nav><div class="gh-pr-grid"><article class="gh-conversation-card"><div class="gh-card-heading"><span class="gh-avatar" lang="en">${replicaEscape(context.owner.slice(0, 1).toUpperCase())}</span><b>${ghScenery(context.owner)}</b><span>${gh('openedBy')} ${ghScenery(context.owner)}</span><button type="button" class="gh-muted-button">${gh('edit')}</button></div><div class="gh-card-body"><p>${ghScenery(context.issue.title)}</p><span>${gh('comments')}</span></div><div class="gh-card-footer"><span>${gh('timeline')}</span><span>${gh('updated')}</span></div></article><aside class="gh-sidebar"><h2>${gh('assignees')}</h2><p>${gh('noneYet')}</p><h2>${gh('labels')}</h2><p>${gh('noneYet')}</p><h2>${gh('milestone')}</h2><p>${gh('noneYet')}</p><h2>${gh('development')}</h2><p>${gh('noneYet')}</p></aside></div>`;
+    const issueSlot = renderSlot('issue', snapshot);
+    body = `<header class="gh-detail-heading"><h1>${ghScenery(context.issue.title)} <span class="gh-number">#${context.issue.number}</span></h1><div class="gh-status-line gh-issue-status"><span class="gh-state gh-state-open">${gh('open')}</span><span>${gh('openedBy')} ${ghScenery(context.owner)}</span>${issueSlot}</div></header><nav class="gh-content-tabs">${['conversation', 'commits', 'checks'].map((key, index) => `<span class="gh-content-tab${index === 0 ? ' is-current' : ''}">${gh(key)}</span>`).join('')}</nav>`;
   } else if (kind === 'issue-list') {
-    const listSlot = renderSlot('issue-list', snapshot, showPlaceholders);
-    body = `<header class="gh-list-heading gh-issue-list-heading"><h1>${gh('allIssues')}</h1>${listSlot}<button type="button" class="gh-green-button">${gh('newIssue')}</button></header><div class="gh-list-tools"><div class="gh-filter-row"><span>${gh('filters')}</span><span>${gh('author')}</span><span>${gh('labels')}</span><span class="gh-spacer"></span><span>${gh('sort')}: ${gh('updated')}</span></div></div><div class="gh-list"><div class="gh-list-row"><span class="gh-open-dot">●</span><b>${ghScenery(context.issue.title)}</b><span class="gh-row-meta">#${context.issue.number}</span></div><div class="gh-list-row"><span class="gh-open-dot">●</span><span>${gh('noneYet')}</span><span class="gh-row-meta">${gh('author')}</span></div></div>`;
+    const listSlot = renderSlot('issue-list', snapshot);
+    body = `<header class="gh-list-heading gh-issue-list-heading"><h1>${gh('allIssues')}</h1>${listSlot}<span class="gh-green-button">${gh('newIssue')}</span></header><div class="gh-list-tools"><div class="gh-filter-row"><span>${gh('filters')}</span><span>${gh('author')}</span><span>${gh('labels')}</span><span class="gh-spacer"></span><span>${gh('sort')}: ${gh('updated')}</span></div></div><div class="gh-list"><div class="gh-list-row"><span class="gh-open-dot">●</span><b>${ghScenery(context.issue.title)}</b><span class="gh-row-meta">#${context.issue.number}</span></div><div class="gh-list-row"><span class="gh-open-dot">●</span><span>${gh('noneYet')}</span><span class="gh-row-meta">${gh('author')}</span></div></div>`;
   } else {
-    body = `<header class="gh-repo-overview"><div><span class="gh-public-badge">${gh('public')}</span><h1>${ghScenery(context.repo)}</h1><p>${gh('about')}</p></div><div class="gh-repo-actions"><button type="button">${gh('watch')}</button><button type="button">${gh('fork')}</button><button type="button">${gh('star')}</button></div></header><div class="gh-repo-grid"><section class="gh-readme"><h2>${gh('readme')}</h2><p>${ghScenery(context.repo)}</p><span>${gh('activity')}</span></section><aside class="gh-sidebar"><h2>${gh('branches')}</h2><p>${ghScenery(context.pullRequest.base)}</p><h2>${gh('issues')}</h2><p>${ghScenery(context.issue.title)}</p><h2>${gh('pullRequests')}</h2><p>${ghScenery(context.pullRequest.title)}</p></aside></div>`;
+    body = `<header class="gh-repo-overview"><div><span class="gh-public-badge">${gh('public')}</span><h1>${ghScenery(context.repo)}</h1><p>${gh('about')}</p></div><div class="gh-repo-actions"><span>${gh('watch')}</span><span>${gh('fork')}</span><span>${gh('star')}</span></div></header><div class="gh-repo-grid"><section class="gh-readme"><h2>${gh('readme')}</h2><p>${ghScenery(context.repo)}</p><span>${gh('activity')}</span></section><aside class="gh-sidebar"><h2>${gh('branches')}</h2><p>${ghScenery(context.pullRequest.base)}</p><h2>${gh('issues')}</h2><p>${ghScenery(context.issue.title)}</p><h2>${gh('pullRequests')}</h2><p>${ghScenery(context.pullRequest.title)}</p></aside></div>`;
   }
 
   return `
@@ -533,189 +336,53 @@ function renderGitHubPage(kind, snapshot, showPlaceholders) {
         ${repoSlot}
       </div>
       <nav class="gh-repo-nav">${nav}</nav>
-      <main class="gh-main">${body}</main>
+      <div class="gh-main">${body}</div>
     </div>`;
 }
 
-/** @param {boolean} open */
-function setDrawerVisible(open) {
-  if (!mounted) return;
-  mounted.drawerOpen = open;
-  const drawer = mounted.root.querySelector('.replica-drawer');
-  const toggle = mounted.root.querySelector('.replica-drawer-toggle');
-  if (drawer) {
-    drawer.hidden = !open;
-    drawer.setAttribute('aria-hidden', String(!open));
-  }
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = replicaText(open ? 'drawer.close' : 'drawer.open');
-  }
-}
-
-/** Redraw from the engine snapshot. Replacing the view deliberately ends any native drag. */
 function renderReplica() {
   if (!mounted) return;
-  const { root, engine } = mounted;
+  const { root, engine, pageKind } = mounted;
   const active = root.ownerDocument.activeElement;
   const focusKey = active && root.contains(active) ? active.dataset?.focusKey : null;
+  const tabsScroll = root.querySelector('[role="tablist"]')?.scrollLeft || 0;
+  const exampleScroll = root.querySelector('#replica-example')?.scrollTop || 0;
   dragUid = null;
-  dragPreset = null;
-  mounted.snapshot = engine.getSnapshot();
-  const snapshot = mounted.snapshot;
-  const filmstrip = REPLICA_KIND_ORDER.map(pageKind => renderFilmstripCard(pageKind, snapshot)).join('');
-  const drawerOpen = mounted.drawerOpen;
-  root.innerHTML = `
-    <section class="options-replica">
-      <h2 class="replica-sr-only">${replicaEscape(replicaText('label'))}</h2>
-      <p class="replica-example-banner">${replicaEscape(replicaText('exampleBanner'))}</p>
-      <div class="replica-workspace">
-        <section class="replica-browser">
-          <h2 class="replica-sr-only">${replicaEscape(replicaText('label'))}</h2>
-          <div class="replica-browser-chrome">
-            <span class="replica-browser-lights" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="replica-browser-address"></span>
-          </div>
-          <div class="replica-editbar">
-            <div class="replica-editbar-copy">
-              <strong>${replicaEscape(replicaText('mode'))}</strong>
-              <span>${replicaEscape(replicaText('description'))}</span>
-            </div>
-            <div class="replica-editbar-controls">
-              <button type="button" class="replica-control" data-action="placeholders-toggle" data-focus-key="placeholders-toggle" aria-pressed="${mounted.showPlaceholders}"${snapshot.load?.loaded ? '' : ' disabled'}>${replicaEscape(replicaText(mounted.showPlaceholders ? 'placeholders.hide' : 'placeholders.show'))}</button>
-              <button type="button" class="replica-control replica-drawer-toggle" data-action="drawer-toggle" data-focus-key="drawer-toggle" aria-controls="replica-drawer" aria-expanded="${drawerOpen}"${snapshot.load?.loaded ? '' : ' disabled'}>${replicaEscape(replicaText(drawerOpen ? 'drawer.close' : 'drawer.open'))}</button>
-            </div>
-          </div>
-          <p class="replica-reorder-instructions" id="replica-reorder-instructions">${replicaEscape(replicaText('move.instructions'))}</p>
-          <div class="replica-page-frame"></div>
-          <aside id="replica-drawer" class="replica-drawer" data-replica-drawer-surface="true" aria-labelledby="replica-drawer-title" aria-hidden="${!drawerOpen}"${drawerOpen ? '' : ' hidden'}>
-            <div class="replica-drawer-heading">
-              <h2 id="replica-drawer-title">${replicaEscape(replicaText('drawer.title'))}</h2>
-              <button type="button" class="replica-drawer-close" data-action="drawer-close" data-focus-key="drawer-close"><span class="replica-sr-only">${replicaEscape(replicaText('drawer.close'))}</span><span aria-hidden="true">×</span></button>
-            </div>
-            ${renderPresetDrawer(snapshot)}
-          </aside>
-          <p class="replica-action-status" role="status" aria-live="polite">${mounted.status ? optionsStatusGlyph(mounted.statusTone) + replicaEscape(mounted.status) : ''}</p>
-        </section>
-        <nav class="replica-filmstrip"><h2 class="replica-sr-only">${replicaEscape(replicaText('label'))}</h2>${filmstrip}</nav>
-      </div>
-    </section>`;
-  root.querySelector('.replica-drawer')?.setAttribute('data-drawer-kind', mounted.drawerKind);
-  syncShownPage();
-  if (focusKey) {
-    const replacement = [...root.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === focusKey);
-    replacement?.focus();
-  }
+  const snapshot = mounted.snapshot = engine.getSnapshot();
+  const tabs = REPLICA_KIND_ORDER.map(kind => `<button type="button" id="replica-tab-${kind}" role="tab" aria-controls="replica-example" aria-selected="${kind === pageKind}" tabindex="${kind === pageKind ? 0 : -1}" data-page-kind="${kind}" data-focus-key="page:${kind}">${replicaEscape(pageName(kind))}</button>`).join('');
+  root.innerHTML = `<div class="replica-preview">
+    <div class="replica-tabbar"><div role="tablist" aria-label="${replicaEscape(replicaText('label'))}">${tabs}</div><span>${replicaEscape(replicaText('exampleBanner'))}</span></div>
+    <p class="replica-sr-only" id="replica-reorder-instructions">${replicaEscape(replicaText('move.instructions'))}</p>
+    <div id="replica-example" class="replica-page-frame" role="tabpanel" aria-labelledby="replica-tab-${pageKind}">${renderGitHubPage(pageKind, snapshot)}</div>
+  </div><p class="replica-action-status" role="status">${replicaEscape(mounted.status)}</p>`;
+  for (const can of root.querySelectorAll('.replica-slot-can')) can.append(createCanIcon(root.ownerDocument));
+  root.querySelector('#replica-example').scrollTop = exampleScroll;
+  root.querySelector('[role="tablist"]').scrollLeft = tabsScroll;
+  refreshEditorTarget();
+  if (focusKey) focusReplicaKey(focusKey);
 }
 
-/** Both a full redraw and the drawer's preview draw the parts that follow the shown page here, so neither leaves one stale. */
-function syncShownPage() {
-  const { root, snapshot, pageKind, previewPreset } = mounted;
-  const target = previewPreset ? presetHighlightTarget(previewPreset.kind) : null;
-  const address = root.querySelector('.replica-browser-address');
-  if (address) address.textContent = routeAddress(pageKind);
-  const frame = root.querySelector('.replica-page-frame');
-  if (frame) {
-    frame.innerHTML = renderGitHubPage(pageKind, snapshot, mounted.showPlaceholders);
-    for (const can of frame.querySelectorAll('.replica-slot-can')) can.append(createCanIcon(document));
-  }
-  setReplicaEditTarget(mounted.editTarget);
-  root.querySelectorAll('.replica-page-card').forEach(card => {
-    card.classList.toggle('is-preset-target', card.dataset.pageKind === target?.pageCardKind);
-    card.setAttribute('aria-current', card.dataset.pageKind === pageKind ? 'page' : 'false');
-  });
-  root.querySelectorAll('.replica-preset-card').forEach(card => {
-    card.classList.toggle(
-      'is-preview',
-      card.dataset.presetKind === previewPreset?.kind && card.dataset.presetId === previewPreset?.presetId,
-    );
-  });
-}
-
-/** Keep the edit marker bound to the live button identity across replica redraws. */
-function setReplicaEditTarget(target) {
+function refreshEditorTarget() {
   if (!mounted) return;
-  mounted.editTarget = target ? { kind: target.kind, uid: target.uid } : null;
+  const target = mounted.editor?.target?.();
+  for (const plus of mounted.root.querySelectorAll('.replica-slot-add')) {
+    plus.classList.toggle('is-selected', !plus.disabled && target?.mode === 'add' && plus.dataset.slotKind === target.kind);
+  }
   for (const button of mounted.root.querySelectorAll('[data-replica-button]')) {
-    button.classList.toggle('is-editing', button.dataset.kind === target?.kind && button.dataset.uid === target?.uid);
+    const shape = button.closest('.terminal-split-btn') || button;
+    shape.classList.toggle('is-editing', button.dataset.kind === target?.kind && button.dataset.uid === target?.uid);
   }
 }
 
-/** Update only the page preview so hovering a card does not replace its drag source. */
-function updatePresetPreview(next) {
-  if (!mounted) return;
-  const target = next ? presetHighlightTarget(next.kind) : null;
-  mounted.previewPreset = next;
-  mounted.pageKind = target?.pageKind || mounted.drawerOriginPageKind || mounted.pageKind;
-  syncShownPage();
-}
-
-/** @param {Element|null} target */
-function updatePresetPreviewFromCard(target) {
-  const card = target?.closest('[data-preset-kind][data-preset-id]');
-  return card ? { kind: card.dataset.presetKind, presetId: card.dataset.presetId } : null;
-}
-
-function refreshPresetPreview() {
-  const next = mounted.focusedPreset || mounted.pointerPreset;
-  const current = mounted.previewPreset;
-  if (current?.kind === next?.kind && current?.presetId === next?.presetId) return;
-  updatePresetPreview(next);
-}
-
-/** @param {string} key */
 function focusReplicaKey(key) {
-  const target = [...mounted.root.querySelectorAll('[data-focus-key]')]
-    .find(node => node.dataset.focusKey === key);
-  target?.focus();
+  [...mounted.root.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === key)?.focus();
 }
 
-/** @param {MouseEvent} event */
-function handleReplicaMouseOver(event) {
-  if (replicaInteractionIsBlocked(event)) return;
-  const target = event.target instanceof Element ? event.target : null;
-  const card = target?.closest('[data-preset-kind][data-preset-id]');
-  if (!card || card.contains(event.relatedTarget)) return;
-  mounted.pointerPreset = updatePresetPreviewFromCard(card);
-  refreshPresetPreview();
-}
-
-/** @param {MouseEvent} event */
-function handleReplicaMouseOut(event) {
-  if (replicaInteractionIsBlocked(event)) return;
-  const target = event.target instanceof Element ? event.target : null;
-  const card = target?.closest('[data-preset-kind][data-preset-id]');
-  if (!card || card.contains(event.relatedTarget)) return;
-  mounted.pointerPreset = null;
-  refreshPresetPreview();
-}
-
-/** @param {FocusEvent} event */
-function handleReplicaFocusIn(event) {
-  if (replicaInteractionIsBlocked(event)) return;
-  const preset = updatePresetPreviewFromCard(event.target instanceof Element ? event.target : null);
-  if (!preset) return;
-  mounted.focusedPreset = preset;
-  refreshPresetPreview();
-}
-
-/** @param {FocusEvent} event */
-function handleReplicaFocusOut(event) {
-  if (replicaInteractionIsBlocked(event)) return;
-  const target = event.target instanceof Element ? event.target : null;
-  const card = target?.closest('[data-preset-kind][data-preset-id]');
-  if (!card || card.contains(event.relatedTarget)) return;
-  mounted.focusedPreset = null;
-  refreshPresetPreview();
-}
-
-/** @param {OptionsEngineAction} action @param {string|null} focusKey */
 async function sendReplicaAction(action, focusKey = null) {
   if (!mounted) return null;
   try {
     const result = await mounted.engine.dispatch(action);
     mounted.snapshot = result?.snapshot || mounted.engine.getSnapshot();
-    mounted.statusTone = 'error';
     mounted.status = result?.ok === false ? replicaText('action.failed') : '';
     renderReplica();
     if (focusKey) {
@@ -725,114 +392,34 @@ async function sendReplicaAction(action, focusKey = null) {
     return result;
   } catch {
     mounted.snapshot = mounted.engine.getSnapshot();
-    mounted.statusTone = 'error';
     mounted.status = replicaText('action.failed');
     renderReplica();
     return null;
   }
 }
 
-/** @param {string} kind @param {string} presetId @param {string|null} beforeUid */
-async function addPreset(kind, presetId, beforeUid = null) {
-  if (!mounted) return null;
-  const action = presetAddAction(kind, presetId, beforeUid);
-  if (!action) return null;
-  try {
-    const result = await mounted.engine.dispatch(action);
-    mounted.snapshot = result?.snapshot || mounted.engine.getSnapshot();
-    if (result?.ok) {
-      mounted.status = '';
-      mounted.pageKind = kind;
-      mounted.pointerPreset = null;
-      mounted.focusedPreset = null;
-      mounted.previewPreset = null;
-      mounted.drawerOpen = false;
-      mounted.drawerRestoreElement = null;
-      mounted.drawerRestoreFocusKey = null;
-      setDrawerVisible(false);
-      renderReplica();
-      if (result.createdUid) openCreatedButtonEditor(kind, result.createdUid);
-    } else {
-      mounted.statusTone = result?.reason === 'limit' ? 'warning' : 'error';
-      mounted.status = result?.reason === 'limit'
-        ? replicaText('drawer.limit')
-        : replicaText('drawer.actionFailed');
-      renderReplica();
-    }
-    return result;
-  } catch {
-    mounted.snapshot = mounted.engine.getSnapshot();
-    mounted.statusTone = 'error';
-    mounted.status = replicaText('drawer.actionFailed');
-    renderReplica();
-    return null;
-  }
-}
-
-/** Open the editor on a button that was just added, or focus its place when it is not drawn. */
-function openCreatedButtonEditor(kind, uid) {
-  const button = [...mounted.root.querySelectorAll('[data-replica-button]')]
-    .find(node => node.dataset.kind === kind && node.dataset.uid === uid);
-  if (button) openButtonEditor(button);
-  else focusReplicaButton(kind, uid);
-}
-
-/** A popover replaces the drawer; hiding it without a redraw keeps the control that opened the popover. */
-function hideDrawerForPopover() {
-  if (!mounted?.drawerOpen) return;
-  mounted.drawerOpen = false;
-  mounted.pointerPreset = null;
-  mounted.focusedPreset = null;
-  mounted.drawerRestoreElement = null;
-  mounted.drawerRestoreFocusKey = null;
-  setDrawerVisible(false);
-}
-
-/** @param {HTMLElement} button @param {string|null} presetId a preset dropped on the button, to replace it with */
-function openButtonEditor(button, presetId = null) {
-  if (!mounted || !button) return;
-  const { kind, uid } = button.dataset;
-  hideDrawerForPopover();
-  if (typeof mounted.editor?.open === 'function') {
-    /** @type {ReplicaEditorOpenOptions} */
-    const options = { kind, uid, anchor: button, restoreFocusTo: button };
-    if (presetId) options.presetId = presetId;
-    mounted.editor.open(options);
-  }
-}
-
-/** Close page-bound surfaces before changing the route so focus cannot restore the old page. */
 function selectReplicaPage(kind) {
   if (!mounted || !Object.hasOwn(BUTTON_KINDS, kind)) return false;
-  if (typeof mounted.editor?.isOpen === 'function'
-    && mounted.editor.isOpen()
-    && typeof mounted.editor.close === 'function') {
-    mounted.editor.close();
-  }
-  if (mounted.drawerOpen) {
-    mounted.drawerOpen = false;
-    mounted.drawerRestoreElement = null;
-    mounted.drawerRestoreFocusKey = null;
-    setDrawerVisible(false);
-  }
-  mounted.pointerPreset = null;
-  mounted.focusedPreset = null;
-  mounted.previewPreset = null;
   mounted.pageKind = kind;
-  mounted.drawerKind = kind;
-  mounted.drawerOriginPageKind = kind;
+  mounted.editor?.select?.(kind);
+  mounted.status = '';
   return true;
 }
 
 function showReplicaPage(kind) {
   if (!selectReplicaPage(kind)) return;
   renderReplica();
-  focusReplicaKey(`page:${kind}`);
+  const tab = mounted.root.querySelector(`#replica-tab-${kind}`);
+  if (tab?.focus) tab.focus();
+  else focusReplicaKey(`page:${kind}`);
 }
 
-function openReplicaLocation(kind) {
-  if (!mounted || mounted.editTarget?.kind === kind) return;
-  if (mounted.pageKind !== kind || mounted.editor?.isOpen?.()) {
+function openReplicaLocation(kind, { diagnostic = false } = {}) {
+  if (diagnostic) return showReplicaPage(kind);
+  if (!mounted || !Object.hasOwn(BUTTON_KINDS, kind)) return;
+  const target = mounted.editor?.target?.();
+  if (target?.kind === kind && (target.mode === 'edit' || target.mode === 'replace')) return;
+  if (mounted.pageKind !== kind || target?.kind !== kind) {
     if (!selectReplicaPage(kind)) return;
     renderReplica();
   }
@@ -851,46 +438,24 @@ function handleReplicaClick(event) {
   const pendingUid = mounted?.dragClickCandidateUid || null;
   if (mounted) mounted.dragClickCandidateUid = null;
   const target = event.target instanceof Element ? event.target : null;
-  const editButton = target?.closest('[data-replica-button]');
+  const editButton = target?.closest('[data-replica-button]')
+    || target?.closest('.terminal-note-caret')?.parentElement.querySelector('[data-replica-button]');
   if (editButton) {
     event.preventDefault();
     if (model.shouldSuppressReplicaDragClick(pendingUid, editButton.dataset.uid, event)) return;
-    openButtonEditor(editButton);
+    mounted.editor?.open?.(editButton.dataset.kind, editButton.dataset.uid);
     return;
   }
   const actionTarget = target?.closest('[data-action]');
   const action = actionTarget?.dataset.action;
-  if (action === 'preset-add') {
+  if (actionTarget?.disabled) return;
+  const tab = target?.closest('[data-page-kind]');
+  if (tab) {
     event.preventDefault();
-    addPreset(actionTarget.dataset.presetKind, actionTarget.dataset.presetId);
+    showReplicaPage(tab.dataset.pageKind);
     return;
   }
-  const pageCard = target?.closest('[data-page-kind]');
-  if (pageCard) {
-    event.preventDefault();
-    showReplicaPage(pageCard.dataset.pageKind);
-    return;
-  }
-  if (action === 'placeholders-toggle') {
-    event.preventDefault();
-    mounted.showPlaceholders = !mounted.showPlaceholders;
-    renderReplica();
-    mounted.root.querySelector('[data-focus-key="placeholders-toggle"]')?.focus();
-  } else if (action === 'drawer-toggle') {
-    event.preventDefault();
-    if (mounted.drawerOpen) closeDrawerInternal(true);
-    else openDrawerInternal(true, mounted.pageKind, actionTarget);
-  } else if (action === 'slot-add') {
-    event.preventDefault();
-    const kind = actionTarget.dataset.slotKind;
-    hideDrawerForPopover();
-    if (typeof mounted.editor?.openAdd === 'function') {
-      mounted.editor.openAdd({ kind, anchor: actionTarget, restoreFocusTo: actionTarget });
-    }
-  } else if (action === 'drawer-close') {
-    event.preventDefault();
-    closeDrawerInternal(true);
-  }
+  if (action === 'slot-add') mounted.editor?.select?.(actionTarget.dataset.slotKind, true);
 }
 
 /** @param {KeyboardEvent} event */
@@ -898,6 +463,13 @@ function handleReplicaKeydown(event) {
   if (event.isComposing || event.keyCode === 229) return;
   if (replicaInteractionIsBlocked(event)) return;
   if (mounted) mounted.dragClickCandidateUid = null;
+  const tab = event.target.closest?.('[role="tab"]');
+  const next = tab && nextReplicaTab(tab.dataset.pageKind, event.key);
+  if (next) {
+    event.preventDefault();
+    showReplicaPage(next);
+    return;
+  }
   const target = event.target instanceof Element ? event.target.closest('[data-replica-button]') : null;
   if (!target || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
   event.preventDefault();
@@ -912,16 +484,6 @@ function handleReplicaDragStart(event) {
   if (replicaInteractionIsBlocked(event)) return;
   if (mounted) mounted.dragClickCandidateUid = null;
   const eventTarget = event.target instanceof Element ? event.target : null;
-  const presetCard = eventTarget?.closest('[data-preset-kind][data-preset-id]');
-  if (presetCard && mounted.snapshot.load?.loaded) {
-    dragPreset = { kind: presetCard.dataset.presetKind, presetId: presetCard.dataset.presetId };
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'copy';
-      event.dataTransfer.setData('text/plain', `preset:${dragPreset.kind}:${dragPreset.presetId}`);
-    }
-    presetCard.classList.add('is-dragging');
-    return;
-  }
   const target = eventTarget?.closest('[data-replica-button]');
   if (!target || !mounted.snapshot.load?.loaded) return;
   dragUid = { kind: target.dataset.kind, uid: target.dataset.uid };
@@ -935,14 +497,14 @@ function handleReplicaDragStart(event) {
 /** @param {DragEvent} event */
 function handleReplicaDragOver(event) {
   if (replicaInteractionIsBlocked(event)) return;
-  if (!dragUid && !dragPreset) return;
+  if (!dragUid) return;
   const target = event.target instanceof Element
     ? event.target.closest('[data-replica-button], [data-drop-kind]')
     : null;
-  const source = dragPreset || dragUid;
+  const source = dragUid;
   if (!target || (target.dataset.kind || target.dataset.dropKind) !== source.kind) return;
   event.preventDefault();
-  event.dataTransfer && (event.dataTransfer.dropEffect = dragPreset ? 'copy' : 'move');
+  event.dataTransfer && (event.dataTransfer.dropEffect = 'move');
   mounted.root.querySelectorAll('.is-drop-target').forEach(node => node.classList.remove('is-drop-target'));
   target.classList.add('is-drop-target');
 }
@@ -950,35 +512,12 @@ function handleReplicaDragOver(event) {
 /** @param {DragEvent} event */
 function handleReplicaDrop(event) {
   if (replicaInteractionIsBlocked(event)) return;
-  if (!dragUid && !dragPreset) return;
-  const source = dragPreset || dragUid;
-  const isPreset = Boolean(dragPreset);
+  if (!dragUid) return;
+  const source = dragUid;
   const target = event.target instanceof Element ? event.target.closest('[data-replica-button], [data-drop-kind]') : null;
   if (!target || (target.dataset.kind || target.dataset.dropKind) !== source.kind) return;
   event.preventDefault();
   dragUid = null;
-  if (isPreset && target.hasAttribute('data-replica-button')) {
-    dragPreset = null;
-    mounted.dragClickCandidateUid = target.dataset.uid;
-    mounted.root.querySelectorAll('.is-drop-target, .is-dragging').forEach(node => node.classList.remove('is-drop-target', 'is-dragging'));
-    openButtonEditor(target, source.presetId);
-    return;
-  }
-  if (isPreset) {
-    const buttons = mounted.snapshot.buttons?.[source.kind] || [];
-    const slot = [...mounted.root.querySelectorAll('.replica-slot[data-drop-kind]')]
-      .find(node => node.dataset.dropKind === source.kind);
-    const positions = [...(slot?.querySelectorAll('[data-replica-button]') || [])]
-      .map(button => {
-        const rect = button.getBoundingClientRect();
-        return { uid: button.dataset.uid, left: rect.left, width: rect.width, top: rect.top, height: rect.height };
-      });
-    const beforeUid = presetInsertionBeforeUid(source.kind, buttons, positions, event.clientX, event.clientY);
-    dragPreset = null;
-    mounted.root.querySelectorAll('.is-drop-target, .is-dragging').forEach(node => node.classList.remove('is-drop-target', 'is-dragging'));
-    addPreset(source.kind, source.presetId, beforeUid);
-    return;
-  }
   let action;
   if (target.hasAttribute('data-replica-button')) {
     const rectangle = target.getBoundingClientRect();
@@ -1000,70 +539,9 @@ function handleReplicaDrop(event) {
 function handleReplicaDragEnd() {
   if (!mounted) return;
   dragUid = null;
-  dragPreset = null;
   mounted.root.querySelectorAll('.is-drop-target, .is-dragging').forEach(node => node.classList.remove('is-drop-target', 'is-dragging'));
 }
 
-/** @param {boolean} focusClose @param {string} kind */
-function openDrawerInternal(focusClose, kind = mounted?.pageKind, opener = null) {
-  if (!mounted) return;
-  if (mounted.drawerOpen) return;
-  const active = opener || mounted.root.ownerDocument.activeElement;
-  const toolbar = mounted.root.querySelector('[data-focus-key="drawer-toggle"]');
-  mounted.drawerRestoreElement = active && mounted.root.contains(active) ? active : toolbar;
-  mounted.drawerRestoreFocusKey = mounted.drawerRestoreElement?.dataset?.focusKey || 'drawer-toggle';
-  mounted.drawerOriginPageKind = mounted.pageKind;
-  mounted.pointerPreset = null;
-  mounted.focusedPreset = null;
-  mounted.previewPreset = null;
-  if (typeof mounted.editor?.close === 'function') mounted.editor.close();
-  mounted.drawerKind = Object.hasOwn(BUTTON_KINDS, kind) ? kind : mounted.pageKind;
-  setDrawerVisible(true);
-  renderReplica();
-  if (focusClose) mounted.root.querySelector('[data-focus-key="drawer-close"]')?.focus();
-}
-
-/** @param {boolean} restoreFocus */
-function closeDrawerInternal(restoreFocus) {
-  if (!mounted) return;
-  if (!mounted.drawerOpen) return;
-  mounted.pointerPreset = null;
-  mounted.focusedPreset = null;
-  mounted.previewPreset = null;
-  updatePresetPreview(null);
-  setDrawerVisible(false);
-  renderReplica();
-  if (restoreFocus) {
-    const saved = mounted.drawerRestoreElement;
-    if (saved?.isConnected) saved.focus();
-    else {
-      const key = mounted.drawerRestoreFocusKey || 'drawer-toggle';
-      [...mounted.root.querySelectorAll('[data-focus-key]')]
-        .find(node => node.dataset.focusKey === key)?.focus();
-    }
-  }
-  mounted.drawerRestoreElement = null;
-  mounted.drawerRestoreFocusKey = null;
-}
-
-/** @param {MouseEvent} event */
-function handleDocumentClick(event) {
-  if (replicaInteractionIsBlocked(event)) return;
-  if (!mounted?.drawerOpen) return;
-  if (!model.isOutsideDrawerEventPath(event.composedPath())) return;
-  closeDrawerInternal(true);
-}
-
-/** @param {KeyboardEvent} event */
-function handleDocumentKeydown(event) {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (replicaInteractionIsBlocked(event)) return;
-  if (event.key !== 'Escape' || !mounted?.drawerOpen) return;
-  event.preventDefault();
-  closeDrawerInternal(true);
-}
-
-/** @param {HTMLElement} root @param {OptionsEngine} engine @param {OptionsEditor} editor */
 function mountReplica(root, engine, editor) {
   if (!root || !engine) return;
   if (mounted?.unsubscribe) mounted.unsubscribe();
@@ -1074,31 +552,14 @@ function mountReplica(root, engine, editor) {
     mounted.root.ondragover = null;
     mounted.root.ondrop = null;
     mounted.root.ondragend = null;
-    mounted.root.removeEventListener('mouseover', handleReplicaMouseOver);
-    mounted.root.removeEventListener('mouseout', handleReplicaMouseOut);
-    mounted.root.removeEventListener('focusin', handleReplicaFocusIn);
-    mounted.root.removeEventListener('focusout', handleReplicaFocusOut);
     mounted.root.ownerDocument.removeEventListener('pointerdown', handleReplicaPointerDown, true);
-    mounted.root.ownerDocument.removeEventListener('click', handleDocumentClick);
-    mounted.root.ownerDocument.removeEventListener('keydown', handleDocumentKeydown);
   }
   mounted = {
     root,
     engine,
     editor,
     pageKind: REPLICA_KIND_ORDER[0],
-    drawerKind: REPLICA_KIND_ORDER[0],
-    showPlaceholders: true,
-    drawerOpen: false,
-    drawerOriginPageKind: REPLICA_KIND_ORDER[0],
-    drawerRestoreElement: null,
-    drawerRestoreFocusKey: null,
-    previewPreset: null,
-    pointerPreset: null,
-    focusedPreset: null,
     status: '',
-    statusTone: 'error',
-    editTarget: null,
     dragClickCandidateUid: null,
     snapshot: engine.getSnapshot(),
     unsubscribe: null,
@@ -1110,13 +571,7 @@ function mountReplica(root, engine, editor) {
   root.ondragover = handleReplicaDragOver;
   root.ondrop = handleReplicaDrop;
   root.ondragend = handleReplicaDragEnd;
-  root.addEventListener('mouseover', handleReplicaMouseOver);
-  root.addEventListener('mouseout', handleReplicaMouseOut);
-  root.addEventListener('focusin', handleReplicaFocusIn);
-  root.addEventListener('focusout', handleReplicaFocusOut);
   root.ownerDocument.addEventListener('pointerdown', handleReplicaPointerDown, true);
-  root.ownerDocument.addEventListener('click', handleDocumentClick);
-  root.ownerDocument.addEventListener('keydown', handleDocumentKeydown);
   renderReplica();
   mounted.unsubscribe = engine.subscribe(() => {
     if (!mounted) return;
@@ -1129,7 +584,7 @@ function mountReplica(root, engine, editor) {
 function focusReplicaButton(kind, uid) {
   if (!mounted || !Object.hasOwn(BUTTON_KINDS, kind)) return false;
   if (kind !== 'repo' && mounted.pageKind !== kind) {
-    selectReplicaPage(kind);
+    mounted.pageKind = kind;
     renderReplica();
   }
   const button = [...mounted.root.querySelectorAll('[data-replica-button]')]
@@ -1146,32 +601,13 @@ function focusReplicaButton(kind, uid) {
   return Boolean(add || slot);
 }
 
-/** Open the drawer as its toolbar control does, so closing it returns focus to that control. */
-function openReplicaDrawer() {
-  openDrawerInternal(true, mounted?.pageKind, mounted?.root.querySelector('[data-focus-key="drawer-toggle"]'));
-}
-
-/** Close the drawer and return focus to the control that opened it. */
-function closeReplicaDrawer() {
-  closeDrawerInternal(true);
-}
-
-/** @returns {boolean} */
-function isReplicaDrawerOpen() {
-  return Boolean(mounted?.drawerOpen);
-}
-
-/** @type {OptionsReplica} */
 window.optionsReplica = Object.freeze({
   /** @param {HTMLElement} root @param {OptionsEngine} engine @param {OptionsEditor} editor */
   mount: mountReplica,
-  setEditTarget: setReplicaEditTarget,
+  refreshEditorTarget,
   /** @param {OptionsButtonKind} kind @param {string} uid */
   focusButton: focusReplicaButton,
   showPage: openReplicaLocation,
-  openDrawer: openReplicaDrawer,
-  closeDrawer: closeReplicaDrawer,
-  isDrawerOpen: isReplicaDrawerOpen,
   /** @param {OptionsButtonKind} kind */
   describePlace: placeName,
   /** @returns {Readonly<ExampleContext>} */

@@ -253,11 +253,8 @@ function planMigration(stored, fromVersion) {
       const command = typeof button?.command === 'string' ? button.command : '';
       if (!command) return;
 
-      // Raw, not filtered: the apply-time guard compares these bytes against the live button, and a
-      // cleaned copy would never match a button that still holds the entry we cleaned away.
-      // A copy, not the live array: the options handlers edit claudeInputs in place on the very
-      // objects handed to the planner, and a retained reference would mutate fromInputs along with
-      // the user's edit — the guard would then bless overwriting their new text.
+      // Keep the original rows for the preview, and copy them so later edits cannot mutate the
+      // plan. The apply-time guard compares the stored form of both versions.
       const inputs = Array.isArray(button?.claudeInputs) ? button.claudeInputs.slice() : [];
       let current = command;
       let currentInputs = inputs;
@@ -291,7 +288,7 @@ function planMigration(stored, fromVersion) {
       // delete — an index stops meaning the same button the moment any of that happens. Without a
       // uid we cannot name it, so we do not offer it.
       if (typeof button.uid !== 'string' && typeof button.uid !== 'number') return;
-      const where = { id: button.uid, storageKey, kind, index, label: button.label || '' };
+      const where = { id: button.uid, storageKey, kind, index, label: button.label || button.face || '' };
       const inputsChanged = currentInputs !== inputs;
       if (current !== command || inputsChanged) {
         actionable.push({
@@ -336,21 +333,33 @@ function applyMigrationPlan(stored, plan, selectedIds) {
     if (index === -1) continue; // deleted, or moved to another section, since planning
     // Even the right button may no longer hold the command that was planned — someone can type over
     // it while the preview is open. Rewrite only what was actually reviewed.
-    if (list[index].command !== item.from) continue;
+    const live = toStoredButton(list[index]);
+    if (live.command !== toStoredButton({ command: item.from }).command) continue;
     // The same guard for claude inputs, element by element: a plan that promised to rename an input
     // must find that exact input still there, or the rewrite would replace text the user typed
     // after the preview was built.
+    let claudeInputs = list[index].claudeInputs;
     if (item.fromInputs) {
-      const live = Array.isArray(list[index].claudeInputs) ? list[index].claudeInputs : [];
-      if (live.length !== item.fromInputs.length
-        || live.some((v, i) => v !== item.fromInputs[i])) continue;
+      const reviewed = normalizeClaudeInputs(item.fromInputs);
+      if (live.claudeInputs.length !== reviewed.length
+        || live.claudeInputs.some((value, i) => value !== reviewed[i])) continue;
+      if (item.toInputs) {
+        const replacements = item.toInputs.filter((_, i) => normalizeClaudeInputs([item.fromInputs[i]]).length);
+        let index = 0;
+        claudeInputs = (claudeInputs || []).map(row => {
+          if (!normalizeClaudeInputs([row]).length) return row;
+          const replacement = replacements[index];
+          const original = reviewed[index++];
+          return normalizeClaudeInputs([replacement])[0] === original ? row : replacement;
+        });
+      }
     }
     // Copy each touched array once; later hits on the same key edit the copy
     const buttons = list === stored[item.storageKey] ? list.slice() : list;
     buttons[index] = {
       ...buttons[index],
       command: item.to,
-      ...(item.toInputs ? { claudeInputs: item.toInputs } : {}),
+      ...(item.toInputs ? { claudeInputs } : {}),
     };
     next[item.storageKey] = buttons;
     applied += 1;
@@ -438,7 +447,7 @@ function isOwnEcho(changes, loadedSnapshot) {
 // worst of both: the ownership gate only refuses exact duplicates, so a copy-paste slip can survive
 // while reading to a user as the same message. They are said at two different moments and report
 // different things — the banner warns that the store moved, this one reports that a save was refused.
-const SAVE_CONFLICT_MESSAGE = () => tr('ext.error.saveConflict');
+const SAVE_CONFLICT_MESSAGE = () => tr('ext.error.saveConflict', tr('ext.d.shell.acceptLatest'));
 
 function sameStoredValue(a, b) {
   if (a === b) return true;
@@ -617,17 +626,6 @@ function planImport({
 // keeps one rule on this page, and unlike the old behaviour it says out loud what happened.
 const IMPORT_BUSY_MESSAGE = () => tr('ext.error.importBusy');
 
-// Everything that has not reached storage yet, in one definition.
-//
-// `dirty` alone was the test on the way out of the page, and it missed a review: unchecking a
-// candidate types nothing, so the tab closed without a word and the decision went with it. The sync
-// path asks this same question to decide whether a remote change may be adopted, and passes `saving`
-// as false there on purpose — leaving mid-write loses the write, but a remote change arriving
-// mid-write is deferred rather than refused, which is a different answer to a different question.
-function hasUnsavedWork({ dirty, reviewTouched, saving }) {
-  return dirty === true || reviewTouched === true || saving === true;
-}
-
 // Whether a settings snapshot read from storage may still be applied to the page.
 //
 // Between asking storage for the settings and getting them back, the user can type, toggle a
@@ -648,9 +646,7 @@ function shouldApplyLoadedSnapshot({
 }) {
   if (generation !== latestGeneration) return false;
   if (initial) return true;
-  // reviewTouched is named here as well as being counted in the revision. Both halves were needed
-  // once: the badge click did not bump the revision, so an answer already in flight arrived and
-  // wiped the review. The click bumps it now, and this line means that cannot be undone by accident.
+  // An earlier checkbox choice must also survive a later automatic read.
   return !dirty && !reviewTouched && nothingHappenedSince(revisionAtStart, revisionNow);
 }
 
