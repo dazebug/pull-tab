@@ -134,7 +134,8 @@ FORMER_APP_PATH="$INSTALL_DIR/$FORMER_APP_NAME"
 PREVIOUS_CDHASH=""
 if [ -d "$FORMER_APP_PATH" ]; then
     PREVIOUS_CDHASH="$(cdhash_of "$FORMER_APP_PATH")"
-elif [ -d "$INSTALL_DIR/$APP_NAME" ]; then
+fi
+if [ -z "$PREVIOUS_CDHASH" ] && [ -d "$INSTALL_DIR/$APP_NAME" ]; then
     PREVIOUS_CDHASH="$(cdhash_of "$INSTALL_DIR/$APP_NAME")"
 fi
 if pgrep -x TerminalCheckout >/dev/null 2>&1; then
@@ -200,6 +201,18 @@ if [ -n "$PREVIOUS_CDHASH" ] && [ -n "$NEW_CDHASH" ] && [ "$PREVIOUS_CDHASH" != 
     fi
 fi
 
+# Keep the former bundle until the permission check finishes so an interrupted install
+# can read its cdhash and repeat the comparison on the next run.
+if [ -d "$FORMER_APP_PATH" ]; then
+    "$LSREGISTER" -u "$FORMER_APP_PATH" 2>/dev/null || true
+    if rm -rf "$FORMER_APP_PATH"; then
+        echo "      Removed the former app at $FORMER_APP_PATH. Your settings were kept."
+        echo "      If the app opened at login before, check [Open Pull Tab at login] in the Slack pane: macOS may not carry that setting over."
+    else
+        echo "      Could not remove the former app at $FORMER_APP_PATH. Delete it yourself: it shares this app's bundle ID, so macOS may open it instead." >&2
+    fi
+fi
+
 echo ""
 echo "=== Installation complete! Launching the app ==="
 echo ""
@@ -210,11 +223,4 @@ echo "  Step 3: Choose a terminal in General, review Connection details if neede
 echo "  Step 4: Set the repository base folder in GitHub or configure Slack in the Slack pane if you use those workflows"
 echo ""
 
-# Keep the former cdhash available for a retry until the permission check is done.
-if [ -d "$FORMER_APP_PATH" ]; then
-    "$LSREGISTER" -u "$FORMER_APP_PATH" 2>/dev/null || true
-    rm -rf "$FORMER_APP_PATH"
-    echo "Removed the former app at $FORMER_APP_PATH. Your settings were kept."
-    echo "If you enabled opening at login, check the Slack pane: macOS may not carry that setting over."
-fi
 open "$INSTALL_DIR/$APP_NAME"

@@ -289,7 +289,10 @@ final class AppBundleMigrationTests: XCTestCase {
             "lsregister -u Terminal Checkout.app present", "open Pull Tab.app",
         ])
         XCTAssertTrue(result.output.contains("Your settings were kept"))
-        XCTAssertTrue(result.output.contains("check the Slack pane"))
+        XCTAssertTrue(result.output.contains("check [Open Pull Tab at login] in the Slack pane"))
+        let removed = try XCTUnwrap(result.output.range(of: "Removed the former app"))
+        let complete = try XCTUnwrap(result.output.range(of: "Installation complete"))
+        XCTAssertLessThan(removed.lowerBound, complete.lowerBound)
         XCTAssertTrue(result.output.contains("macOS may not carry"))
     }
 
@@ -299,8 +302,8 @@ final class AppBundleMigrationTests: XCTestCase {
         XCTAssertEqual(result.former, "old")
         XCTAssertNil(result.current)
         XCTAssertFalse(result.events.contains { $0.hasPrefix("tccutil") })
-        XCTAssertFalse(result.output.contains(".previous"))
-        XCTAssertTrue(result.output.contains("The former app is still at " + result.formerPath))
+        XCTAssertFalse(result.stderr.contains(".previous"))
+        XCTAssertTrue(result.stderr.contains("The former app is still at " + result.formerPath))
     }
 
     func testInterruptedAccessibilityResetKeepsFormerBundle() throws {
@@ -324,9 +327,27 @@ final class AppBundleMigrationTests: XCTestCase {
         XCTAssertFalse(result.output.contains("not installed"))
     }
 
+    func testUnreadableFormerSignatureFallsBackToInstalledApp() throws {
+        let result = try exercise(mode: "unreadable-former")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(Array(result.events.prefix(2)), ["codesign Terminal Checkout.app", "codesign Pull Tab.app"])
+        XCTAssertTrue(result.events.contains("tccutil reset Accessibility com.dazebug.terminal-checkout"))
+    }
+
+    func testFormerBundleRemovalFailureStillLaunchesNewApp() throws {
+        let result = try exercise(mode: "fail-removal")
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.former, "old")
+        XCTAssertEqual(result.current, "new")
+        XCTAssertTrue(result.stderr.contains("Could not remove the former app at " + result.formerPath))
+        XCTAssertTrue(result.output.contains("Installation complete"))
+        XCTAssertEqual(result.events.last, "open Pull Tab.app")
+    }
+
     private struct Outcome {
         let status: Int32
         let output: String
+        let stderr: String
         let events: [String]
         let former: String?
         let current: String?
@@ -347,14 +368,14 @@ final class AppBundleMigrationTests: XCTestCase {
         try "".write(to: events, atomically: true, encoding: .utf8)
         try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
-        for command in ["awk", "rm", "mkdir"] {
+        for command in ["awk", "mkdir"] {
             let systemPath = command == "awk" ? "/usr/bin/awk" : "/bin/\(command)"
             try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
         }
-        for command in ["mv", "tccutil", "pgrep", "pkill", "codesign", "open", "ditto", "sleep", "lsregister"] {
+        for command in ["mv", "rm", "tccutil", "pgrep", "pkill", "codesign", "open", "ditto", "sleep", "lsregister"] {
             try fm.createSymbolicLink(at: bin.appendingPathComponent(command), withDestinationURL: stub)
         }
-        let bundles = mode == "uninstall" ? [former, current] : [former]
+        let bundles = mode == "uninstall" || mode == "unreadable-former" ? [former, current] : [former]
         for bundle in bundles {
             let executable = bundle.appendingPathComponent("Contents/MacOS/TerminalCheckout")
             try fm.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -401,7 +422,7 @@ final class AppBundleMigrationTests: XCTestCase {
         func marker(_ bundle: URL) -> String? {
             try? String(contentsOf: bundle.appendingPathComponent("marker"), encoding: .utf8)
         }
-        return Outcome(status: result.status, output: result.stdout + result.stderr,
+        return Outcome(status: result.status, output: result.stdout, stderr: result.stderr,
                        events: try String(contentsOf: events, encoding: .utf8).split(separator: "\n").map(String.init),
                        former: marker(former), current: marker(current), formerPath: former.path)
     }
@@ -412,11 +433,15 @@ final class AppBundleMigrationTests: XCTestCase {
     case "${0##*/}" in
         codesign)
             printf 'codesign %s\n' "${3##*/}" >> "$EVENTS"
+            if [[ "$MODE" == unreadable-former && "$3" == "$INSTALL_DIR/Terminal Checkout.app" ]]; then exit 1; fi
             if [[ -f "$3/marker" ]]; then read -r marker < "$3/marker" || true; echo "CDHash=$marker"; fi ;;
         ditto) mkdir -p "$2"; printf new > "$2/marker" ;;
         mv)
             if [[ "$MODE" == fail-swap && "$1" == *.staging ]]; then exit 1; fi
             exec /bin/mv "$@" ;;
+        rm)
+            if [[ "$MODE" == fail-removal && "$2" == "$INSTALL_DIR/Terminal Checkout.app" ]]; then exit 1; fi
+            exec /bin/rm "$@" ;;
         tccutil)
             echo "tccutil $*" >> "$EVENTS"
             if [[ "$MODE" == interrupt-reset ]]; then kill -USR1 "$PPID"; fi ;;
