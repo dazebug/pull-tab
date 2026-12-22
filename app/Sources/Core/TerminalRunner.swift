@@ -44,7 +44,7 @@ public enum TerminalError: Error, CustomStringConvertible {
         case .rexNotFound: return "Rex not found. Install Rex and check that its CLI is available."
         case .rexRemoteControlOff:
             return "Rex Remote Control is required for foreground tabs. Turn it on in Rex Settings → General"
-                + " → Remote Control, or choose \"Keep current screen\" under \"After running\"."
+                + " → Remote Control, or choose \"Keep current screen\" under \"After pressing a button\"."
         case .rexNotReachable(let message): return "Rex not reachable: \(message)"
         case .rexRPCFailed(let message): return "Rex RPC error: \(message)"
         case .timeout(let what): return "Timed out: \(what)"
@@ -53,7 +53,7 @@ public enum TerminalError: Error, CustomStringConvertible {
         case .claudeInputNotDeliverable(let blocker): return blocker.message
         case .backgroundNeedsARunningTerminal(let terminal):
             return "\(terminal) is not running, and starting it would bring it to the front — open a \(terminal)"
-                + " window first, or choose \"Switch to terminal\" under \"After running\"."
+                + " window first, or choose \"Switch to terminal\" under \"After pressing a button\"."
         }
     }
 }

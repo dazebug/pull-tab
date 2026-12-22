@@ -766,18 +766,25 @@ public func prepareRequest(
     // to clear them
     reclaimStaleClaudePromptDirectories()
 
-    let typed = claudeTypedInputs(resolved.claudeInputs)
-    guard let message = claudeArgvOpeningMessage(resolved.claudeInputs), claudeIsExecutable,
-          // The judged text differs from `command` only inside app fragments, so its tail — the
-          // `claude` the append rewrites — is the real command's tail
-          commandAcceptsAppendedClaudePrompt(resolved.commandJudgedForAppendedPrompt),
-          shellCanRunAppendedPrompt(loginShell),
-          // A newline would end the command line early: iTerm2 writes it with `write text` and
-          // WezTerm with `send-text`, and both treat a newline as "run this now"
-          !message.contains("\n") else {
-        return PreparedRequest(command: resolved.command, claudeInputs: typed)
+    guard let message = appendedClaudeOpeningMessage(resolved, loginShell: loginShell,
+                                                     claudeIsExecutable: claudeIsExecutable) else {
+        return PreparedRequest(command: resolved.command, claudeInputs: claudeTypedInputs(resolved.claudeInputs))
     }
     return PreparedRequest(
         command: appendedPromptCommand(resolved.command, message: message), claudeInputs: []
     )
+}
+
+/// Returns the message that can be passed as an opening argument, without preparing or launching anything.
+public func appendedClaudeOpeningMessage(
+    _ request: ResolvedRequest, loginShell: String, claudeIsExecutable: Bool
+) -> String? {
+    guard claudeIsExecutable, let message = claudeArgvOpeningMessage(request.claudeInputs),
+          // The judged text differs from `command` only inside app fragments, so its tail — the
+          // `claude` the append rewrites — is the real command's tail.
+          commandAcceptsAppendedClaudePrompt(request.commandJudgedForAppendedPrompt),
+          shellCanRunAppendedPrompt(loginShell),
+          // A newline would submit the command early on iTerm2 and WezTerm.
+          !message.contains("\n") else { return nil }
+    return message
 }

@@ -12,6 +12,36 @@ final class SetupWindowPresentationTests: XCTestCase {
         return values.makeSnapshot()
     }
 
+    func testGeneralAndGitHubPreviewsFollowTerminalAndActivation() {
+        let cases: [(Terminal, SetupWindowPreviewDestination, Int, Int?)] = [
+            (.iterm, .newTab, 1, 3),
+            (.wezterm, .newTab, 1, 3),
+            (.warp, .newTab, 1, 3),
+            (.rex, .newTab, 1, 1),
+            (.cmux, .newWorkspace, 2, nil),
+            (.cmuxNightly, .newWorkspace, 2, nil),
+        ]
+        for (terminal, destination, generalNewRow, githubNewTab) in cases {
+            for activation in [TabActivation.foreground, .background] {
+                let previews = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
+                    selectedTerminal: terminal, tabActivation: activation
+                )).previews
+                let foreground = activation == .foreground || terminal == .warp
+                let context = "\(terminal)/\(activation)"
+                XCTAssertEqual(previews.general.destination, destination, context)
+                XCTAssertEqual(previews.general.selectedRow, foreground ? generalNewRow : 0, context)
+                XCTAssertEqual(previews.general.visibleCommands, foreground
+                    ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : [], context)
+                XCTAssertEqual(previews.github.frontmostScreen, foreground ? .newTerminalSession : .existingScreen, context)
+                XCTAssertEqual(previews.github.selectedTab, githubNewTab.map { foreground ? $0 : 0 }, context)
+                if destination == .newWorkspace {
+                    XCTAssertEqual(previews.github.workspaceRows, [nil, nil, 118, 115, 114], context)
+                    XCTAssertEqual(previews.github.selectedWorkspace, foreground ? 4 : 0, context)
+                }
+            }
+        }
+    }
+
     func testOpeningReasonsComeFirstAndNewestReasonComesFirst() {
         let state = snapshot(selectedTerminal: .warp) {
             $0.slackRequestFailureIsActive = true
@@ -130,7 +160,7 @@ final class SetupWindowPresentationTests: XCTestCase {
     }
 
     func testRexGitHubPreviewUsesItsOwnArrangement() {
-        let rows = [1, 2, 3]
+        let rows = [118, 115, 114]
         for raw: String? in [nil, "pane", "tab"] {
             let preview = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
                 selectedTerminal: .rex,
@@ -389,7 +419,7 @@ final class SetupWindowPresentationTests: XCTestCase {
             preservesExistingPaneAndTab: false
         ))
         XCTAssertEqual(preview.effectSentence, .githubCmuxBatch(
-            rowNumbers: [1, 2, 3],
+            rowNumbers: [118, 115, 114],
             arrangement: .workspacePerItem,
             identity: .alwaysNew
         ))
@@ -425,7 +455,7 @@ final class SetupWindowPresentationTests: XCTestCase {
             identity: .findNamedWorkspace,
             preservesExistingPaneAndTab: true
         ))
-        XCTAssertEqual(preview.rowNumbers, [1, 2, 3])
+        XCTAssertEqual(preview.rowNumbers, [118, 115, 114])
     }
 
     func testWarpKeepsTheTerminalInFrontEvenWhenStoredChoiceIsBackground() {
@@ -449,40 +479,8 @@ final class SetupWindowPresentationTests: XCTestCase {
             .previews.github
 
         XCTAssertEqual(preview.destination, .newTabPerRow)
-        XCTAssertEqual(preview.rowNumbers, [1, 2, 3])
-        XCTAssertEqual(preview.effectSentence, .githubRowsOpenNewTabs(rowNumbers: [1, 2, 3]))
-    }
-
-    func testSlackPreviewUsesSymbolicFolderAndSlackLinkThenInstruction() {
-        let preview = SetupWindowPresentationModel.make(from: snapshot()).previews.slack
-
-        XCTAssertEqual(preview.destination, .newTab)
-        XCTAssertTrue(preview.usesWorkingFolder)
-        XCTAssertEqual(preview.firstMessage, .slackLinkThenInstruction)
-        XCTAssertTrue(preview.requiresSlackMCP)
-        XCTAssertEqual(preview.effectSentence, .slackClaudeInWorkingFolder(
-            firstMessage: .slackLinkThenInstruction,
-            requiresSlackMCP: true
-        ))
-    }
-
-    func testSlackPreviewUsesAWorkspaceForCmuxAndATabForOtherTerminals() {
-        for terminal in [Terminal.iterm, .wezterm, .warp] {
-            XCTAssertEqual(
-                SetupWindowPresentationModel.make(from: snapshot(selectedTerminal: terminal))
-                    .previews.slack.destination,
-                .newTab,
-                "\(terminal) opens a new tab"
-            )
-        }
-        for terminal in [Terminal.cmux, .cmuxNightly] {
-            XCTAssertEqual(
-                SetupWindowPresentationModel.make(from: snapshot(selectedTerminal: terminal))
-                    .previews.slack.destination,
-                .newWorkspace,
-                "\(terminal) opens a new workspace"
-            )
-        }
+        XCTAssertEqual(preview.rowNumbers, [118, 115, 114])
+        XCTAssertEqual(preview.effectSentence, .githubRowsOpenNewTabs(rowNumbers: [118, 115, 114]))
     }
 
     func testSuccessfulSlackRequestClearsOpeningFailureAndToolbarDot() {

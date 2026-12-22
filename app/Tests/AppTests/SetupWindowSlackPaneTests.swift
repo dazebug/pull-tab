@@ -22,9 +22,35 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSlackVisibilityMatrix() {
+        for (path, error) in [("", "unset"), ("/", nil), ("bad", "invalid"), ("/missing", "missing")] {
+            for hasShortcut in [false, true] {
+                for (login, failure) in [(LoginItemStatus.disabled, nil), (.enabled, nil),
+                                         (.requiresApproval, nil), (.disabled, "refused")] {
+                    for message in ["", "Read this thread"] {
+                        let pane = makePane(state: makeState(
+                            workDirectory: path, instruction: message,
+                            hotKeyDisplayString: hasShortcut ? "⌃⌘S" : nil,
+                            loginItemStatus: login, loginItemFailureMessage: failure
+                        )).pane
+                        let context = "\(path)/\(hasShortcut)/\(login)/\(message)"
+                        XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting,
+                                       error != nil && (!path.isEmpty || hasShortcut), context)
+                        XCTAssertEqual(pane.hotKeyButton.isEnabled, hasShortcut || error == nil, context)
+                        XCTAssertEqual(!pane.previewFolder.isHidden, path == "/", context)
+                        XCTAssertEqual(!pane.instructionField.isHiddenOrHasHiddenAncestor,
+                                       !path.isEmpty || !message.isEmpty, context)
+                        XCTAssertEqual(!pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor,
+                                       hasShortcut || login != .disabled || failure != nil, context)
+                    }
+                }
+            }
+        }
+    }
+
     func testRefreshKeepsBothFieldDraftsAndTheSameControls() throws {
-        let fixture = makePane(state: makeState(workDirectory: "/saved/work", instruction: "saved instruction"))
-        XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, "/saved/work")
+        let fixture = makePane(state: makeState(workDirectory: NSHomeDirectory(), instruction: "saved instruction"))
+        XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, NSHomeDirectory())
         XCTAssertEqual(fixture.pane.instructionField.stringValue, "saved instruction")
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
@@ -33,7 +59,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
 
         fixture.pane.workDirectoryField.stringValue = "~/draft work folder"
         fixture.pane.instructionField.stringValue = "draft instruction"
-        fixture.pane.update(makeState(workDirectory: "/saved/work", instruction: "saved instruction"))
+        fixture.pane.update(makeState(workDirectory: NSHomeDirectory(), instruction: "saved instruction"))
 
         XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, "~/draft work folder")
         XCTAssertEqual(fixture.pane.instructionField.stringValue, "draft instruction")
@@ -49,15 +75,11 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertTrue(fixture.pane.instructionValidationIsHiddenForTesting)
 
-        fixture.pane.update(makeState(validationNotice: .workDirectory(
-            localized("app.slack.error.workDirectoryUnavailable")
-        )))
+        fixture.pane.update(makeState(workDirectory: "relative"))
         XCTAssertFalse(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertTrue(fixture.pane.instructionValidationIsHiddenForTesting)
 
-        fixture.pane.update(makeState(validationNotice: .instruction(
-            localized("app.slack.error.invalidInstruction")
-        )))
+        fixture.pane.update(makeState(instruction: "one\ntwo"))
         XCTAssertTrue(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertFalse(fixture.pane.instructionValidationIsHiddenForTesting)
         XCTAssertEqual(
@@ -83,7 +105,8 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.clearHotKeyButton.isHidden)
 
         fixture.pane.update(makeState(hotKeyDisplayString: "⌃⌘C"))
-        XCTAssertEqual(fixture.pane.hotKeyButton.title, "⌃⌘C")
+        XCTAssertEqual(fixture.pane.hotKeyButton.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(fixture.pane.shortcutBadge.stringValue, "⌃⌘C")
         XCTAssertFalse(fixture.pane.clearHotKeyButton.isHidden)
     }
 
@@ -128,32 +151,36 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertEqual(fixture.pane.loginItemStatusTextForTesting, "system refusal")
     }
 
-    func testPreviewTitleUsesTheCombinationAndAccessibilityTracksItsDestination() throws {
-        let fixture = makePane(state: makeState(terminal: .iterm))
-        let window = makeWindow(for: fixture.pane)
-        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+    func testPreviewShowsTheActualShortcutFolderAndFirstMessage() {
+        let pane = makePane(state: makeState()).pane
+        XCTAssertTrue(pane.previewFolder.isHidden)
+        XCTAssertTrue(pane.previewInstruction.isHidden)
+        XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withoutHotKey"))
+        pane.update(makeState(workDirectory: NSHomeDirectory(), instruction: "Read this thread",
+                              hotKeyDisplayString: "⌃⌘C"))
+        XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withHotKey", "⌃⌘C"))
+        XCTAssertFalse(pane.previewFolder.isHidden)
+        XCTAssertTrue(pane.previewFolder.stringValue.contains(NSHomeDirectory()))
+        XCTAssertEqual(pane.previewLink.stringValue, "https://example.slack.com/archives/C0123456789/p1766000000000000")
+        XCTAssertEqual(pane.previewInstruction.stringValue, "Read this thread")
+        XCTAssertFalse(pane.previewInstruction.isHidden)
+    }
 
-        let display = "⌃⌘C"
-        fixture.pane.update(makeState(terminal: .iterm, hotKeyDisplayString: display))
-        XCTAssertEqual(
-            fixture.pane.previewTitleForTesting,
-            localized("app.setup.preview.slack.title.withHotKey", display)
-        )
-        XCTAssertEqual(
-            fixture.pane.previewView.effectDescription,
-            localized("app.setup.preview.slack.accessibility.tab")
-        )
-
-        fixture.pane.update(makeState(terminal: .cmux))
-        XCTAssertEqual(
-            fixture.pane.previewView.effectDescription,
-            localized("app.setup.preview.slack.accessibility.workspace")
-        )
-        fixture.pane.update(makeState(terminal: .iterm))
-        XCTAssertEqual(
-            fixture.pane.previewTitleForTesting,
-            localized("app.setup.preview.slack.title.withoutHotKey")
-        )
+    func testPreviewUsesAValidLinkAndTheRequestsTrimmedMessage() throws {
+        let pane = makePane(state: makeState()).pane
+        XCTAssertNoThrow(try slackThreadLink(fromClipboard: pane.previewLink.stringValue))
+        let link = "https://example.slack.com/archives/C0123456789/p1766000000000000"
+        for input in ["   ", "  Read this thread  "] {
+            pane.update(makeState(workDirectory: "/work", instruction: input))
+            let request = try resolveSlackThreadRequest(
+                clipboardText: link, workDirectory: "/work", instruction: input,
+                directoryIsValid: { _ in true }
+            )
+            let expected = input == "   " ? "" : "Read this thread"
+            XCTAssertEqual(pane.previewInstruction.stringValue, expected)
+            XCTAssertEqual(pane.previewInstruction.isHidden, expected.isEmpty)
+            XCTAssertEqual(request.claudeInputs, [expected.isEmpty ? link : link + " " + expected])
+        }
     }
 
     func testActionControlsUseTheirExistingSelectorsAndActionDerivedRoles() throws {
@@ -189,14 +216,12 @@ final class SetupWindowSlackPaneTests: XCTestCase {
             .clearSlackHotKey: #selector(SlackPaneActionTarget.clearSlackHotKey),
             .slackLoginItemToggled: #selector(SlackPaneActionTarget.slackLoginItemToggled),
         ]
-        return (SetupWindowSlackPane(state: state, target: target, selectors: selectors), target, selectors)
+        return (SetupWindowSlackPane(state: state, target: target, selectors: selectors, loginShellPathProvider: { "/bin/zsh" }), target, selectors)
     }
 
     private func makeState(
-        terminal: Terminal = .iterm,
         workDirectory: String = "",
         instruction: String = "",
-        validationNotice: SetupWindowSlackValidationNotice? = nil,
         hotKeyDisplayString: String? = nil,
         isRecording: Bool = false,
         needsModifierWarning: Bool = false,
@@ -204,14 +229,9 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         loginItemStatus: LoginItemStatus = .disabled,
         loginItemFailureMessage: String? = nil
     ) -> SetupWindowSlackPaneState {
-        let presentation = SetupWindowPresentationModel.make(
-            from: SetupWindowSnapshot(selectedTerminal: terminal)
-        )
         return SetupWindowSlackPaneState(
-            presentation: presentation,
-            storedWorkDirectory: workDirectory,
-            storedInstruction: instruction,
-            validationNotice: validationNotice,
+            workDirectory: SetupWindowSlackField(workDirectory) { try validatedSlackThreadWorkDirectory($0) },
+            instruction: SetupWindowSlackField(instruction, validate: validatedSlackThreadInstruction),
             hotKeyDisplayString: hotKeyDisplayString,
             isRecordingHotKey: isRecording,
             needsModifierWarning: needsModifierWarning,
@@ -223,15 +243,15 @@ final class SetupWindowSlackPaneTests: XCTestCase {
 
     private func makeWindow(for pane: SetupWindowSlackPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 430))
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430))
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: 720, height: 0))
+        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 0))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.distribution = .fill

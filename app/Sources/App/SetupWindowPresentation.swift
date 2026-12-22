@@ -246,6 +246,14 @@ struct SetupWindowGeneralPreview: Equatable {
     let destination: SetupWindowPreviewDestination
     let frontmostScreen: SetupWindowFrontmostScreen
     let effectSentence: SetupWindowEffectSentence
+    var selectedRow: Int {
+        guard frontmostScreen == .newTerminalSession else { return 0 }
+        return destination == .newWorkspace ? 2 : 1
+    }
+
+    var visibleCommands: [String] {
+        frontmostScreen == .newTerminalSession ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : []
+    }
 }
 
 enum SetupWindowWorkspacePreviewIdentity: Equatable {
@@ -268,34 +276,23 @@ struct SetupWindowGitHubPreview: Equatable {
     let rowNumbers: [Int]
     let destination: SetupWindowGitHubPreviewDestination
     let effectSentence: SetupWindowEffectSentence
-}
+    var frontmostScreen: SetupWindowFrontmostScreen = .newTerminalSession
 
-enum SetupWindowSlackPreviewFirstMessage: Equatable {
-    case slackLinkThenInstruction
-}
+    var selectedTab: Int? {
+        switch destination {
+        case .newTabPerRow:
+            return frontmostScreen == .existingScreen ? 0 : rowNumbers.count
+        case .panesInNewTab:
+            return frontmostScreen == .existingScreen ? 0 : 1
+        case .cmux:
+            return nil
+        }
+    }
 
-struct SetupWindowSlackPreview: Equatable {
-    let terminal: Terminal
-    let destination: SetupWindowPreviewDestination
-    let usesWorkingFolder: Bool
-    let firstMessage: SetupWindowSlackPreviewFirstMessage
-    let requiresSlackMCP: Bool
-    let effectSentence: SetupWindowEffectSentence
+    var workspaceRows: [Int?] { [nil, nil] + rowNumbers.map(Optional.some) }
 
-    init(
-        terminal: Terminal = .iterm,
-        destination: SetupWindowPreviewDestination = .newTab,
-        usesWorkingFolder: Bool,
-        firstMessage: SetupWindowSlackPreviewFirstMessage,
-        requiresSlackMCP: Bool,
-        effectSentence: SetupWindowEffectSentence
-    ) {
-        self.terminal = terminal
-        self.destination = destination
-        self.usesWorkingFolder = usesWorkingFolder
-        self.firstMessage = firstMessage
-        self.requiresSlackMCP = requiresSlackMCP
-        self.effectSentence = effectSentence
+    var selectedWorkspace: Int {
+        frontmostScreen == .existingScreen ? 0 : workspaceRows.count - 1
     }
 }
 
@@ -312,16 +309,11 @@ enum SetupWindowEffectSentence: Equatable {
         arrangement: CmuxPlacementArrangement,
         identity: CmuxPlacementIdentityMode
     )
-    case slackClaudeInWorkingFolder(
-        firstMessage: SetupWindowSlackPreviewFirstMessage,
-        requiresSlackMCP: Bool
-    )
 }
 
 struct SetupWindowPreviewModels: Equatable {
     let general: SetupWindowGeneralPreview
     let github: SetupWindowGitHubPreview
-    let slack: SetupWindowSlackPreview
 }
 
 struct SetupWindowPresentation {
@@ -526,7 +518,7 @@ enum SetupWindowPresentationModel {
             )
         )
 
-        let rowNumbers = [1, 2, 3]
+        let rowNumbers = [118, 115, 114]
         let github: SetupWindowGitHubPreview
         if snapshot.selectedTerminal == .rex,
            RexPlacementArrangement(storedValue: snapshot.rexArrangement) == .pane {
@@ -534,14 +526,16 @@ enum SetupWindowPresentationModel {
                 terminal: .rex,
                 rowNumbers: rowNumbers,
                 destination: .panesInNewTab,
-                effectSentence: .githubRowsOpenPanesInNewTab(rowNumbers: rowNumbers)
+                effectSentence: .githubRowsOpenPanesInNewTab(rowNumbers: rowNumbers),
+                frontmostScreen: frontmost
             )
         } else if snapshot.selectedTerminal.cmuxChannel == nil {
             github = SetupWindowGitHubPreview(
                 terminal: snapshot.selectedTerminal,
                 rowNumbers: rowNumbers,
                 destination: .newTabPerRow,
-                effectSentence: .githubRowsOpenNewTabs(rowNumbers: rowNumbers)
+                effectSentence: .githubRowsOpenNewTabs(rowNumbers: rowNumbers),
+                frontmostScreen: frontmost
             )
         } else {
             let preset = CmuxPlacementPreset.parse(
@@ -569,23 +563,12 @@ enum SetupWindowPresentationModel {
                     rowNumbers: rowNumbers,
                     arrangement: preset.arrangement,
                     identity: preset.effectiveIdentityMode
-                )
+                ),
+                frontmostScreen: frontmost
             )
         }
 
-        let firstMessage = SetupWindowSlackPreviewFirstMessage.slackLinkThenInstruction
-        let slack = SetupWindowSlackPreview(
-            terminal: snapshot.selectedTerminal,
-            destination: snapshot.selectedTerminal.cmuxChannel == nil ? .newTab : .newWorkspace,
-            usesWorkingFolder: true,
-            firstMessage: firstMessage,
-            requiresSlackMCP: true,
-            effectSentence: .slackClaudeInWorkingFolder(
-                firstMessage: firstMessage,
-                requiresSlackMCP: true
-            )
-        )
-        return SetupWindowPreviewModels(general: general, github: github, slack: slack)
+        return SetupWindowPreviewModels(general: general, github: github)
     }
 }
 

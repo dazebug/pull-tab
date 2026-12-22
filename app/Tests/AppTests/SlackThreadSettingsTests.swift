@@ -28,6 +28,55 @@ final class SlackThreadSettingsTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSlackPreviewTracksExecutableAvailabilityAndWrapsItsWarning() throws {
+        let saved = (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction, Settings.toolExecutables)
+        let restoreMachine = SetupWindowTestSupport.installHealthyMachine()
+        defer {
+            (Settings.slackThreadWorkDirectory, Settings.slackThreadInstruction, Settings.toolExecutables) = saved
+            restoreMachine()
+        }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        Settings.slackThreadInstruction = "Read this thread"
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            Settings.toolExecutables = ["claude": false]
+            let shortcut = StubSlackThreadHotKey()
+            shortcut.combination = HotKeyCombination(keyCode: 8, modifiers: [.command, .control])
+            var loginShell = "/bin/zsh"
+            let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: shortcut, loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+                loginShellPathProvider: { loginShell }
+            ))
+            let window = try XCTUnwrap(controller.window)
+            select("slack", in: window)
+            let pane = controller.slackPaneForTesting
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertTrue(pane.previewLink.isHiddenOrHasHiddenAncestor, tag)
+            let warning = pane.wrappingStatusLabelsForTesting.first {
+                $0.stringValue == localized("app.slack.error.appendedPromptUnavailable")
+            }
+            XCTAssertNotNil(warning, tag)
+            if let warning {
+                try SetupWindowTestSupport.assertFullWrappingHeight(warning, context: tag)
+            }
+
+            Settings.toolExecutables = ["claude": true]
+            NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertFalse(pane.previewLink.isHiddenOrHasHiddenAncestor, tag)
+            XCTAssertEqual(warning?.isHiddenOrHasHiddenAncestor, true, tag)
+
+            if tag == "en" {
+                loginShell = "/bin/tcsh"
+                NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                XCTAssertTrue(pane.previewLink.isHiddenOrHasHiddenAncestor, loginShell)
+                XCTAssertEqual(warning?.isHiddenOrHasHiddenAncestor, false, loginShell)
+            }
+        }
+    }
+
     func testSlackSettingsAreStoredAsRawAppLocalStrings() {
         let defaults = UserDefaults.standard
         let workKey = "slackThreadWorkDirectory"
@@ -70,12 +119,20 @@ final class SlackThreadSettingsTests: XCTestCase {
         ))
         let validationBody = try XCTUnwrap(segment(
             in: windowSource,
-            from: "private func slackValidationNotice(",
+            from: "private func makeSlackState(",
             to: "\n    private func baseDirectoryProblem("
         ))
 
         XCTAssertTrue(requestBody.contains("validateSlackThreadSettings("))
-        XCTAssertEqual(validationBody.components(separatedBy: "validateSlackThreadSettings(").count - 1, 1)
+        let settingsBody = try XCTUnwrap(segment(
+            in: coreSource,
+            from: "public func validateSlackThreadSettings(",
+            to: "\npublic func validatedSlackThreadWorkDirectory("
+        ))
+        for validator in ["validatedSlackThreadWorkDirectory", "validatedSlackThreadInstruction"] {
+            XCTAssertEqual(settingsBody.components(separatedBy: validator).count - 1, 1)
+            XCTAssertEqual(validationBody.components(separatedBy: validator).count - 1, 1)
+        }
         XCTAssertFalse(validationBody.contains("normalizedBaseDirectory("))
     }
 
@@ -145,6 +202,9 @@ final class SlackThreadSettingsTests: XCTestCase {
         AppLocalization.tagOverrideForTesting = "en"
         let restore = preserveHotKeySetting()
         defer { restore() }
+        let savedFolder = Settings.slackThreadWorkDirectory
+        defer { Settings.slackThreadWorkDirectory = savedFolder }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
         Settings.slackThreadHotKey = nil
         let hotKey = StubSlackThreadHotKey()
         let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: StubLoginItem()))
@@ -170,7 +230,8 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.applied, [combination])
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
         XCTAssertEqual(hotKey.calls, ["suspend", "apply", "resume"])
-        XCTAssertEqual(button.title, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
+        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
         XCTAssertFalse(clear.isHidden)
         XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
 
@@ -182,6 +243,26 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.applied, [combination, nil])
         XCTAssertEqual(button.title, localized("app.slack.hotKey.set"))
         XCTAssertTrue(clear.isHidden)
+    }
+
+    func testLosingTheRequiredFolderCancelsNewShortcutRecording() throws {
+        let restore = preserveHotKeySetting()
+        let folder = Settings.slackThreadWorkDirectory
+        defer { restore(); Settings.slackThreadWorkDirectory = folder }
+        Settings.slackThreadHotKey = nil
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        let hotKey = StubSlackThreadHotKey()
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: StubLoginItem()))
+        let window = try XCTUnwrap(controller.window)
+        select("slack", in: window)
+        let pane = controller.slackPaneForTesting
+        pane.hotKeyButton.performClick(nil)
+        XCTAssertTrue(controller.isRecordingHotKeyForTesting)
+        pane.workDirectoryField.stringValue = ""
+        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.workDirectoryField))
+        XCTAssertFalse(controller.isRecordingHotKeyForTesting)
+        XCTAssertFalse(pane.hotKeyButton.isEnabled)
+        XCTAssertEqual(hotKey.calls, ["suspend", "resume"])
     }
 
     func testEscapeCancelsRecordingAndKeepsThePreviousChoice() throws {
@@ -204,7 +285,8 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.calls, ["suspend", "resume"])
         XCTAssertEqual(hotKey.applied.count, 0)
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
-        XCTAssertEqual(button.title, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
+        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
     }
 
     func testRefusedRegistrationIsShownAndClearsWhenTheStateRecovers() throws {
@@ -228,10 +310,34 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
     }
 
-    func testLoginItemCheckboxShowsTheServiceStateNotTheClick() {
+    func testClearingShortcutStillAllowsDisablingLoginItem() throws {
+        let restore = preserveHotKeySetting()
+        defer { restore() }
+        let shortcut = try XCTUnwrap(HotKeyCombination(keyCode: UInt32(kVK_ANSI_C), modifiers: [.command]))
+        Settings.slackThreadHotKey = shortcut
+        let hotKey = StubSlackThreadHotKey()
+        hotKey.combination = shortcut
+        hotKey.state = .active(shortcut)
+        let login = StubLoginItem(status: .enabled)
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: login))
+        let window = try XCTUnwrap(controller.window)
+        select("slack", in: window)
+        let pane = controller.slackPaneForTesting
+        pane.clearHotKeyButton.performClick(nil)
+        XCTAssertNil(hotKey.combination)
+        XCTAssertFalse(pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor)
+        pane.loginItemCheckbox.performClick(nil)
+        XCTAssertEqual(login.requests, [false])
+        XCTAssertTrue(pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor)
+        XCTAssertFalse(pane.loginItemCheckbox.canBecomeKeyView)
+    }
+
+    func testLoginItemCheckboxShowsTheServiceStateNotTheClick() throws {
         AppLocalization.tagOverrideForTesting = "en"
         let loginItem = StubLoginItem(status: .disabled)
-        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: StubSlackThreadHotKey(), loginItem: loginItem))
+        let hotKey = StubSlackThreadHotKey()
+        hotKey.combination = try XCTUnwrap(HotKeyCombination(keyCode: UInt32(kVK_ANSI_C), modifiers: [.command]))
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: loginItem))
         let checkbox = controller.slackPaneForTesting.loginItemCheckbox
         let status = controller.slackPaneForTesting.loginItemStatusLabel
         XCTAssertEqual(checkbox.state, .off)

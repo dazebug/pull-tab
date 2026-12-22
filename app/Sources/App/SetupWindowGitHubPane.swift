@@ -11,10 +11,10 @@ struct SetupWindowGitHubPaneState {
 }
 
 enum SetupWindowGitHubAction: CaseIterable, Hashable {
+    case openOptionsPage
     case chooseBaseDirectory
     case baseDirectoryEdited
     case placementArrangementChanged
-    case cmuxPlacementIdentityChanged
     case cmuxPlacementNameEdited
 }
 
@@ -40,7 +40,7 @@ func setupWindowGitHubEffectSentence(_ sentence: SetupWindowEffectSentence) -> S
             // Core's effectiveIdentityMode makes this branch unreachable for workspace-per-item.
             preconditionFailure("workspace-per-item must use a new identity")
         }
-    case .general, .slackClaudeInWorkingFolder:
+    case .general:
         preconditionFailure("the GitHub pane received a non-GitHub effect sentence")
     }
 }
@@ -59,7 +59,6 @@ final class SetupWindowGitHubPane: NSView {
     let chooseBaseDirectoryButton: NSButton
     var baseDirectoryNoticeLabel: SetupWindowWrappingLabel { baseDirectoryNoticeRow.label }
     let arrangementSegment: NSSegmentedControl
-    let identitySegment: NSSegmentedControl
     let workspaceNameField: NSTextField
     let emptyWorkspaceNameHint = NSTextField(labelWithString: "")
     let previewTitleLabel = NSTextField(labelWithString: "")
@@ -93,15 +92,12 @@ final class SetupWindowGitHubPane: NSView {
         arrangementSegment = NSSegmentedControl(
             labels: ["", "", ""], trackingMode: .selectOne, target: nil, action: nil
         )
-        identitySegment = NSSegmentedControl(
-            labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil
-        )
         workspaceNameField = NSTextField(string: "")
         previewView = SetupWindowPreviewView(githubModel: state.presentation.previews.github)
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 720).isActive = true
+        widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         buildBaseDirectoryControls()
         buildPlacementControls()
@@ -113,7 +109,6 @@ final class SetupWindowGitHubPane: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     var baseDirectoryNoticeTextForTesting: String { baseDirectoryNoticeLabel.stringValue }
-    var baseDirectoryNoticeRowIsHiddenForTesting: Bool { baseDirectoryNoticeRow.isHidden }
     var cmuxSectionIsHiddenForTesting: Bool { placementSection.isHidden }
     var workspaceNameHintIsHiddenForTesting: Bool { emptyWorkspaceNameHint.isHidden }
     var effectSentenceForTesting: String {
@@ -128,15 +123,22 @@ final class SetupWindowGitHubPane: NSView {
 
     var actionControlsForTesting: [(NSControl, SetupWindowGitHubAction)] {
         [
+            (optionsButton, .openOptionsPage),
             (chooseBaseDirectoryButton, .chooseBaseDirectory),
             (baseDirectoryField, .baseDirectoryEdited),
             (arrangementSegment, .placementArrangementChanged),
-            (identitySegment, .cmuxPlacementIdentityChanged),
             (workspaceNameField, .cmuxPlacementNameEdited),
         ]
     }
 
+    let optionsButton = SetupPrimaryButton(title: "", target: nil, action: nil)
+
     func update(_ state: SetupWindowGitHubPaneState) {
+        if case .requestRecorded = state.presentation.connectionSentence {
+            optionsButton.isHidden = false
+        } else {
+            optionsButton.isHidden = true
+        }
         let storedBaseDirectory = state.baseDirectory
         if baseDirectoryField.stringValue == storedBaseDirectory {
             // A successful edit may have normalized and saved a new value since the previous draw.
@@ -147,7 +149,12 @@ final class SetupWindowGitHubPane: NSView {
             drawnBaseDirectory = storedBaseDirectory
         }
 
-        let storedName = state.cmuxFixedName ?? ""
+        let storedName: String
+        switch CmuxPlacementPreset.parse(rawIdentityMode: state.cmuxIdentityMode,
+                                         rawFixedName: state.cmuxFixedName, rawArrangement: nil).identityMode {
+        case .fixedName(let name): storedName = name
+        case .alwaysNew: storedName = ""
+        }
         if workspaceNameField.stringValue == storedName {
             drawnCmuxPlacementName = storedName
         } else if !isEditing(workspaceNameField),
@@ -158,15 +165,21 @@ final class SetupWindowGitHubPane: NSView {
 
         currentGitHubPreview = state.presentation.previews.github
         previewView.update(githubModel: currentGitHubPreview)
+        previewCaption.stringValue = previewView.effectDescription
         updateBaseDirectoryNotice(state)
         updatePlacementControls(state)
-        updatePreviewTitle(currentGitHubPreview)
+    }
+
+    func takeEditedWorkspaceName() -> String? {
+        let value = workspaceNameField.stringValue
+        guard workspaceNameField.isEnabled,
+              value != drawnCmuxPlacementName else { return nil }
+        drawnCmuxPlacementName = value
+        return value
     }
 
     private func buildBaseDirectoryControls() {
-        let title = NSTextField(labelWithString: localized("app.setup.github.baseDirectory.title"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.github.baseDirectory.title"))
 
         baseDirectoryField.font = Theme.mono(11.5)
         baseDirectoryField.placeholderString = localized("app.baseDir.placeholder")
@@ -174,10 +187,11 @@ final class SetupWindowGitHubPane: NSView {
         baseDirectoryField.action = selectors[.baseDirectoryEdited]
         baseDirectoryField.identifier = setupWindowControlRole(selectors[.baseDirectoryEdited]!)
         baseDirectoryField.cell?.sendsActionOnEndEditing = true
-        baseDirectoryField.widthAnchor.constraint(equalToConstant: 225).isActive = true
+        baseDirectoryField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         chooseBaseDirectoryButton.title = localized("app.button.chooseFolder")
         chooseBaseDirectoryButton.bezelStyle = .rounded
+        chooseBaseDirectoryButton.setContentHuggingPriority(.required, for: .horizontal)
         chooseBaseDirectoryButton.target = actionTarget
         chooseBaseDirectoryButton.action = selectors[.chooseBaseDirectory]
         chooseBaseDirectoryButton.identifier = setupWindowControlRole(selectors[.chooseBaseDirectory]!)
@@ -197,6 +211,8 @@ final class SetupWindowGitHubPane: NSView {
         folderSection.addArrangedSubview(title)
         folderSection.addArrangedSubview(row)
         folderSection.addArrangedSubview(baseDirectoryNoticeRow)
+        row.widthAnchor.constraint(equalTo: folderSection.widthAnchor).isActive = true
+        baseDirectoryNoticeRow.widthAnchor.constraint(lessThanOrEqualTo: folderSection.widthAnchor).isActive = true
     }
 
     private func isEditing(_ field: NSTextField) -> Bool {
@@ -204,109 +220,90 @@ final class SetupWindowGitHubPane: NSView {
         return window.firstResponder === editor
     }
 
-    private let folderSection = NSStackView()
-    private let arrangementRow = NSStackView()
+    let folderSection = NSStackView()
+    private let placementTerminalLabel = NSTextField(labelWithString: "")
     private let identityRow = NSStackView()
     private let previewColumn = NSStackView()
     private let previewCaption = makeSetupWindowWrappingLabel()
 
     private func buildPlacementControls() {
-        let sectionTitle = NSTextField(labelWithString: localized("app.setup.github.batch.title"))
-        sectionTitle.font = Theme.ui(12, .semibold)
-        sectionTitle.textColor = Theme.text
+        let sectionTitle = setupControlTitle(localized("app.setup.github.batch.title"))
+        placementTerminalLabel.font = Theme.ui(11)
+        placementTerminalLabel.textColor = Theme.dim
+        let heading = NSStackView(views: [sectionTitle, placementTerminalLabel])
+        heading.alignment = .firstBaseline
+        heading.spacing = 5
 
-        let arrangementTitle = NSTextField(labelWithString: localized("app.setup.github.batch.arrangement"))
-        arrangementTitle.font = Theme.ui(11, .medium)
-        arrangementTitle.textColor = Theme.dim
         configureArrangementSegments(includesWorkspace: true)
         arrangementSegment.segmentStyle = .rounded
         arrangementSegment.target = actionTarget
         arrangementSegment.action = selectors[.placementArrangementChanged]
-        arrangementSegment.identifier = setupWindowControlRole(
-            selectors[.placementArrangementChanged]!
-        )
-        arrangementSegment.setAccessibilityLabel(localized("app.setup.github.batch.arrangement"))
-        arrangementRow.orientation = .horizontal
-        arrangementRow.alignment = .centerY
-        arrangementRow.spacing = 10
-        arrangementRow.addArrangedSubview(arrangementTitle)
-        arrangementRow.addArrangedSubview(arrangementSegment)
-
-        let identityTitle = NSTextField(labelWithString: localized("app.setup.github.batch.workspace"))
-        identityTitle.font = Theme.ui(11, .medium)
-        identityTitle.textColor = Theme.dim
-        identitySegment.setLabel(localized("app.cmux.placement.identity.alwaysNew"), forSegment: 0)
-        identitySegment.setLabel(localized("app.cmux.placement.identity.fixedName"), forSegment: 1)
-        identitySegment.segmentStyle = .rounded
-        identitySegment.target = actionTarget
-        identitySegment.action = selectors[.cmuxPlacementIdentityChanged]
-        identitySegment.identifier = setupWindowControlRole(
-            selectors[.cmuxPlacementIdentityChanged]!
-        )
-        identitySegment.setAccessibilityLabel(localized("app.setup.github.batch.workspace"))
+        arrangementSegment.identifier = setupWindowControlRole(selectors[.placementArrangementChanged]!)
+        arrangementSegment.setAccessibilityLabel(sectionTitle.stringValue)
 
         workspaceNameField.font = Theme.mono(11.5)
-        workspaceNameField.placeholderString = localized("app.cmux.placement.name.placeholder")
+        workspaceNameField.setAccessibilityLabel(localized("app.cmux.placement.name.placeholder"))
         workspaceNameField.target = actionTarget
         workspaceNameField.action = selectors[.cmuxPlacementNameEdited]
         workspaceNameField.identifier = setupWindowControlRole(
             selectors[.cmuxPlacementNameEdited]!
         )
         workspaceNameField.cell?.sendsActionOnEndEditing = true
-        workspaceNameField.widthAnchor.constraint(equalToConstant: 156).isActive = true
 
         emptyWorkspaceNameHint.font = Theme.ui(10)
         emptyWorkspaceNameHint.textColor = Theme.dim
-        let identityChoiceRow = NSStackView(views: [identityTitle, identitySegment])
-        identityChoiceRow.orientation = .horizontal
-        identityChoiceRow.alignment = .centerY
-        identityChoiceRow.spacing = 10
+        emptyWorkspaceNameHint.stringValue = localized("app.setup.github.identity.emptyName")
         identityRow.orientation = .vertical
         identityRow.alignment = .leading
         identityRow.spacing = 6
-        identityRow.addArrangedSubview(identityChoiceRow)
+        identityRow.addArrangedSubview(setupControlTitle(localized("app.cmux.placement.name.placeholder")))
         identityRow.addArrangedSubview(workspaceNameField)
+        identityRow.addArrangedSubview(emptyWorkspaceNameHint)
 
         placementSection.orientation = .vertical
         placementSection.alignment = .leading
         placementSection.spacing = 8
-        placementSection.addArrangedSubview(sectionTitle)
-        placementSection.addArrangedSubview(arrangementRow)
+        placementSection.addArrangedSubview(heading)
+        placementSection.addArrangedSubview(arrangementSegment)
         placementSection.addArrangedSubview(identityRow)
-        placementSection.addArrangedSubview(emptyWorkspaceNameHint)
+        identityRow.widthAnchor.constraint(equalTo: placementSection.widthAnchor).isActive = true
+        workspaceNameField.widthAnchor.constraint(equalTo: identityRow.widthAnchor).isActive = true
     }
 
     private func buildPreviewColumn() {
+        previewTitleLabel.stringValue = localized("app.setup.preview.github.title.rows")
         previewTitleLabel.font = Theme.ui(11, .semibold)
         previewTitleLabel.textColor = Theme.dim
         previewTitleLabel.maximumNumberOfLines = 2
-        previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
         previewCaption.font = Theme.ui(10)
         previewCaption.textColor = Theme.dim
-        previewCaption.maximumNumberOfLines = 4
-        previewColumn.orientation = .vertical
-        previewColumn.alignment = .leading
-        previewColumn.spacing = 8
-        previewColumn.addArrangedSubview(previewTitleLabel)
-        previewColumn.addArrangedSubview(previewView)
-        previewColumn.addArrangedSubview(previewCaption)
+        previewCaption.maximumNumberOfLines = 0
+        buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, preview: previewView, caption: previewCaption)
     }
 
     private func buildLayout() {
+        optionsButton.title = localized("app.setup.github.editButtons")
+        optionsButton.bezelStyle = .rounded
+        optionsButton.target = actionTarget
+        optionsButton.action = selectors[.openOptionsPage]
+        optionsButton.identifier = setupWindowControlRole(selectors[.openOptionsPage]!)
+        leftColumn.addArrangedSubview(optionsButton)
         leftColumn.addArrangedSubview(folderSection)
         leftColumn.addArrangedSubview(placementSection)
+        folderSection.widthAnchor.constraint(equalTo: leftColumn.widthAnchor).isActive = true
+        placementSection.widthAnchor.constraint(equalTo: leftColumn.widthAnchor).isActive = true
         leftColumn.orientation = .vertical
         leftColumn.alignment = .leading
         leftColumn.distribution = .fill
         leftColumn.spacing = 17
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
-        leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        leftColumn.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
 
         contentStack.orientation = .horizontal
         contentStack.alignment = .top
         contentStack.distribution = .fill
-        contentStack.spacing = 14
+        contentStack.spacing = SetupWindowGeometry.columnGap
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         // Hug below the sections' own 250 so a column shorter than the preview keeps its height;
         // at a tie AppKit stretched the first section instead.
@@ -315,12 +312,10 @@ final class SetupWindowGitHubPane: NSView {
         contentStack.addArrangedSubview(previewColumn)
         addSubview(contentStack)
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
             contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            previewColumn.widthAnchor.constraint(equalToConstant: 280),
-            previewView.widthAnchor.constraint(equalTo: previewColumn.widthAnchor),
         ])
     }
 
@@ -352,8 +347,10 @@ final class SetupWindowGitHubPane: NSView {
         }
 
         guard let notice else {
-            baseDirectoryNoticeRow.isHidden = true
-            baseDirectoryNoticeLabel.stringValue = ""
+            baseDirectoryNoticeLabel.stringValue = localized("app.setup.github.baseDirectory.help")
+            baseDirectoryNoticeLabel.textColor = Theme.dim
+            baseDirectoryNoticeRow.showStatus(.neutral)
+            baseDirectoryNoticeRow.isHidden = false
             return
         }
         baseDirectoryNoticeLabel.stringValue = notice.0
@@ -369,40 +366,27 @@ final class SetupWindowGitHubPane: NSView {
 
     private func updatePlacementControls(_ state: SetupWindowGitHubPaneState) {
         let preview = state.presentation.previews.github
-        if preview.terminal == .rex {
+        placementTerminalLabel.stringValue = preview.terminal.displayName
+        let showsName: Bool
+        if case .cmux(let arrangement, _, _) = preview.destination {
+            placementSection.isHidden = false
+            configureArrangementSegments(includesWorkspace: true)
+            arrangementSegment.selectedSegment = Self.segmentIndex(for: arrangement)
+            showsName = arrangement != .workspacePerItem
+        } else if preview.terminal == .rex {
             placementSection.isHidden = false
             configureArrangementSegments(includesWorkspace: false)
             arrangementSegment.selectedSegment = preview.destination == .panesInNewTab ? 0 : 1
-            styleSetupSegments(arrangementSegment)
-            identityRow.isHidden = true
-            workspaceNameField.isHidden = true
-            emptyWorkspaceNameHint.isHidden = true
-            return
-        }
-        guard case .cmux(let arrangement, _, _) = preview.destination else {
+            showsName = false
+        } else {
             placementSection.isHidden = true
-            return
+            showsName = false
         }
-        placementSection.isHidden = false
-        configureArrangementSegments(includesWorkspace: true)
-        arrangementSegment.selectedSegment = Self.segmentIndex(for: arrangement)
-        identityRow.isHidden = false
-
-        let identityDisabled = arrangement == .workspacePerItem
-        identitySegment.isEnabled = !identityDisabled
-        identitySegment.selectedSegment = identityDisabled
-            ? 0
-            : (state.cmuxIdentityMode == "fixed-name" ? 1 : 0)
-        let showsName = !identityDisabled && state.cmuxIdentityMode == "fixed-name"
-        workspaceNameField.isEnabled = showsName
+        identityRow.isHidden = !showsName
         workspaceNameField.isHidden = !showsName
-        emptyWorkspaceNameHint.stringValue = localized("app.setup.github.identity.emptyName")
-        emptyWorkspaceNameHint.isHidden = !showsName || !workspaceNameField.stringValue.isEmpty
+        workspaceNameField.isEnabled = showsName
+        emptyWorkspaceNameHint.isHidden = !showsName
         styleSetupSegments(arrangementSegment)
-        styleSetupSegments(identitySegment)
-        identitySegment.setAccessibilityValue(
-            identitySegment.label(forSegment: identitySegment.selectedSegment)
-        )
     }
 
     private func configureArrangementSegments(includesWorkspace: Bool) {
@@ -412,16 +396,6 @@ final class SetupWindowGitHubPane: NSView {
         if includesWorkspace {
             arrangementSegment.setLabel(localized("app.setup.github.batch.workspace"), forSegment: 2)
         }
-    }
-
-    private func updatePreviewTitle(_ preview: SetupWindowGitHubPreview) {
-        if case .cmux(_, .findNamedWorkspace, _) = preview.destination,
-           case .githubCmuxBatch(_, _, .fixedName(let name)) = preview.effectSentence {
-            previewTitleLabel.stringValue = localized("app.setup.preview.github.title.named", name)
-        } else {
-            previewTitleLabel.stringValue = localized("app.setup.preview.github.title.rows")
-        }
-        previewCaption.stringValue = previewView.effectDescription
     }
 
     private static func segmentIndex(for arrangement: CmuxPlacementArrangement) -> Int {

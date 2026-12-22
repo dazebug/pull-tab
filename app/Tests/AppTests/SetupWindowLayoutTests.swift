@@ -73,14 +73,16 @@ final class SetupWindowLayoutTests: XCTestCase {
         blocker: ClaudeInputBlocker? = nil,
         slackFailure: Error? = nil,
         manifest: SetupWindowManifestStatus = .registered,
-        extensionFolder: SetupWindowExtensionFolderStatus = .present
+        extensionFolder: SetupWindowExtensionFolderStatus = .present,
+        hotKey: StubSlackThreadHotKey = StubSlackThreadHotKey()
     ) -> SetupWindowController {
         Settings.terminal = terminal
         return SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
-            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+            slackHotKey: hotKey, loginItem: StubLoginItem(),
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
-            extensionFolderStatusProvider: { extensionFolder }
+            extensionFolderStatusProvider: { extensionFolder },
+            loginShellPathProvider: { "/bin/zsh" }
         ))
     }
 
@@ -91,6 +93,58 @@ final class SetupWindowLayoutTests: XCTestCase {
     private func select(_ pane: String, in window: NSWindow) throws {
         let item = try XCTUnwrap(window.toolbar?.items.first { $0.itemIdentifier.rawValue == "setup.pane.\(pane)" })
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
+    }
+
+    func testLongGitHubWorkspaceCaptionWrapsAndFieldsFitAcrossLocales() throws {
+        let defaults = UserDefaults.standard
+        let keys = [CmuxPlacementStorageKey.identityMode, CmuxPlacementStorageKey.fixedName,
+                    CmuxPlacementStorageKey.arrangement]
+        let original = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, original) { defaults.set(value, forKey: key) } }
+        let name = String(repeating: "review", count: 10)
+        let path = "/Users/example/" + String(repeating: "repository/", count: 12)
+        Settings.cmuxPlacementIdentityMode = "fixed-name"
+        Settings.cmuxPlacementFixedName = name
+        Settings.cmuxPlacementArrangement = "pane"
+        Settings.baseDirectory = path
+        let controller = makeController(.cmux)
+        let window = try XCTUnwrap(controller.window)
+        for tag in Self.populatedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.rebuildForLanguageChange()
+            try select("github", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.githubPaneForTesting
+            XCTAssertEqual(pane.workspaceNameField.frame.width, 390, accuracy: 0.5, tag)
+            XCTAssertEqual(pane.baseDirectoryField.stringValue, path)
+            XCTAssertTrue(pane.previewCaptionForTesting.contains(name), tag)
+            let caption = try XCTUnwrap(pane.wrappingStatusLabelsForTesting.last)
+            XCTAssertEqual(caption.maximumNumberOfLines, 0, tag)
+            let requiredHeight = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(caption))
+            XCTAssertGreaterThanOrEqual(caption.frame.height + 0.75, requiredHeight, tag)
+        }
+    }
+
+    func testGitHubEditActionOnlyHighlightsOnTheVisiblePaneAfterARequest() throws {
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let edit = controller.githubPaneForTesting.optionsButton
+        XCTAssertTrue(edit.isHidden)
+        XCTAssertFalse(edit.isPrimary)
+        XCTAssertFalse(edit.canBecomeKeyView)
+
+        Settings.lastRequestAt = Date()
+        controller.refreshForTesting()
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(edit.isHidden)
+        XCTAssertTrue(edit.isPrimary)
+        XCTAssertEqual(edit.keyEquivalent, "")
+        try select("general", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(edit.isPrimary)
+        XCTAssertFalse(edit.canBecomeKeyView)
     }
 
     private func visibleWrappingLabels(in view: NSView) -> [NSTextField] {
@@ -112,7 +166,7 @@ final class SetupWindowLayoutTests: XCTestCase {
 
         XCTAssertEqual(window.toolbarStyle, .preference)
         XCTAssertFalse(window.styleMask.contains(.fullSizeContentView))
-        XCTAssertEqual(window.title, localized("app.setup.toolbar.general"))
+        XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(contentHeight(window), controller.rootStack.fittingSize.height, accuracy: 0.5)
         XCTAssertEqual(controller.rootStack.arrangedSubviews.map { $0.identifier?.rawValue }, [
             "panel.shared", "pane.general", "pane.github", "pane.slack",
@@ -139,7 +193,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         try select("github", in: window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         XCTAssertEqual(controller.selectedPaneForTesting, "github")
-        XCTAssertEqual(window.title, localized("app.setup.toolbar.github"))
+        XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(window.toolbar?.selectedItemIdentifier?.rawValue, "setup.pane.github")
         XCTAssertFalse(controller.sharedPanelForTesting.isHidden)
         XCTAssertTrue(controller.generalPaneForTesting.isHidden)
@@ -247,13 +301,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                 XCTAssertGreaterThan(needed, 0, "\(tag)/\(pane) measured no pane content")
                 XCTAssertEqual(contentHeight(window), needed, accuracy: 0.5, "\(tag)/\(pane) did not fit")
                 XCTAssertEqual(controller.rootStack.frame.height, needed, accuracy: 0.5, "\(tag)/\(pane) was squeezed")
-                let expectedTitle: String
-                switch pane {
-                case "general": expectedTitle = localized("app.setup.toolbar.general")
-                case "github": expectedTitle = localized("app.setup.toolbar.github")
-                default: expectedTitle = localized("app.setup.toolbar.slack")
-                }
-                XCTAssertEqual(window.title, expectedTitle)
+                XCTAssertEqual(window.title, "Pull Tab")
             }
         }
     }
@@ -282,7 +330,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             manifest: .wrongRelayPath
         )
         let window = try XCTUnwrap(controller.window)
-        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).width, 720, accuracy: 0.5)
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).width, 760, accuracy: 0.5)
 
         for tag in Self.populatedLocales {
             AppLocalization.tagOverrideForTesting = tag
@@ -458,24 +506,186 @@ final class SetupWindowLayoutTests: XCTestCase {
         assertVerticalStacksFit(controller.slackPaneForTesting.leftColumnForTesting)
     }
 
-    func testPreviewWindowsUseEqualOuterMarginsAcrossAllThreePanes() throws {
+    func testSlackFolderActionIsPrimaryOnlyWhileEmptyAndVisible() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        Settings.slackThreadWorkDirectory = ""
+        Settings.slackThreadInstruction = ""
+        Settings.lastRequestAt = Date()
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("slack", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let pane = controller.slackPaneForTesting
+        XCTAssertTrue(pane.chooseWorkDirectoryButton.isPrimary)
+        XCTAssertEqual(pane.chooseWorkDirectoryButton.keyEquivalent, "")
+        XCTAssertFalse(pane.instructionField.canBecomeKeyView)
+        XCTAssertFalse(pane.loginItemCheckbox.canBecomeKeyView)
+        XCTAssertFalse(pane.hotKeyButton.isEnabled)
+        XCTAssertEqual(pane.hotKeyButton.accessibilityHelp(), localized("app.slack.hotKey.needsFolder"))
+
+        let field = pane.workDirectoryField
+        field.stringValue = NSHomeDirectory()
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(field.action), to: field.target, from: field))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(pane.chooseWorkDirectoryButton.isPrimary)
+        XCTAssertTrue(pane.hotKeyButton.isEnabled)
+    }
+
+    func testRecoveryButtonsScrollTheirSettingsIntoView() throws {
+        Settings.baseDirectory = ""
+        Settings.toolAvailability = ["zoxide": false, "gh": false]
+        Settings.lastRequestAt = Date()
+        PermissionChecker.terminalInstallationStatusProvider = { _ in false }
+        let controller = makeController(.wezterm, slackFailure: SlackThreadRequestError.workDirectoryUnavailable)
+        controller.rootStack.visibleFrameOverride = NSRect(x: 0, y: 0, width: 1600, height: 420)
+        let window = try XCTUnwrap(controller.window)
+        let scroll = try XCTUnwrap(window.contentView as? NSScrollView)
+        let document = try XCTUnwrap(scroll.documentView)
+        let slack = controller.slackPaneForTesting
+        let github = controller.githubPaneForTesting
+        let general = controller.generalPaneForTesting
+        for (selector, field, section): (String, NSControl, NSView) in [
+            ("recoverSlackRequest:", slack.workDirectoryField, slack.workDirectorySection),
+            ("openBaseDirectorySettings", github.baseDirectoryField, github.folderSection),
+            ("openTerminalSettings", general.terminalPopup, general.terminalRow),
+        ] {
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            scroll.contentView.scroll(NSPoint(x: 0, y: document.isFlipped ? 0 : document.bounds.height - scroll.documentVisibleRect.height))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let button = try XCTUnwrap(controller.sharedPanelForTesting.problemBlockViews
+                .flatMap(\.actionButtons).first { $0.action == NSSelectorFromString(selector) && !$0.isHidden })
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertTrue(scroll.documentVisibleRect.contains(field.convert(field.bounds, to: document)), selector)
+            XCTAssertTrue(scroll.documentVisibleRect.contains(section.convert(section.bounds, to: document).union(field.convert(field.bounds, to: document)).insetBy(dx: 0, dy: -8)), selector)
+        }
+    }
+
+    func testClearingSlackMessageKeepsTheEditorUntilEditingEnds() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        Settings.slackThreadWorkDirectory = ""
+        Settings.slackThreadInstruction = "Read this"
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("slack", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let field = controller.slackPaneForTesting.instructionField
+        XCTAssertTrue(window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        func replaceMessage(_ message: String) {
+            editor.insertText(message, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        }
+        replaceMessage("")
+        XCTAssertFalse(field.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(window.firstResponder === editor)
+        replaceMessage("Rewritten")
+        XCTAssertEqual(Settings.slackThreadInstruction, "Rewritten")
+        replaceMessage("")
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertTrue(field.isHiddenOrHasHiddenAncestor)
+    }
+
+    func testSlackPreviewAndFieldNoticesUseIndependentValidation() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        let home = NSHomeDirectory()
+        let missing = home + "/" + UUID().uuidString
+        for (folder, message, showsFolderNotice, showsMessageNotice, showsPreview) in [
+            ("", "one\ntwo", false, true, false),
+            (home, "one\ntwo", false, true, false),
+            (missing, "one\ntwo", true, true, false),
+            (home, "Bell\u{7}", false, true, false),
+            (missing, "Read this thread", true, false, false),
+            (missing, "", true, false, false),
+            ("", "", false, false, true),
+            ("", "Read this thread", true, false, false),
+            (home, "Read this thread", false, false, true),
+        ] {
+            Settings.slackThreadWorkDirectory = folder
+            Settings.slackThreadInstruction = message
+            let hotKey = StubSlackThreadHotKey()
+            if folder.isEmpty && message == "Read this thread" {
+                hotKey.combination = HotKeyCombination(keyCode: 8, modifiers: [.command, .control])
+            }
+            let controller = makeController(hotKey: hotKey)
+            let window = try XCTUnwrap(controller.window)
+            try select("slack", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.slackPaneForTesting
+            XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting, showsFolderNotice, folder)
+            XCTAssertEqual(!pane.instructionValidationIsHiddenForTesting, showsMessageNotice, folder)
+            XCTAssertEqual(!pane.previewLink.isHiddenOrHasHiddenAncestor, showsPreview, folder)
+            XCTAssertEqual(!pane.previewTitleLabel.isHiddenOrHasHiddenAncestor, showsPreview, folder)
+            XCTAssertFalse(pane.previewCaptionLabel.isHiddenOrHasHiddenAncestor, folder)
+            XCTAssertEqual(!pane.previewFolder.isHidden, folder == home, folder)
+        }
+    }
+
+    func testSlackTextPreviewFitsLongUnbrokenContentAcrossLocales() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        let folder = "/" + String(repeating: "./", count: 99) + "."
+        let message = String(repeating: "ReadAndSummarizeThisThread", count: 12)
+        Settings.slackThreadWorkDirectory = folder
+        Settings.slackThreadInstruction = message
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        for tag in Self.populatedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.rebuildForLanguageChange()
+            try select("slack", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.slackPaneForTesting
+            XCTAssertEqual(pane.instructionField.frame.width, 390, accuracy: 0.5, tag)
+            XCTAssertTrue(pane.previewFolder.stringValue.contains(folder))
+            XCTAssertEqual(pane.previewInstruction.stringValue, message)
+            for label in [pane.previewFolder, pane.previewLink, pane.previewInstruction] {
+                XCTAssertEqual(label.maximumNumberOfLines, 0, tag)
+                let height = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
+                XCTAssertGreaterThanOrEqual(label.frame.height + 0.75, height, tag)
+                let parent = try XCTUnwrap(label.superview)
+                let alignment = label.alignmentRect(forFrame: label.frame)
+                XCTAssertGreaterThanOrEqual(alignment.minX, parent.bounds.minX - 0.5, tag)
+                XCTAssertLessThanOrEqual(alignment.maxX, parent.bounds.maxX + 0.5, tag)
+            }
+        }
+    }
+
+    func testTerminalPreviewWindowsFillTheSharedCardInterior() throws {
         let controller = makeController()
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        for pane in ["general", "github", "slack"] {
+        for pane in ["general", "github"] {
             try select(pane, in: window)
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-            let preview = switch pane {
-            case "general": controller.generalPaneForTesting.previewView
-            case "github": controller.githubPaneForTesting.previewView
-            default: controller.slackPaneForTesting.previewView
-            }
-            let frame = preview.previewWindowFrameForTesting
-            XCTAssertEqual(frame.minX, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(frame.minY, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(preview.bounds.maxX - frame.maxX, 13, accuracy: 0.5, pane)
-            XCTAssertEqual(preview.bounds.maxY - frame.maxY, 13, accuracy: 0.5, pane)
+            let preview = pane == "general"
+                ? controller.generalPaneForTesting.previewView : controller.githubPaneForTesting.previewView
+            let card = try XCTUnwrap(preview.superview)
+            let frame = preview.convert(preview.previewWindowFrameForTesting, to: card)
+            XCTAssertEqual(frame.minX - card.bounds.minX, 12.5, accuracy: 0.5, pane)
+            XCTAssertEqual(card.bounds.maxX - frame.maxX, 12.5, accuracy: 0.5, pane)
+            XCTAssertEqual(preview.bounds.height, 162, accuracy: 0.5, pane)
         }
     }
 
@@ -551,6 +761,80 @@ final class SetupWindowLayoutTests: XCTestCase {
             blocks.map { $0.paragraphLabels[0].stringValue },
             [localized("app.slack.error.workDirectoryNotConfigured"), localized("app.slack.error.invalidSlackLink")]
         )
+    }
+
+    func testRepositoryNoticeFitsInEveryLanguage() throws {
+        Settings.baseDirectory = "relative/path"
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.refreshForTesting()
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            try SetupWindowTestSupport.assertFullWrappingHeight(
+                controller.githubPaneForTesting.baseDirectoryNoticeLabel, context: tag
+            )
+        }
+    }
+
+    func testSlackFailureActionsMatchEachReasonAndFocusTheirOwnField() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        defer { Settings.slackThreadWorkDirectory = savedFolder }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        let fallback = NSError(domain: "Terminal test failure", code: 1)
+        let cases: [(Error, String?)] = [
+            (SlackThreadRequestError.clipboardEmpty, nil),
+            (SlackThreadRequestError.invalidSlackLink, nil),
+            (SlackThreadRequestError.slackLinkTooLong, nil),
+            (SlackThreadRequestError.workDirectoryNotConfigured, "folder"),
+            (SlackThreadRequestError.invalidWorkDirectory(underlying: fallback), "folder"),
+            (SlackThreadRequestError.workDirectoryUnavailable, "folder"),
+            (SlackThreadRequestError.invalidInstruction, "message"),
+            (SlackThreadRequestError.appendedPromptUnavailable, nil),
+            (SlackThreadHotKeyError.serverUnavailable, nil),
+            (fallback, nil),
+            (TerminalError.backgroundNeedsARunningTerminal("WezTerm"), nil),
+            (TerminalError.rexRemoteControlOff, nil),
+            (TerminalError.cmuxSocketDenied, nil),
+        ]
+        let controller = makeController(.wezterm)
+        let window = try XCTUnwrap(controller.window)
+        let pane = controller.slackPaneForTesting
+        for (error, target) in cases {
+            controller.presentSlackThreadRequestFailure(error)
+            controller.presentSlackThreadRequestFailure(SlackThreadRequestError.clipboardEmpty)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let blocks = controller.sharedPanelForTesting.problemBlockViews.filter {
+                $0.problem.copy == .slackThreadRequestFailed
+            }
+            let block = try XCTUnwrap(blocks.dropFirst().first)
+            let button = block.actionButtons.first { !$0.isHidden }
+            XCTAssertEqual(button != nil, target != nil, String(describing: error))
+            controller.selectTerminalForTesting(.iterm)
+            let switchedButton = block.actionButtons.first { !$0.isHidden }
+            XCTAssertEqual(switchedButton != nil, target != nil, String(describing: error))
+            if let target, let button = switchedButton {
+                XCTAssertTrue(button.isPrimary)
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
+                let field = target == "folder" ? pane.workDirectoryField : pane.instructionField
+                XCTAssertNotNil(field.currentEditor(), target)
+                XCTAssertTrue(window.firstResponder === field.currentEditor(), target)
+            }
+            controller.clearSlackThreadRequestFailure()
+            controller.selectTerminalForTesting(.wezterm)
+        }
+
+        PermissionChecker.terminalInstallationStatusProvider = { _ in false }
+        controller.presentSlackThreadRequestFailure(fallback)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let visibleProblems = controller.sharedPanelForTesting.problemBlockViews
+        let slackFailure = try XCTUnwrap(visibleProblems.first { $0.problem.copy == .slackThreadRequestFailed })
+        XCTAssertFalse(slackFailure.actionButtons.contains { !$0.isHidden })
+        let missingTerminal = try XCTUnwrap(visibleProblems.first {
+            $0.problem.copy == .selectedTerminalNotInstalled(.wezterm)
+        })
+        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && $0.isPrimary })
     }
 
     func testShortVisibleFrameClampsTheWindowFrameAndLeavesTheDocumentScrollable() throws {

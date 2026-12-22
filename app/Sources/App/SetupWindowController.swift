@@ -2,8 +2,14 @@ import AppKit
 import Carbon.HIToolbox
 import Core
 
-/// Settings document width.
-let setupContentWidth: CGFloat = 720
+enum SetupWindowGeometry {
+    static let inset: CGFloat = 25
+    static let controlsWidth: CGFloat = 390
+    static let columnGap: CGFloat = 28
+    static let previewWidth: CGFloat = 292
+    static let contentWidth = controlsWidth + columnGap + previewWidth
+    static let windowWidth = contentWidth + 2 * inset
+}
 
 /// The settings stack, which sizes its window to itself.
 ///
@@ -361,6 +367,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var lastSlackLoginItemFailure: Error?
     private var lastSlackRequestFailure: Error?
     private var slackRequestFailuresByOrder: [Int: Error] = [:]
+    private var slackRecoveryByOrder: [Int: SetupWindowSlackRecovery] = [:]
     private var openingReasons: [SetupWindowOpeningReason] = []
     private var nextReasonOrder = 0
     private var selectedPane: SetupWindowPane = .general
@@ -371,6 +378,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var guideStepsExpanded = false
     private var installFeedbackShown = false
     private var appSocketRestartFeedback: SetupWindowActionFeedback?
+    private var feedbackTerminal = Settings.terminal
     private var cmuxFeedback: SetupWindowCmuxActionResult?
     private var effects = SetupWindowControllerEffects.live
     private var isRebuildingForLanguageChange = false
@@ -408,6 +416,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
     var cmuxPlacementNameFieldForTesting: NSTextField { githubPane.workspaceNameField }
 
+    private var loginShellPathProvider: () -> String = Core.loginShellPath
+
     private let testCommand: ShellPayload = "echo 'Pull Tab: connection OK'"
 
     convenience init(
@@ -417,16 +427,17 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         slackRequestFailure: Error? = nil,
         manifestStatusProvider: (() -> SetupWindowManifestStatus)? = nil,
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
-        effects: SetupWindowControllerEffects = .live
+        effects: SetupWindowControllerEffects = .live,
+        loginShellPathProvider: @escaping () -> String = Core.loginShellPath
     ) {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 620),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         let launchVisibleFrame = NSScreen.main?.visibleFrame
-        window.title = localized("app.setup.toolbar.general")
+        window.title = "Pull Tab"
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = Theme.bg
         window.titlebarAppearsTransparent = true
@@ -437,6 +448,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         self.manifestStatusProvider = manifestStatusProvider
         self.extensionFolderStatusProvider = extensionFolderStatusProvider
         self.effects = effects
+        self.loginShellPathProvider = loginShellPathProvider
         if let openingBlocker { appendOpeningReason(.claudeInputRejected(blocker: openingBlocker, arrivalOrder: nextArrival())) }
         if let slackRequestFailure {
             lastSlackRequestFailure = slackRequestFailure
@@ -491,7 +503,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window?.toolbar = toolbar
         window?.toolbarStyle = .preference
         toolbar.selectedItemIdentifier = selectedPane.toolbarIdentifier
-        updateWindowTitle()
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -540,13 +551,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         if endedRecording { endHotKeyRecording() }
         selectedPane = pane
         toolbar?.selectedItemIdentifier = pane.toolbarIdentifier
-        updateWindowTitle()
         applyPaneVisibility()
         if endedRecording { refresh() }
-    }
-
-    private func updateWindowTitle() {
-        window?.title = selectedPane.title
     }
 
     private func slackToolbarImage(hasFailure: Bool) -> NSImage? {
@@ -702,7 +708,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             environment = currentEnvironment()
         }
         if environment.snapshot.appSocket == .listening { appSocketRestartFeedback = nil }
+        let terminal = environment.snapshot.selectedTerminal
+        if terminal != feedbackTerminal {
+            cmuxFeedback = nil
+            terminalTestResult = .notRun
+            terminalTestAttempt += 1
+            feedbackTerminal = terminal
+        }
         let presentation = environment.presentation
+        slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues(slackRecovery(for:))
         sharedPanel.update(
             presentation,
             manifest: environment.manifest,
@@ -710,15 +724,20 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             installStepsExpanded: guideStepsExpanded,
             installFeedback: installFeedbackShown ? localized("app.setup.install.chrome.feedback") : nil,
             cmuxActionResult: cmuxFeedback,
-            appSocketRestart: appSocketRestartFeedback
+            appSocketRestart: appSocketRestartFeedback,
+            slackRecovery: slackRecoveryByOrder
         )
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
         githubPane.update(makeGitHubState(environment))
-        slackPane.update(makeSlackState(environment))
+        var slackState = makeSlackState()
+        if isRecordingHotKey, !slackState.canRecordHotKey {
+            endHotKeyRecording()
+            slackState.isRecordingHotKey = false
+        }
+        slackPane.update(slackState, revealInstruction: slackRecoveryByOrder.values.contains(.instruction))
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
-        updateWindowTitle()
     }
 
     private func makeGeneralState(_ environment: SetupWindowEnvironment) -> SetupWindowGeneralPaneState {
@@ -831,42 +850,24 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         )
     }
 
-    private func makeSlackState(_ environment: SetupWindowEnvironment) -> SetupWindowSlackPaneState {
-        let workDirectory = slackPane?.workDirectoryField.stringValue ?? Settings.slackThreadWorkDirectory
-        let instruction = slackPane?.instructionField.stringValue ?? Settings.slackThreadInstruction
-        let notice = slackValidationNotice(workDirectory: workDirectory, instruction: instruction)
+    private func makeSlackState() -> SetupWindowSlackPaneState {
         let combination = slackHotKey.combination
         let display = combination?.displayString(keyLabel: hotKeyKeyLabel(combination!.keyCode))
         let status: Int32?
         if case .failed(_, let code) = slackHotKey.state { status = code } else { status = nil }
         return SetupWindowSlackPaneState(
-            presentation: environment.presentation,
-            storedWorkDirectory: Settings.slackThreadWorkDirectory,
-            storedInstruction: Settings.slackThreadInstruction,
-            validationNotice: notice,
+            workDirectory: SetupWindowSlackField(Settings.slackThreadWorkDirectory) {
+                try validatedSlackThreadWorkDirectory($0)
+            },
+            instruction: SetupWindowSlackField(Settings.slackThreadInstruction, validate: validatedSlackThreadInstruction),
             hotKeyDisplayString: display,
             isRecordingHotKey: isRecordingHotKey,
             needsModifierWarning: hotKeyNeedsModifier,
             registrationFailureStatus: status,
             loginItemStatus: slackLoginItem.status,
-            loginItemFailureMessage: lastSlackLoginItemFailure.map(slackLoginItemFailureMessage)
+            loginItemFailureMessage: lastSlackLoginItemFailure.map(slackLoginItemFailureMessage),
+            claudeIsExecutable: Settings.claudeIsExecutable
         )
-    }
-
-    private func slackValidationNotice(workDirectory: String, instruction: String) -> SetupWindowSlackValidationNotice? {
-        do {
-            _ = try validateSlackThreadSettings(workDirectory: workDirectory, instruction: instruction)
-            return nil
-        } catch let error as SlackThreadRequestError {
-            switch error {
-            case .invalidInstruction:
-                return .instruction(slackThreadRequestErrorMessage(error))
-            default:
-                return .workDirectory(slackThreadRequestErrorMessage(error))
-            }
-        } catch {
-            return .workDirectory(slackThreadRequestErrorMessage(error))
-        }
     }
 
     private func baseDirectoryProblem(_ value: String) -> BaseDirectoryProblem? {
@@ -896,7 +897,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         stack.wantsLayer = true
         stack.layer?.backgroundColor = Theme.bg.cgColor
         stack.visibleFrameOverride = rootStack?.visibleFrameOverride
-        stack.widthAnchor.constraint(equalToConstant: setupContentWidth).isActive = true
+        stack.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         sharedPanel = SetupWindowSharedPanel(
             presentation: environment.presentation,
@@ -913,7 +914,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             state: makeGitHubState(environment), target: self, selectors: githubPaneSelectors
         )
         slackPane = SetupWindowSlackPane(
-            state: makeSlackState(environment), target: self, selectors: slackPaneSelectors
+            state: makeSlackState(), target: self, selectors: slackPaneSelectors,
+            loginShellPathProvider: loginShellPathProvider
         )
         for (identifier, view) in [
             ("panel.shared", sharedPanel as NSView),
@@ -956,7 +958,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .openRex: #selector(openRex),
             .restartApp: #selector(restartApp),
             .openTerminalSettings: #selector(openTerminalSettings),
-            .openSlackSettings: #selector(openSlackSettings),
+            .recoverSlackRequest: #selector(recoverSlackRequest(_:)),
             .openBaseDirectorySettings: #selector(openBaseDirectorySettings),
             .showZoxideInstallHelp: #selector(showZoxideInstallHelp(_:)),
             .showGhInstallHelp: #selector(showGhInstallHelp(_:)),
@@ -973,7 +975,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .testTerminal: #selector(testTerminal),
             .languageChanged: #selector(languageChanged(_:)),
             .restartForLanguage: #selector(restartForLanguage),
-            .openOptionsPage: #selector(openOptionsPage),
             .reshowInstall: #selector(reshowInstall),
             .openCmuxConfig: #selector(openCmuxConfig),
             .refreshCmuxStatus: #selector(refreshCmuxStatus),
@@ -983,10 +984,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private var githubPaneSelectors: [SetupWindowGitHubAction: Selector] {
         [
+            .openOptionsPage: #selector(openOptionsPage),
             .chooseBaseDirectory: #selector(chooseBaseDirectory),
             .baseDirectoryEdited: #selector(baseDirectoryEdited),
             .placementArrangementChanged: #selector(placementArrangementChanged(_:)),
-            .cmuxPlacementIdentityChanged: #selector(cmuxPlacementIdentityChanged(_:)),
             .cmuxPlacementNameEdited: #selector(cmuxPlacementNameEdited),
         ]
     }
@@ -1006,6 +1007,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         generalPane?.isHidden = selectedPane != .general
         githubPane?.isHidden = selectedPane != .github
         slackPane?.isHidden = selectedPane != .slack
+        sharedPanel?.panePrimaryAction = switch selectedPane {
+        case .general: nil
+        case .github: githubPane?.optionsButton
+        case .slack: slackPane?.panePrimaryAction
+        }
+        window?.recalculateKeyViewLoop()
         rootStack?.needsLayout = true
     }
 
@@ -1146,6 +1153,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     func rebuildForLanguageChange() {
         guard let window else { return }
         let place = capturePlace(in: window)
+        let reopenHelp = generalPane.generalHelpPopover.isShown
+        if reopenHelp {
+            generalPane.generalHelpPopover.delegate = nil
+            generalPane.generalHelpPopover.close()
+        }
         let drafts = (githubPane.baseDirectoryField.stringValue,
                       githubPane.workspaceNameField.stringValue,
                       slackPane.workDirectoryField.stringValue,
@@ -1170,6 +1182,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         rootStack.afterNextWindowUpdate { [weak self, weak window] in
             guard let self, let window, self.window === window else { return }
             self.restore(place, in: window)
+            if reopenHelp, self.selectedPane == .general {
+                self.generalPane.showHelp()
+            }
         }
     }
 
@@ -1260,6 +1275,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func reshowInstall() {
+        generalPane.generalHelpPopover.close()
         guideWasReopened = true
         guideStepsExpanded = false
         refresh()
@@ -1328,15 +1344,19 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         refresh()
     }
 
-    @objc private func cmuxPlacementIdentityChanged(_ sender: NSSegmentedControl) {
-        guard sender.selectedSegment == 0 || sender.selectedSegment == 1 else { return }
-        Settings.cmuxPlacementIdentityMode = sender.selectedSegment == 1 ? "fixed-name" : "always-new"
-        refresh()
-    }
-
     @objc private func cmuxPlacementNameEdited() {
-        guard !isRebuildingForLanguageChange else { return }
-        Settings.cmuxPlacementFixedName = githubPane.workspaceNameField.stringValue
+        guard !isRebuildingForLanguageChange, let edited = githubPane.takeEditedWorkspaceName() else { return }
+        let parsed = CmuxPlacementPreset.parse(rawIdentityMode: "fixed-name", rawFixedName: edited, rawArrangement: nil)
+        // A list run reads both values on another queue. The mode that uses a name never exists
+        // without the new name, so that run cannot open a workspace named by an old value.
+        switch parsed.identityMode {
+        case .alwaysNew:
+            Settings.cmuxPlacementIdentityMode = "always-new"
+            Settings.cmuxPlacementFixedName = ""
+        case .fixedName(let name):
+            Settings.cmuxPlacementFixedName = name
+            Settings.cmuxPlacementIdentityMode = "fixed-name"
+        }
         refresh()
     }
 
@@ -1358,8 +1378,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         }
     }
 
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard !isRebuildingForLanguageChange,
+              notification.object as? NSTextField === slackPane.instructionField else { return }
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
+    }
+
     @objc private func recordSlackHotKey() {
         guard !isRecordingHotKey else { endHotKeyRecording(); refresh(); return }
+        guard makeSlackState().canRecordHotKey else { return }
         isRecordingHotKey = true
         hotKeyNeedsModifier = false
         slackHotKey.suspend()
@@ -1481,18 +1508,49 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openTerminalSettings() {
-        selectPane(.general)
-        window?.makeFirstResponder(generalPane.terminalPopup)
+        revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
     }
 
-    @objc private func openSlackSettings() {
-        selectPane(.slack)
-        window?.makeFirstResponder(slackPane.workDirectoryField)
+    private func slackRecovery(for error: Error) -> SetupWindowSlackRecovery? {
+        if let error = error as? SlackThreadRequestError {
+            switch error {
+            case .clipboardEmpty, .invalidSlackLink, .slackLinkTooLong, .appendedPromptUnavailable:
+                return nil
+            case .workDirectoryNotConfigured, .invalidWorkDirectory, .workDirectoryUnavailable:
+                return .workDirectory
+            case .invalidInstruction:
+                return .instruction
+            }
+        }
+        return nil
+    }
+
+    @objc private func recoverSlackRequest(_ sender: NSButton) {
+        guard let recovery = slackRecoveryByOrder[sender.tag] else { return }
+        if recovery == .workDirectory {
+            revealSetting(slackPane.workDirectoryField, in: slackPane.workDirectorySection, pane: .slack)
+        } else {
+            revealSetting(slackPane.instructionField, in: slackPane.instructionSection, pane: .slack)
+        }
     }
 
     @objc private func openBaseDirectorySettings() {
-        selectPane(.github)
-        window?.makeFirstResponder(githubPane.baseDirectoryField)
+        revealSetting(githubPane.baseDirectoryField, in: githubPane.folderSection, pane: .github)
+    }
+
+    private func revealSetting(_ control: NSControl, in section: NSView, pane: SetupWindowPane) {
+        selectPane(pane)
+        window?.makeFirstResponder(control)
+        rootStack.afterNextWindowUpdate { [weak self, weak control, weak section] in
+            guard self?.selectedPane == pane, let control, let section,
+                  let scroll = self?.window?.contentView as? NSScrollView,
+                  let document = scroll.documentView else { return }
+            let controlRect = control.convert(control.bounds, to: document)
+            let group = section.convert(section.bounds, to: document).union(controlRect).insetBy(dx: 0, dy: -8)
+            let target = group.height <= scroll.documentVisibleRect.height
+                ? group : controlRect.insetBy(dx: 0, dy: -8)
+            document.scrollToVisible(target)
+        }
     }
 
     @objc private func restartApp() {

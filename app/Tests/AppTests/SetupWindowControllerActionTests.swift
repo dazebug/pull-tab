@@ -145,6 +145,11 @@ final class SetupWindowControllerActionTests: XCTestCase {
             pane.terminalTestResultTextForTesting,
             localized("app.setup.general.terminalTest.success.workspace")
         )
+
+        try selectTerminal(.wezterm, in: pane)
+        try selectTerminal(.cmux, in: pane)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertTrue(pane.terminalTestResultIsHiddenForTesting)
     }
 
     func testCmuxActionFeedbackUsesTheSelectedLanguageAfterRebuilding() throws {
@@ -171,6 +176,20 @@ final class SetupWindowControllerActionTests: XCTestCase {
             controller.generalPaneForTesting.cmuxFeedbackTextForTesting,
             localized("app.status.cmux.configOpened")
         )
+    }
+
+    func testSwitchingTerminalClearsCmuxFeedback() throws {
+        let effects = SetupWindowControllerEffectsStub()
+        effects.configFileExists = true
+        effects.workspaceOpenSucceeds = true
+        let controller = makeController(.cmux, effects: effects.dependencies)
+        sendAction(try cmuxConfigButton(in: cmuxAccessDeniedBlock(in: controller)))
+        let pane = controller.generalPaneForTesting
+        XCTAssertFalse(pane.cmuxFeedbackIsHiddenForTesting)
+        try selectTerminal(.cmuxNightly, in: pane)
+        XCTAssertTrue(pane.cmuxFeedbackIsHiddenForTesting)
+        try selectTerminal(.cmux, in: pane)
+        XCTAssertTrue(pane.cmuxFeedbackIsHiddenForTesting)
     }
 
     private func makeController(

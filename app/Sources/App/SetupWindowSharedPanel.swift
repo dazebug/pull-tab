@@ -39,7 +39,7 @@ enum SetupWindowSharedPanelAction: String, CaseIterable, Hashable {
     case refreshRexStatus
     case restartApp
     case openTerminalSettings
-    case openSlackSettings
+    case recoverSlackRequest
     case openBaseDirectorySettings
     case showZoxideInstallHelp
     case showGhInstallHelp
@@ -66,6 +66,11 @@ struct SetupWindowSharedPanelBlockCopy {
     let paragraphs: [String]
     let effects: [String]
     let buttons: [SetupWindowSharedPanelButtonModel]
+}
+
+enum SetupWindowSlackRecovery {
+    case workDirectory
+    case instruction
 }
 
 final class SetupWindowSharedPanel: NSView {
@@ -118,9 +123,9 @@ final class SetupWindowSharedPanel: NSView {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(contentStack)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 720),
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth),
+            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
             contentStack.topAnchor.constraint(equalTo: topAnchor),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
@@ -167,6 +172,31 @@ final class SetupWindowSharedPanel: NSView {
         installChecklistView?.showChromeInstallationSteps()
     }
 
+    private weak var previousPrimary: SetupPrimaryButton?
+
+    weak var panePrimaryAction: SetupPrimaryButton? {
+        didSet { updatePrimaryAction() }
+    }
+
+    private func updatePrimaryAction() {
+        let installButtons = installChecklistView?.steps.compactMap(\.actionButton) ?? []
+        let guide = presentation.showsFirstInstallChecklist ? installButtons.first(where: { !$0.isHidden }) : nil
+        func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
+            problemBlockViews.filter { $0.problem.severity == severity }
+                .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
+        }
+        let eligiblePaneAction: SetupPrimaryButton? = panePrimaryAction.flatMap { button in
+            button.isHidden || !button.isEnabled ? nil : button
+        }
+        let primary = setupPrimaryAction(
+            errors: actions(for: .error), guide: guide,
+            warnings: actions(for: .warning), paneAction: eligiblePaneAction
+        )
+        previousPrimary?.setPrimary(false)
+        primary?.setPrimary(true, acceptsReturn: primary === guide)
+        previousPrimary = primary
+    }
+
     func update(
         _ presentation: SetupWindowPresentation,
         manifest: SetupWindowManifestStatus,
@@ -174,7 +204,8 @@ final class SetupWindowSharedPanel: NSView {
         installStepsExpanded: Bool,
         installFeedback: String?,
         cmuxActionResult: SetupWindowCmuxActionResult? = nil,
-        appSocketRestart: SetupWindowActionFeedback? = nil
+        appSocketRestart: SetupWindowActionFeedback? = nil,
+        slackRecovery: [Int: SetupWindowSlackRecovery] = [:]
     ) {
         self.presentation = presentation
         self.manifest = manifest
@@ -200,6 +231,8 @@ final class SetupWindowSharedPanel: NSView {
         var ordered: [SetupWindowProblemBlockView] = []
         for problem in visibleProblems {
             let role = Self.blockRoleQualifier(for: problem)
+            let recovery = problem.openingReasonOrder.flatMap { slackRecovery[$0] }
+            let copy = Self.copy(for: problem, manifest: manifest, slackRecovery: recovery)
             let block: SetupWindowProblemBlockView
             if let retained = blocksByRole[role] {
                 block = retained
@@ -207,7 +240,7 @@ final class SetupWindowSharedPanel: NSView {
                 let created = SetupWindowProblemBlockView(
                     problem: problem,
                     roleQualifier: role,
-                    copy: Self.copy(for: problem, manifest: manifest),
+                    copy: copy,
                     target: actionTarget,
                     selectors: selectors
                 )
@@ -219,7 +252,7 @@ final class SetupWindowSharedPanel: NSView {
             }
             block.update(
                 problem: problem,
-                copy: Self.copy(for: problem, manifest: manifest),
+                copy: copy,
                 actionFeedback: {
                     switch problem.copy {
                     case .cmuxAccessDenied: return cmuxActionResult.map(SetupWindowActionFeedback.cmux)
@@ -234,19 +267,8 @@ final class SetupWindowSharedPanel: NSView {
         for block in blocksByRole.values where !ordered.contains(where: { $0 === block }) {
             block.isHidden = true
         }
-        let installButtons = installChecklistView?.steps.compactMap(\.actionButton) ?? []
-        let guide = presentation.showsFirstInstallChecklist ? installButtons.first(where: { !$0.isHidden }) : nil
-        func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
-            ordered.filter { $0.problem.severity == severity }
-                .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
-        }
-        let primary = setupPrimaryAction(errors: actions(for: .error), guide: guide, warnings: actions(for: .warning))
-        for button in installButtons { button.setPrimary(false) }
-        for block in blocksByRole.values {
-            for button in block.actionButtons { button.setPrimary(false) }
-        }
-        primary?.setPrimary(true, acceptsReturn: primary === guide)
         problemBlockViews = ordered
+        updatePrimaryAction()
         let opening = ordered.filter { $0.problem.isOpeningReason }
         let remaining = ordered.filter { !$0.problem.isOpeningReason }
         var arranged: [NSView] = opening
@@ -317,7 +339,8 @@ final class SetupWindowSharedPanel: NSView {
 
     private static func copy(
         for problem: SetupWindowProblem,
-        manifest: SetupWindowManifestStatus
+        manifest: SetupWindowManifestStatus,
+        slackRecovery: SetupWindowSlackRecovery? = nil
     ) -> SetupWindowSharedPanelBlockCopy {
         func button(
             _ title: String,
@@ -356,7 +379,9 @@ final class SetupWindowSharedPanel: NSView {
                 title: localized("app.setup.problem.slack.title"),
                 paragraphs: [problem.detail ?? localized("app.setup.problem.slack.detailUnavailable")],
                 effects: [],
-                buttons: [button(localized("app.setup.action.openSlackSettings"), .openSlackSettings)]
+                buttons: slackRecovery == nil ? [] : [
+                    button(localized("app.setup.action.openSlackSettings"), .recoverSlackRequest)
+                ]
             )
         case .manifestNotRegistered, .manifestWrongRelayPath, .manifestWrongExtensionID:
             let cause: String
@@ -586,6 +611,11 @@ final class SetupWindowProblemBlockView: NSView {
     private let contentStack = NSStackView()
     private let severityDot = SetupStatusGlyph(frame: .zero)
     private let actionsStack = NSStackView()
+    private let horizontalInset: CGFloat = 14
+    private let heading = NSStackView()
+    private let problemRow = NSStackView()
+    private let problemText = NSStackView()
+    private var textWidth: NSLayoutConstraint!
     private let actionFeedbackStatusRow = SetupStatusRow()
     private var actionFeedbackLabel: SetupWindowWrappingLabel { actionFeedbackStatusRow.label }
     private let roleQualifier: String
@@ -608,7 +638,7 @@ final class SetupWindowProblemBlockView: NSView {
         self.actionTarget = target
         self.selectors = selectors
         titleLabel = makeSetupPanelLabel(copy.title, font: Theme.ui(13, .semibold), color: Theme.text)
-        paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.text) }
+        paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.dim) }
         effectLabels = (0..<1).map { _ in makeSetupPanelLabel("", font: Theme.ui(11), color: Theme.dim) }
         actionButtons = (0..<2).map { _ in
             let button = SetupPrimaryButton(title: "", target: nil, action: nil)
@@ -634,25 +664,41 @@ final class SetupWindowProblemBlockView: NSView {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(contentStack)
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontalInset),
+            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -horizontalInset),
             contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 12),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
         ])
 
         severityDot.size = 14
-        let heading = NSStackView(views: [severityDot, titleLabel])
+        heading.addArrangedSubview(severityDot)
+        heading.addArrangedSubview(titleLabel)
         heading.orientation = .horizontal
         heading.alignment = .centerY
         heading.spacing = 8
-        contentStack.addArrangedSubview(heading)
+        problemText.orientation = .vertical
+        problemText.alignment = .trailing
+        problemText.spacing = contentStack.spacing
+        problemText.addArrangedSubview(heading)
+        heading.widthAnchor.constraint(equalTo: problemText.widthAnchor).isActive = true
+        problemRow.orientation = .horizontal
+        problemRow.alignment = .top
+        problemRow.spacing = 12
+        problemRow.addArrangedSubview(problemText)
+        contentStack.addArrangedSubview(problemRow)
+        problemRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        textWidth = problemText.widthAnchor.constraint(equalTo: problemRow.widthAnchor)
+        textWidth.isActive = true
+        let textInset = severityDot.intrinsicContentSize.width + heading.spacing
         for label in paragraphLabels {
-            contentStack.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+            problemText.addArrangedSubview(label)
+            label.leadingAnchor.constraint(equalTo: problemText.leadingAnchor, constant: textInset).isActive = true
+            label.widthAnchor.constraint(equalTo: problemText.widthAnchor, constant: -textInset).isActive = true
         }
         for label in effectLabels {
-            contentStack.addArrangedSubview(label)
-            label.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+            problemText.addArrangedSubview(label)
+            label.leadingAnchor.constraint(equalTo: problemText.leadingAnchor, constant: textInset).isActive = true
+            label.widthAnchor.constraint(equalTo: problemText.widthAnchor, constant: -textInset).isActive = true
         }
         actionsStack.orientation = .horizontal
         actionsStack.alignment = .centerY
@@ -691,6 +737,7 @@ final class SetupWindowProblemBlockView: NSView {
                 continue
             }
             let model = copy.buttons[index]
+            button.tag = problem.openingReasonOrder ?? 0
             button.title = model.title
             if let selector = selectors[model.action] {
                 button.target = actionTarget
@@ -699,6 +746,21 @@ final class SetupWindowProblemBlockView: NSView {
             }
             button.isHidden = false
         }
+        let actionWidth = actionButtons[0].fittingSize.width
+        let titleWidth = titleLabel.intrinsicContentSize.width + severityDot.intrinsicContentSize.width + heading.spacing
+        let spaceForText = SetupWindowGeometry.contentWidth - 2 * horizontalInset - problemRow.spacing - actionWidth
+        let placeBesideText = copy.buttons.count == 1 && titleWidth <= spaceForText
+        let actionContainer = placeBesideText ? problemRow : contentStack
+        if actionsStack.superview !== actionContainer {
+            actionsStack.removeFromSuperview()
+            if placeBesideText {
+                problemRow.addArrangedSubview(actionsStack)
+            } else {
+                contentStack.insertArrangedSubview(actionsStack, at: 1)
+            }
+        }
+        actionsStack.edgeInsets = NSEdgeInsets(top: 0, left: placeBesideText ? 0 : severityDot.intrinsicContentSize.width + heading.spacing, bottom: 0, right: 0)
+        textWidth.constant = placeBesideText ? -(actionWidth + problemRow.spacing) : 0
         actionsStack.isHidden = copy.buttons.isEmpty
         if let actionFeedback {
             actionFeedbackLabel.stringValue = actionFeedback.message

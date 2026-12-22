@@ -282,9 +282,9 @@ final class SetupWindowRedrawTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         let general = controller.generalPaneForTesting
         let generalControls: [NSControl] = [
-            general.connectionDetailsButton,
+            general.helpButton,
             general.terminalPopup, general.activationSegment, general.terminalTestButton,
-            general.languagePopup, general.languageRestartButton, general.optionsButton, general.guideButton,
+            general.languagePopup, general.languageRestartButton, general.guideButton,
         ]
         for control in generalControls {
             XCTAssertEqual(control.identifier, setupWindowControlRole(try XCTUnwrap(control.action)))

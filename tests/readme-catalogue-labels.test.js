@@ -67,3 +67,19 @@ test('bracketed README labels are catalogue values for their language', () => {
 
   assert.deepEqual(failures, [], `README labels missing from the catalogues:\n${failures.join('\n')}`);
 });
+
+test('Rex recovery distinguishes the problem-block action from the Help recheck', () => {
+  const recoverySteps = [
+    ['README.md', 'select [Open Rex] in the problem block at the top of the settings window', 'in Help, select [Check Rex status again]'],
+    ['README.ko.md', '설정 창 위쪽 문제 블록의 [Rex 열기]', '도움말에서 [Rex 상태 다시 확인]'],
+    ['README.ja.md', '設定ウィンドウ上部の問題ブロックで [Rex を開く]', 'ヘルプで [Rex の状態を再確認]'],
+    ['README.zh-Hant.md', '在設定視窗上方的問題區塊按下[開啟 Rex]', '在說明中選擇[重新檢查 Rex 狀態]'],
+  ];
+  for (const [file, openAction, recheckAction] of recoverySteps) {
+    const markdown = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.ok(markdown.split('\n').some(line => {
+      const open = line.indexOf(openAction);
+      return open !== -1 && line.indexOf(recheckAction, open + openAction.length) !== -1;
+    }), file);
+  }
+});

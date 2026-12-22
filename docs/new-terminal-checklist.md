@@ -46,10 +46,10 @@ A terminal with no API to address a pane at all (Warp) is covered instead by a h
 |:---|:---|
 | `Settings.terminal` | Auto-detection order when there is no stored value (the unknown-stored-value fallback to iTerm2 lives in `Terminal(storedValue:)` alone — nothing to touch) |
 | `PermissionChecker.isXxxInstalled` | Install detection. If AppleScript-driven: status lookup, permission request, and opening System Settings too |
-| `SetupWindowController` and General pane | Add the terminal to the popup and its install detection, preserve the selected terminal, update terminal status and Terminal Test feedback, and keep After running disabled with “Switch to terminal” selected on Warp without changing the stored choice; check the General and GitHub previews and the problem-block copy for terminal-specific branches too |
+| `SetupWindowController` and General pane | Add the terminal to the popup and its install detection, preserve the selected terminal, and update [Open test tab] or [Open test workspace] feedback. Keep After pressing a button disabled with “Switch to terminal” selected on Warp without changing the stored choice |
 | `SetupWindowSharedPanel` | Add or update the problem-block text and action for the terminal's install, permission, or connection states; keep denied socket access distinct from a terminal that is not running |
-| `SetupWindowPreviewView` | Match the General preview to the terminal and the GitHub preview to its list-run arrangement. Rex can split one tab into panes or open a tab per row |
-| Connection Details popover | Add the terminal's status and any non-destructive control; cmux actions copy the setting and open the existing file, or check status again, without writing the file |
+| `SetupWindowPreviewView` | Match the General and GitHub preview drawings and captions to the terminal and its list-run arrangement. Rex can split one tab into panes or open a tab per row |
+| Help popover in General | Add the terminal's status and any non-destructive control; cmux actions copy the setting and open the existing file, or check status again, without writing the file |
 | `app/Info.plist` | `NSAppleEventsUsageDescription` is the single one for the whole app — update it if the copy hard-codes a terminal name |
 | `install.sh` | The preflight's terminal-detection list and guidance copy. Finding none exits 1 and blocks installation, so missing this makes installation itself fail on machines that have only the new terminal (its detection criteria differ from the app's) |
 | `README.md` | The **Supported terminals** table is the canonical inventory — add a row with the terminal's required setup and its conditions for typed claude input. Terminal names also appear in the setup steps, Known limits and troubleshooting. If the code supports it but this is stale, users read it as unsupported |
@@ -71,11 +71,11 @@ Parts that parse CLI responses or script output (window picking, pane→tty look
 - [ ] Lose the reply after submission → the notice says the outcome could not be confirmed and tells you to check the terminal first. Confirm no retry instruction, settings action, or duplicate command.
 - [ ] Exercise a list run with opened and confirmed unsent rows → check each row's label, the summary, and that only the unsent rows remain selected when the original selection is unchanged. With an unknown row or a changed selection, check that no selection is cleared. Repeat with GitHub's native checkboxes while signed in and verify the selected set in GitHub itself after the update.
 
-Start with the new terminal selected in the General pane, clear any relevant problem blocks, and check its status in Connection Details.
+Start with the new terminal selected in the General pane, clear any relevant problem blocks, and check its status in Help.
 
 **Launch and commands**
 
-- [ ] General pane [Terminal Test] → echo runs in a new tab or workspace as appropriate
+- [ ] General pane [Open test tab] or [Open test workspace] → echo runs in a new tab or workspace as appropriate
 - [ ] With two displays and another app focused on the other display, the setup window stays centered on its chosen display after its measured resize rather than ending at a screen edge
 - [ ] After changing the app language, the settings window stays at its original position (not verified on the device)
 - [ ] Disconnect the chosen display while a measured resize is pending → the setup window is recovered onto an available display and clamped there
@@ -94,8 +94,8 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 
 - [ ] With a shortcut set, copy a Slack message link and press the shortcut with Slack in front → exactly one session opens in the selected terminal.
 - [ ] Press it again with another app in front → exactly one new session opens; the same link is not deduplicated.
-- [ ] With an instruction configured, verify claude's single opening argument contains the copied link first and the instruction after it; use the argv transcript check in Verification tools below.
-- [ ] Compare the General pane's After running choice in both states against that terminal's expected behavior; Warp still opens its new tab in front and keeps the stored choice while the control is disabled.
+- [ ] With **Message to send with the link** filled, verify claude's single opening argument contains the copied link first and the configured message after it; use the argv transcript check in Verification tools below.
+- [ ] Compare the General pane's After pressing a button choice in both states against that terminal's expected behavior; Warp still opens its new tab in front and keeps the stored choice while the control is disabled.
 - [ ] Press the shortcut with text other than a Slack link on the clipboard, then trigger a terminal-launch failure → each failure opens the setup window with a shared Slack problem block and the Slack toolbar item marked; after a successful request, both indicators clear.
 
 **Window selection**
@@ -113,9 +113,9 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Start at least five long typed deliveries in one or overlapping batches → no more than four occupy the delivery gate at once, the fifth waits for a permit, and it completes after an earlier delivery releases its permit
 - [ ] With a two-item cmux batch carrying typed `claude_inputs`, switch away from the active tab during delivery → both surface-addressed deliveries complete in their background tabs and no item is dropped
 - [ ] With cmux selected and all three placement keys unset, send N=1, 2, 8, 9, 16, 17, and 25 items → the effective preset is workspace × always-new × pane-per-item, every N opens as a balanced layout in panes, and source item order matches depth-first `pane.index`/screen order
-- [ ] With fixed-name selected and a matching custom-titled workspace already open, send N=3, 5, 8, and 25 items → the existing first surface of `pane.index` 0 stays unchanged as depth-first leaf zero, the N requested items occupy the N new item panes in source order within the balanced N+1-leaf layout, and panes outside that target subtree keep their measured geometry; start claude yourself in that first pane, send a batch, and verify that claude receives no message and the pane is unchanged; then send a second batch to the same workspace and verify that the first batch's panes receive nothing either
-- [ ] With fixed-name selected and no matching custom-titled workspace, send a batch → a new workspace is created with the requested title rather than attaching to an unnamed or similarly named workspace
-- [ ] With fixed-name selected, tab-per-item selected, and a matching workspace already open, send N=3 → every tab lands in that workspace's `pane.index` 0 and each item's command appears in its own surface. This is the one executor path with no live oracle behind it, so it is verified here or not at all
+- [ ] With a workspace name entered and a matching custom-titled workspace already open, send N=3, 5, 8, and 25 items → the existing first surface of `pane.index` 0 stays unchanged as depth-first leaf zero, the N requested items occupy the N new item panes in source order within the balanced N+1-leaf layout, and panes outside that target subtree keep their measured geometry; start claude yourself in that first pane, send a batch, and verify that claude receives no message and the pane is unchanged; then send a second batch to the same workspace and verify that the first batch's panes receive nothing either
+- [ ] With a workspace name entered and no matching custom-titled workspace, send a batch → a new workspace is created with the requested title rather than attaching to an unnamed or similarly named workspace
+- [ ] With a workspace name entered, **tab** selected, and a matching workspace already open, send N=3 → every tab lands in that workspace's `pane.index` 0 and each item's command appears in its own surface. This is the one executor path with no live oracle behind it, so it is verified here or not at all
 - [ ] With workspace-per-item selected, send N=3 with three commands that differ visibly → each workspace runs its own item's command. A shared-prefix command set cannot see the defect this checks for
 - [ ] Use UTF-8 commands at exactly 1023 bytes and at 1024 bytes or more → the 1023-byte layout leaf runs inline, while the larger command takes guarded `surface.send_text`; it is never silently truncated, and an expired raw-mode wait leaves a visible not-launched reason
 - [ ] Force a grouped batch past the response deadline during guarded sends → the already-created panes remain, each cut item is not launched, and its result/timeline records the not-launched reason
@@ -140,7 +140,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Tab Config / AppleScript / CLI argument quoting survives the appended `command claude -- '<message>'` — the command block shown in the pane must not be split or mangled, and the single-quoted message must arrive as one argument
 - [ ] With a `claude` **function or alias wrapping an executable**, the argv route **bypasses the wrapper**: the append invokes `command claude`, which skips functions and aliases (measured in zsh, bash and dash) but **not builtins**. Confirm the session starts from the executable — and that the append still happens, which needs the startup check to see past the wrapper (it asks a child `/bin/sh`, so the rc's function is not there to hide the file). With `claude` available *only* as a function or alias there must be **no append at all** — appending would end in `command not found` in the pane — and the shared problem area says why the Slack link cannot open. Residuals to confirm as *documented*, not as bugs: a PATH that resolves `claude` elsewhere, a `command` function or alias in the rc, and a login shell whose answers do not match the shell this terminal opens tabs with. The word list in `commandAcceptsAppendedClaudePrompt` is a second layer over that structure, and its completeness is **not** claimed
 
-**After running (General pane)**
+**After pressing a button (General pane)**
 
 - [ ] Type in another app — and in another tab of this terminal — while pressing a button: the new session opens behind, not a keystroke lands in it, the screen you were on stays selected, and its claude input is still delivered
 - [ ] With the setting off, the new tab comes to the front as before
@@ -208,7 +208,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] The note reaches Claude in each of the N sessions the batch opens, in the terminal the app is set to, after the stored inputs (`issue-list.triageClaude`) or as the only input (`pr-list.checkoutClaude`)
 - [ ] A list body click without a note still sends the batch it always did
 
-- [ ] A long note on the argv route in iTerm2 and in WezTerm: on `pr.worktreeClaude` with a base directory set, send a note of about 4000 bytes — the whole command reaches the shell and submits. Neither iTerm2 nor WezTerm waits for raw mode for a long command, so a new tab that is still in canonical mode keeps 1024 bytes of an unread line and drops the rest; if the command arrives cut short, record it — it is the known limit of those two terminals, not a note defect
+- [ ] A long note on the argv route in iTerm2 and in WezTerm: on `pr.worktreeClaude` with **Repository folder** set in the GitHub pane, send a note of about 4000 bytes — the whole command reaches the shell and submits. Neither iTerm2 nor WezTerm waits for raw mode for a long command, so a new tab that is still in canonical mode keeps 1024 bytes of an unread line and drops the rest; if the command arrives cut short, record it — it is the known limit of those two terminals, not a note defect
 
 **Terminals using an in-pane helper (Warp)**
 
@@ -225,13 +225,13 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 
 **cmux channels needing a socket access mode (stable and NIGHTLY)**
 
-- [ ] The shared problem area and General Connection Details show all four live states for both cmux channels: `notInstalled`, `notRunning`, `denied`, and `reachable`.
+- [ ] Help in General shows each cmux channel's status: `notInstalled`, `notRunning`, `denied`, `failed`, or `reachable`. The shared problem area shows the actionable states.
 - [ ] On both stable and NIGHTLY, a 1023-byte UTF-8 layout-leaf command runs inline, while a 1024-byte-or-longer command uses guarded `surface.send_text` rather than layout inline submission.
 - [ ] With cmux NIGHTLY selected, its workspace is created in the window the user was looking at.
 - [ ] With cmux NIGHTLY selected, claude input reaches the NIGHTLY pane.
 - [ ] With stable and NIGHTLY servers both running, selecting either channel creates the workspace only on that channel's server.
 - [ ] Repeat the placement default, N=25 pane placement, fixed-name found/not-found, byte-boundary, background-input, cmux shared status and preview checks, and deadline-cut checks with both stable and NIGHTLY selected → no workspace or surface crosses the selected channel.
-- [ ] In the GitHub pane, cmux placement controls are visible only for cmux stable/NIGHTLY; choose fixed-name with an empty name and confirm the adjacent interpretation says “new workspace” (in the selected locale).
+- [ ] In the GitHub pane, cmux placement controls are visible only for cmux stable/NIGHTLY; leave **Workspace name for the group** blank for pane or tab placement and verify that the caption describes a new workspace in the selected locale.
 - [ ] With socket control mode disabled, pressing a button reports the automation-mode error immediately rather than a timeout.
 - [ ] The cmux config action opens the existing file or its folder, fills the clipboard with the automation fragment, and never creates or writes a file.
 - [ ] A claude input containing a C0 control character or DEL is rejected by the button as `{success:false}` before terminal delivery, and the storage/send path does not remove those control bytes before the app checks them.
@@ -246,11 +246,11 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 **Rex**
 
 - [ ] On a Mac or test account with Rex as the only supported terminal, run install preflight → Rex is listed among the detected terminals and the installation proceeds.
-- [ ] Check General Connection Details in four conditions → **Rex not installed** when absent, **Rex unavailable** with no connected local Mac app client (including when only the server is running), **Remote Control required for foreground tabs** when the local app refuses Remote Control, and **Reachable** when it accepts Remote Control.
+- [ ] Check Help in General in four conditions → **Rex not installed** when absent, **Rex unavailable** with no connected local Mac app client (including when only the server is running), **Remote Control required for foreground tabs** when the local app refuses Remote Control, and **Reachable** when it accepts Remote Control.
 - [ ] With Remote Control off, request a foreground tab → the request fails with guidance to enable Remote Control in Rex settings, and the session's tab list is unchanged.
 - [ ] Leave Remote Control off and request a background tab → the command runs in a new tab, the selected tab stays selected, and the frontmost app keeps keyboard focus.
 - [ ] With Rex quit, request a background tab → the request is rejected without starting Rex. Then request a foreground tab with Remote Control enabled → Pull Tab starts Rex and shows the new tab. Record the time from the request to the tab becoming visible and note any first-window behavior.
-- [ ] Start with the Rex server stopped. Open and refresh Connection Details and try a background request → neither the GUI nor the server starts. Every CLI invocation must use `--autostart=false`; the foreground cold-start check above exercises the separate, explicit GUI launch.
+- [ ] Start with the Rex server stopped. Open Help in General, refresh the status, and try a background request → neither the GUI nor the server starts. Every CLI invocation must use `--autostart=false`; the foreground cold-start check above exercises the separate, explicit GUI launch.
 - [ ] Open two local Rex windows, note the order their sessions attached, then focus the earlier window. Run a button and record the target session ID → the tab goes to the last attached session, even when a different window was in front before the request. If a remote client is attached, confirm its session receives no new tab.
 - [ ] Run a button that types claude inputs into a background tab, then keep another app or tab selected throughout delivery → all inputs reach the target block in order. Confirm with the transcript and app log. Repeat with a single plain-text opening message to cover the argv route.
 - [ ] In a running Claude TUI, exercise clearing an input with a `!` shell-mode prefix → Ctrl+U clears the text and Backspace removes the prefix. Verify the following plain input appears as a user message in the transcript.
@@ -258,7 +258,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Send commands of exactly 1023 and 1024 UTF-8 bytes before CR, with distinct end markers → the first fits the canonical limit (1024 bytes including CR), and the second waits for raw mode or reports failure before writing. Also cover 1023 total bytes including CR and compare NFC and NFD inputs byte for byte. No truncated command may run.
 - [ ] Build several thousand lines of scrollback, including an old copy of the input probe text, then schedule input → only reflection on the current screen counts. Exercise a bounded format reply with a blob and an unreadable tail → a complete tail permits the normal reflection check, and an unreadable tail withholds CR.
 - [ ] With Rex selected and the arrangement unset, send batches of 1, 3, and 25 rows → one new tab with one pane per row. Compare `session.view`, block transcripts, and item results in source order. Each command and scheduled input must reach only its own pane. For mixed results, verify each failure stays with its own row.
-- [ ] Select **tab** in the GitHub pane's **Split list runs by** row and run a multi-row batch → one new tab per row, one block per tab. With Rex selected, the settings row shows **pane** and **tab** and hides workspace identity. The preview shows one split tab or one tab per row according to the selection.
+- [ ] Select **tab** in the GitHub pane's **When running multiple items** section and run a multi-row batch → one new tab per row, one block per tab. With Rex selected, the settings row shows **pane** and **tab** and hides the workspace name field. The preview shows one split tab or one tab per row according to the selection.
 - [ ] With the foreground choice, start from another app and run a 3-row pane batch → Rex displays the new active tab and focuses the first pane. Record whether Rex comes to the front. Schedule typed claude input in the displayed narrow panes and check that each pane receives only its own input.
 - [ ] Run one batch from the real GitHub PR list button and one from the issue list button. Check that the selected rows, terminal output, and result badges agree.
 - [ ] With a local foreground Rex client that has no session, run a split batch through `session.create` with one layout in `initial_windows`. Replay the same request with the same idempotency key. Expect one session, one tab, and the same ordered block IDs on replay.

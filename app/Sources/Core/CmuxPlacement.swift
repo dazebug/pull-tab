@@ -77,7 +77,7 @@ public struct CmuxPlacementPreset: Equatable {
             arrangement = .panePerItem
         }
         let identityMode: CmuxPlacementIdentityMode
-        if rawIdentityMode == "fixed-name", let fixedName = rawFixedName, !fixedName.isEmpty {
+        if rawIdentityMode == "fixed-name", let fixedName = rawFixedName, !fixedName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             identityMode = .fixedName(fixedName)
         } else {
             identityMode = .alwaysNew
