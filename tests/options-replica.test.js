@@ -62,16 +62,7 @@ test('page kinds and route suffixes come from the five live default kinds and ca
   assert.equal(kinds.some(({ kind }) => kind === 'conflict'), false);
 });
 
-test('GitHub button shape matches content.js for detail, list, and repository buttons', () => {
-  assert.equal(model.replicaButtonLook('pr', { face: '🌳diff' }), 'text');
-  assert.equal(model.replicaButtonLook('pr', { face: '🌳' }), 'emoji');
-  assert.equal(model.replicaButtonLook('pr', { face: '' }), 'emoji');
-  assert.equal(model.replicaButtonLook('pr-list', { face: '🌳' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('pr-list', { face: 'a long text face' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('issue-list', { face: '🤖' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('issue', { face: 'Review' }), 'text');
-  assert.equal(model.replicaButtonLook('repo', { face: '📂' }), 'filled');
-  assert.equal(model.replicaButtonLook('repo', { face: 'Open' }), 'filled');
+test('the replica adds a caret only to buttons that take a note', () => {
   assert.equal(model.replicaButtonHasCaret({ command: '{cd} && claude', claudeInputs: ['!gh pr view {number}'] }), true);
   assert.equal(model.replicaButtonHasCaret({ command: '{cd}', claudeInputs: ['!gh pr view {number}'] }), false);
 });
@@ -430,9 +421,6 @@ test('preset drawer groups all live defaults as localized cards with their real 
   assert.deepEqual(cards.map(card => card.face), defaults.map(preset => preset.face));
   assert.deepEqual(cards.map(card => card.hasCaret), groups.flatMap(group =>
     buttonKinds[group.kind].presets.map(preset => model.replicaButtonHasCaret(preset)),
-  ));
-  assert.deepEqual(cards.map(card => card.look), groups.flatMap(group =>
-    buttonKinds[group.kind].presets.map(preset => model.replicaButtonLook(group.kind, preset)),
   ));
   assert.deepEqual(cards.map(card => card.description), defaults.map(preset => preset.description));
   assert.ok(cards.every(card => !card.inUse));

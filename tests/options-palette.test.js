@@ -12,7 +12,7 @@ const shell = read('options-shell.js');
 
 test('options colors come from tokens and notices have no colored left strips', () => {
   // GitHub scenery and simulated button faces retain their own colors.
-  const github = /--gh-(?:canvas|inset|subtle|border|muted-border|fg|muted|accent|button|button-border|green|green-hover|green-fg|danger|tc-green|window-bar|address|topbar|dim|led-red|led-yellow|led-green|avatar|white|open-tab|closed):\s*#[\da-fA-F]+;/g;
+  const github = /--gh-(?:canvas|inset|subtle|border|muted-border|fg|muted|accent|button|button-hover|button-border|green|green-hover|green-fg|danger|window-bar|address|topbar|dim|led-red|led-yellow|led-green|avatar|white|open-tab|closed):\s*#[\da-fA-F]+;/g;
   const styles = [html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(root[0], ''), ...css];
   styles[3] = styles[3].replace(github, '');
   assert.deepEqual(styles.flatMap(style => style.match(/#[\da-fA-F]{3,8}\b/g) || []), []);

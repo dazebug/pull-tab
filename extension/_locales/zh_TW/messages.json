@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "完成！"
   },
-  "ext_button_phase_error": {
-    "message": "發生錯誤！"
-  },
   "ext_button_remove": {
     "message": "移除"
   },
@@ -1151,5 +1148,20 @@
   },
   "ext_preset_description_repo_updateMain": {
     "message": "切換到 main 分支並更新到最新狀態。"
+  },
+  "ext_can_pr": {
+    "message": "編輯 PR 按鈕"
+  },
+  "ext_can_prList": {
+    "message": "編輯 PR 清單按鈕"
+  },
+  "ext_can_issue": {
+    "message": "編輯議題按鈕"
+  },
+  "ext_can_issueList": {
+    "message": "編輯議題清單按鈕"
+  },
+  "ext_can_repo": {
+    "message": "編輯儲存庫按鈕"
   }
 }

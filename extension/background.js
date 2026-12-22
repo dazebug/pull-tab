@@ -651,6 +651,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // truthiness check and fail as "not a function" one line later.
   if (typeof message?.action !== 'string') return;
 
+  if (message.action === 'open_options') {
+    Promise.resolve().then(() => chrome.runtime.openOptionsPage()).then(
+      () => sendResponse({ success: true }),
+      () => sendResponse({ success: false }),
+    );
+    return true;
+  }
+
   if (message.action === 'open_settings') {
     if (message.isUserGesture !== true || !FAILURE_SETTINGS_CODES.has(message.failure_code)) {
       sendResponse({ success: false, error: 'Invalid settings request.' });

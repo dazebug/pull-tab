@@ -1,0 +1,21 @@
+# GitHub page buttons
+
+## Default actions explain themselves in the same button shape
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed for DOM behavior in the extension tests. Reference screenshots and signed-out GitHub markup were inspected on 2026-12-23. Signed-in repository banner geometry remains unmeasured.
+**Source:** `extension/page.css`, `extension/content.js`, `tests/failure-notice.test.js`
+**Revisit when:** GitHub changes its header structure or the measured layout can no longer fit the can and readable actions at supported widths.
+
+The shipped faces use words because an emoji gave first-time users no way to identify a command before running it. Detail, list and repository actions use one neutral shape because different shapes made the same action look like different controls. Previously saved faces remain literal because the user chose those strings and may recognize buttons by them on another device.
+
+The can offers the options page at each button group. Its name says which group it belongs to. Its tooltip sits outside the header because GitHub clips that row. The page stylesheet handles keyboard-only inset focus, hover, disabled appearance and forced colors. Runtime coordinates remain calculated from the anchor. Failure notices retain their existing anchors and list summaries retain their existing placement.
+
+**Rejected alternatives:** Retaining emoji defaults leaves commands ambiguous. Replacing saved faces changes a user's synced configuration. Publishing the can as a web-accessible resource would expose an asset to the page when both surfaces can share one SVG drawing checked against the source asset. Inserting before GitHub's copy control separates the branch from its own control and interleaves extension nodes with GitHub's header markup. The modern group appends after that markup.
+
+When space runs out, the extension group and the PR ancestors that contain it shrink before GitHub's base link, list title or issue status. Center-aligned PR ancestors switch to baseline so a wrapped group leaves the branch sentence on the first line. The override uses important priority because GitHub's centering utility does, and teardown restores both the old value and priority when the override still owns them. The repository crumb uses its previously measured flex alignment because inline placement lowered the controls by about 12 px.
+
+**Rejected alternative — grow GitHub's group.** It pushes the timestamp to the far edge.
+
+**Rejected alternative — contain the extension group's inline size.** It collapses the group to the width of the branch link.

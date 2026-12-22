@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { inlineStyle } = require('./style-double.js');
 const { catalogueBackend } = require('./chrome-messages.js');
 
 function page(sendMessage) {
@@ -12,7 +13,7 @@ function page(sendMessage) {
       this.tag = tag;
       this.children = [];
       this.dataset = {};
-      this.style = {};
+      this.style = inlineStyle();
       this.events = {};
       this.isConnected = true;
       this.ownText = '';
@@ -30,19 +31,22 @@ function page(sendMessage) {
       const previous = this.events[type];
       this.events[type] = previous ? event => { previous(event); return listener(event); } : listener;
     }
-    getBoundingClientRect() { return { left: 50, bottom: 60, width: 348 }; }
+    getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
     remove() { this.isConnected = false; }
     replaceWith(node) { this.replacement = node; }
   }
   const body = new Element('body');
+  const documentEvents = {};
+  const windowEvents = {};
+  const bind = events => (type, listener) => (events[type] ??= []).push(listener);
   const context = vm.createContext({
-    document: { body, querySelectorAll: () => [], documentElement: { clientWidth: 900 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener() {}, removeEventListener() {} },
-    window: { scrollX: 0, scrollY: 0, addEventListener() {}, removeEventListener() {} },
+    document: { body, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
+    window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
     chrome: { runtime: { sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
-    console: { error() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
+    console: { error() {}, warn() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
   for (const name of ['i18n.js', 'defaults.js', 'layout.js', 'content.js']) {
@@ -50,7 +54,7 @@ function page(sendMessage) {
   }
   const run = source => vm.runInContext(source, context);
   run("drawnSplitButtons.add(view); view.action = 'execute_command';");
-  return { run, context, body, Element, focused: () => focused };
+  return { run, context, body, Element, documentEvents, windowEvents, focused: () => focused };
 }
 
 const press = (run, keyboard = false) => run(
@@ -539,8 +543,8 @@ test('the latest list button owns badges and summary while an older run settles 
   context.secondBody = new Element('button');
   run(`
     Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION,
-      phases: { busy: 'working', done: 'done', error: 'error' } });
-    const second = { ...view, index: 1, body: secondBody };
+      phaseNode: document.createElement('span') });
+    const second = { ...view, index: 1, body: secondBody, phaseNode: document.createElement('span') };
     drawnSplitButtons.add(second);
   `);
   const first = press(run);
@@ -556,14 +560,14 @@ test('the latest list button owns badges and summary while an older run settles 
   const summary = summaryAnchor.summary;
   const badges = context.rows.map(row => row.anchor.badge);
   const announcement = run('failureAnnouncement.children');
-  assert.equal(context.secondBody.textContent, 'error');
-  assert.equal(context.view.body.textContent, 'working');
+  assert.equal(context.secondBody.dataset.phase, 'error');
+  assert.equal(context.view.body.dataset.phase, 'busy');
   assert.equal(announcement[0].textContent.startsWith('2 failed'), true);
 
   pending[0]({ success: true, itemKeys, batch: { success: true, items: itemKeys.map(() => ({ success: true })) } });
   await first;
-  assert.equal(context.view.body.textContent, 'done');
-  assert.equal(context.secondBody.textContent, 'error');
+  assert.equal(context.view.body.dataset.phase, 'done');
+  assert.equal(context.secondBody.dataset.phase, 'error');
   assert.equal(summaryAnchor.summary, summary);
   context.rows.forEach((row, index) => assert.equal(row.anchor.badge, badges[index]));
   assert.equal(run('failureAnnouncement.children'), announcement);
@@ -884,3 +888,330 @@ for (const [name, outcome, expected] of [
     });
   }
 }
+
+test('all page kinds put an options can before their configured buttons', () => {
+  const { run } = page(async () => ({ success: true }));
+  for (const kind of ['pr', 'issue', 'pr-list', 'issue-list', 'repo']) {
+    const group = run(`createButtonGroup('${kind}', [{ config: { face: 'Open', label: 'Description' }, index: 0 }])`);
+    assert.equal(group.attributes.role, 'group');
+    assert.equal(group.attributes['aria-label'], 'Pull Tab');
+    assert.equal(group.children[0].className, 'terminal-options-can');
+    assert.equal(group.children[1].attributes['aria-label'], 'Open');
+  }
+});
+
+test('the can sends only trusted clicks and anchors failures on itself', async () => {
+  const messages = [];
+  const { run } = page(async message => {
+    messages.push(message.action);
+    return { success: false };
+  });
+  const can = run("createButtonGroup('pr', []).children[0]");
+  await can.events.click({ isTrusted: false });
+  assert.deepEqual(messages, []);
+  await can.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(messages, ['open_options']);
+  assert.equal(run('failureAnchor(failureNotice.identity)'), can);
+});
+
+test('the page and replica can geometry matches the canonical asset', () => {
+  const { run } = page(async () => undefined);
+  const expected = fs.readFileSync(path.join(__dirname, '../docs/assets/extension-icon.svg'), 'utf8').trim();
+  const serialize = node => {
+    const attributes = Object.entries(node.attributes).map(([key, value]) => ` ${key}="${value}"`).join('');
+    return node.children.length
+      ? `<${node.tag}${attributes}>${node.children.map(serialize).join('')}</${node.tag}>`
+      : `<${node.tag}${attributes}/>`;
+  };
+  assert.equal(serialize(run('createCanIcon(document)')), expected);
+});
+
+test('phase overlays preserve the face and accessible name on text and emoji buttons', async () => {
+  for (const [face, description, name] of [['Checkout', 'Switch branch', 'Checkout'], ['📂', '', '📂'], ['📂', 'Open folder', 'Open folder']]) {
+    let finish;
+    const { run, context } = page(() => new Promise(resolve => { finish = resolve; }));
+    context.config = { face, label: description, command: 'echo test' };
+    const button = run("createCommandButton(config, 0, 'pr')");
+    const [faceNode, phaseNode] = button.children;
+    const click = button.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(button.dataset.phase, 'busy');
+    assert.equal(faceNode.textContent, face);
+    assert.equal(button.attributes['aria-label'], name);
+    assert.equal(phaseNode.attributes['aria-hidden'], 'true');
+    assert.equal(phaseNode.textContent, '⏳');
+    finish({ success: true });
+    await click;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, 'done');
+    assert.equal(phaseNode.textContent, '✅');
+    assert.equal(faceNode.textContent, face);
+    assert.equal(button.attributes['aria-label'], name);
+  }
+});
+
+test('modern and legacy PRs, issues, both lists and the repository mount one group at their anchor', async () => {
+  for (const kind of ['pr', 'legacy-pr', 'issue', 'pr-list', 'issue-list', 'repo']) {
+    const { run, context, Element } = page(async () => ({ success: true }));
+    const parent = new Element('div');
+    const anchor = new Element('a');
+    const copy = new Element('button');
+    const tooltip = new Element('span');
+    const legacy = kind === 'legacy-pr';
+    const actual = legacy ? 'pr' : kind;
+    const route = { pr: '/pull/7', issue: '/issues/7', 'pr-list': '/pulls', 'issue-list': '/issues', repo: '' }[actual];
+    context.location.href = 'https://github.com/o/r' + route;
+    run('onUrlChange()');
+    anchor.parentElement = parent;
+    anchor.closest = name => name === '.head-ref' && legacy ? anchor : null;
+    copy.matches = () => legacy;
+    anchor.nextElementSibling = copy;
+    anchor.nextSibling = copy;
+    parent.append(anchor, copy, tooltip);
+    parent.insertBefore = (node, before) => parent.children.splice(before ? parent.children.indexOf(before) : parent.children.length, 0, node);
+    for (const node of [anchor, copy]) node.insertAdjacentElement = (_, group) => parent.children.splice(parent.children.indexOf(node) + 1, 0, group);
+    context.document.querySelector = selector => {
+      if (selector.includes('terminal-button-group')) return parent.children.find(node => node.isConnected && node.dataset.kind === actual);
+      if (selector.includes('header-state')) return anchor;
+      if (selector.includes('banner')) return { querySelector: () => anchor };
+      return null;
+    };
+    context.document.querySelectorAll = selector => {
+      if (selector === '.terminal-button-group') return parent.children.filter(node => node.dataset.kind);
+      if (selector === 'h1') return [anchor];
+      if (selector.includes('BranchName')) return [anchor, anchor];
+      return [];
+    };
+    anchor.offsetWidth = anchor.offsetHeight = 10;
+    anchor.compareDocumentPosition = () => 4;
+    context.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+    context.getComputedStyle = () => ({ overflowX: 'hidden' });
+    context.row = { element: new Element('div') };
+    run("loadButtonConfigs = async () => [{ face: 'Open', label: 'Description', command: 'echo hi' }]; readListRows = () => [row];");
+    const insertion = {
+      pr: 'tryInsertPRButtons(pageGeneration)',
+      issue: 'tryInsertIssueButtons(pageGeneration)',
+      repo: 'tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)',
+      'pr-list': "tryInsertListButtons('pr-list', pageGeneration)",
+      'issue-list': "tryInsertListButtons('issue-list', pageGeneration)",
+    }[actual];
+    let completeOldRead;
+    context.waitForOldConfig = () => new Promise(resolve => { completeOldRead = resolve; });
+    run('const freshConfig = loadButtonConfigs; loadButtonConfigs = waitForOldConfig');
+    const oldInsertion = run(insertion);
+    assert.equal(typeof completeOldRead, 'function', kind);
+    context.location.href = 'https://github.com/o/other' + route;
+    run('onUrlChange(); loadButtonConfigs = freshConfig');
+    completeOldRead([{ face: 'Old', label: 'Old page', command: 'echo old' }]);
+    await oldInsertion;
+    assert.equal(parent.children.some(node => node.dataset.kind === actual), false, kind);
+    await Promise.all([run(insertion), run(insertion)]);
+    const groups = parent.children.filter(node => node.dataset.kind === actual);
+    assert.equal(groups.length, 1, kind);
+    assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
+    const [can] = groups[0].children;
+    can.events.focus();
+    const tip = run('canTooltip.tip');
+    assert.equal(tip.attributes['aria-hidden'], 'true');
+    can.events.blur();
+    assert.equal(tip.isConnected, false);
+    can.events.mouseenter();
+    const navigationTip = run('canTooltip.tip');
+    context.location.href = 'https://github.com/';
+    run('onUrlChange()');
+    assert.equal(groups[0].isConnected, false);
+    assert.equal(navigationTip.isConnected, false);
+  }
+});
+
+
+test('the can tooltip dismisses on Escape, scrolling and anchor removal', async () => {
+  const { run, documentEvents, windowEvents } = page(async () => ({ success: true }));
+  const can = run("createOptionsCan('repo')");
+  for (const dismiss of [
+    () => documentEvents.keydown.forEach(listener => listener({ key: 'Escape' })),
+    () => windowEvents.scroll.forEach(listener => listener({})),
+    async () => { can.remove(); await run("location.href = 'https://github.com/'; insertButtons()"); },
+  ]) {
+    can.events.mouseenter();
+    const tip = run('canTooltip.tip');
+    await dismiss();
+    assert.equal(tip.isConnected, false);
+    assert.equal(run('canTooltip'), null);
+  }
+});
+
+test('synchronous invalidation and rejected opening both show a notice under the can', async () => {
+  for (const send of [
+    () => { throw new Error('Extension context invalidated.'); },
+    async () => { throw new Error('opening failed'); },
+  ]) {
+    const { run } = page(send);
+    const can = run("createOptionsCan('repo')");
+    await can.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(run('failureAnchor(failureNotice.identity)'), can);
+    assert.match(run('failureNotice.root.textContent'), /Reload the page/);
+  }
+});
+
+test('the note shows its stored inputs as an ordered text list before the editor', () => {
+  const { run, context, Element } = page(async () => ({ success: true }));
+  context.view.caret = new Element('button');
+  context.view.before = ['!one <b>', '!two'];
+  run('openNotePopover(view)');
+  const popover = run('notePopover');
+  const [before, row] = popover.root.children;
+  const [heading, list] = before.children;
+  assert.equal(list.tag, 'ol');
+  assert.equal(list.attributes['aria-labelledby'], heading.id);
+  assert.deepEqual(list.children.map(item => item.textContent), context.view.before);
+  assert.equal(row.children[0], popover.input);
+  assert.equal(popover.send.disabled, true);
+  assert.match(popover.root.style.maxHeight, /^\d+px$/);
+});
+
+const trustedPress = { isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} };
+
+test('list dispatch captures the rows selected at press time', async () => {
+  const { run, context } = listPage();
+  const sent = [];
+  let complete;
+  context.chrome.runtime.sendMessage = message => {
+    assert.equal(run('pressReads'), 1);
+    sent.push(message);
+    return new Promise(resolve => { complete = resolve; });
+  };
+  run("Object.assign(view, { kind: 'pr-list', list: true, action: LIST_BATCH_ACTION })");
+  run('let pressReads = 0; const readAtPress = readSelectedListRows; readSelectedListRows = (...args) => { pressReads++; return readAtPress(...args); };');
+  const pending = press(run);
+  context.rows[0].control.checked = false;
+  assert.equal(sent.length, 1);
+  assert.deepEqual(Array.from(sent[0].selected, row => row.key), ['o/r/pr/7', 'o/r/pr/8']);
+  complete({ success: true, itemKeys: ['o/r/pr/7', 'o/r/pr/8'], batch: { success: true, items: [{ success: true }, { success: true }] } });
+  await pending;
+  assert.equal(sent.length, 1);
+});
+
+test('a running drawing, its caret and its send control follow the current PR', async () => {
+  let complete;
+  const { run, context } = page(() => new Promise(resolve => { complete = resolve; }));
+  const group = run("createCommandButton({face:'Review', label:'Review', command:'claude'}, 0, 'pr')");
+  const [button, caret] = group.children;
+  button.events.click(trustedPress);
+  assert.equal(button.disabled, true);
+  assert.equal(caret.disabled, true);
+  context.location.href = 'https://github.com/o/r/pull/8';
+  run('repaintSplitButtons()');
+  assert.equal(button.disabled, false);
+  assert.equal(caret.disabled, false);
+  caret.events.click(trustedPress);
+  run("notePopover.input.value = 'note'; syncNoteSend(notePopover)");
+  assert.equal(run('notePopover.send.disabled'), false);
+  context.location.href = 'https://github.com/o/r/pull/7';
+  run('repaintSplitButtons()');
+  assert.equal(button.dataset.phase, 'busy');
+  assert.equal(caret.disabled, true);
+  assert.equal(run('notePopover.send.disabled'), true);
+  complete({ success: true });
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test('only note-capable buttons have a caret and only stored inputs have a list', () => {
+  const { run } = page(async () => ({ success: true }));
+  assert.equal(run("createCommandButton({face:'Open',command:'echo test'},0,'pr').tag"), 'button');
+  const split = run("createCommandButton({face:'Open',command:'claude'},0,'pr')");
+  split.children[1].events.click(trustedPress);
+  assert.equal(run('notePopover.root.children.length'), 2);
+  assert.equal(run("notePopover.root.children.some(node => node.className === 'terminal-note-before')"), false);
+});
+
+test('the open note repositions on resize and disconnects when its buttons are removed', () => {
+  const { run, context } = page(async () => ({ success: true }));
+  let observation;
+  context.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; observation = this; }
+    observe(node) { this.node = node; }
+    disconnect() { this.disconnected = true; }
+  };
+  const group = run("createButtonGroup('pr', [{config:{face:'Open',command:'claude'},index:0}])");
+  const caret = group.children[1].children[1];
+  caret.events.click(trustedPress);
+  const root = run('notePopover.root');
+  assert.equal(observation.node, root);
+  root.style.left = 'unplaced';
+  observation.callback();
+  assert.notEqual(root.style.left, 'unplaced');
+  context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? [group] : [];
+  run('removeInsertedButtons()');
+  assert.equal(run('notePopover'), null);
+  assert.equal(root.isConnected, false);
+  assert.equal(observation.disconnected, true);
+});
+
+test('failed and unconfirmed detail runs clear the announcement and show distinct markers', async () => {
+  for (const [failure, expected, glyph] of [
+    [{ success: false, command_not_sent: true, failure_code: 'deadline_exceeded' }, 'error', '❌'],
+    [{ success: false, failure_code: 'app_reply_lost' }, 'unknown', '⚠️'],
+  ]) {
+    const { run } = page(async () => failure);
+    const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr')");
+    button.events.click(trustedPress);
+    assert.notEqual(run('phaseAnnouncement.textContent'), '');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, expected);
+    assert.equal(button.children[1].textContent, glyph);
+    assert.equal(run('phaseAnnouncement.textContent'), '');
+  }
+});
+
+test('list markers prioritize a known failure, then an unconfirmed row, then success', async () => {
+  const opened = { success: true };
+  const unknown = { success: false };
+  const failed = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
+  for (const [items, expected] of [[[unknown, failed], 'error'], [[opened, unknown], 'unknown'], [[opened, opened], 'done']]) {
+    const { run, context } = listPage();
+    context.chrome.runtime.sendMessage = async () => ({
+      success: true,
+      itemKeys: context.snapshot.map(row => row.key),
+      batch: { success: items.every(item => item.success), items },
+    });
+    const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr-list')");
+    button.events.click(trustedPress);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, expected);
+    assert.equal(run('phaseAnnouncement.textContent'), '');
+  }
+});
+
+test('a successful marker clears its status announcement when it expires', async () => {
+  const { run, context } = page(async () => ({ success: true }));
+  const timers = [];
+  context.setTimeout = (callback, delay) => timers.push({ callback, delay });
+  const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr')");
+  button.events.click(trustedPress);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.phase, 'done');
+  assert.notEqual(run('phaseAnnouncement.textContent'), '');
+  timers.find(timer => timer.delay === 1500).callback();
+  assert.equal(button.dataset.phase, '');
+  assert.equal(run('phaseAnnouncement.textContent'), '');
+});
+
+test('repository crumb flex alignment is restored when its group is removed', async () => {
+  const { run, context, Element } = page(async () => ({ success: true }));
+  const crumb = new Element('li');
+  crumb.style.setProperty('display', 'block');
+  crumb.style.setProperty('align-items', 'start', 'important');
+  const link = new Element('a');
+  link.closest = selector => selector === 'li' ? crumb : null;
+  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => link } : null;
+  context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? crumb.children : [];
+  run("loadButtonConfigs = async () => [{face:'Open',command:'echo ok'}]");
+  await run('tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)');
+  assert.equal(crumb.style.getPropertyValue('display'), 'flex');
+  assert.equal(crumb.style.getPropertyValue('align-items'), 'center');
+  run('removeInsertedButtons()');
+  assert.equal(crumb.children[0].isConnected, false);
+  assert.equal(crumb.style.getPropertyValue('display'), 'block');
+  assert.equal(crumb.style.getPropertyValue('align-items'), 'start');
+  assert.equal(crumb.style.getPropertyPriority('align-items'), 'important');
+});

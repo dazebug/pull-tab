@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "完了!"
   },
-  "ext_button_phase_error": {
-    "message": "エラー!"
-  },
   "ext_button_remove": {
     "message": "削除"
   },
@@ -1151,5 +1148,20 @@
   },
   "ext_preset_description_repo_updateMain": {
     "message": "main ブランチに切り替えて最新の状態に更新します。"
+  },
+  "ext_can_pr": {
+    "message": "PR ボタンを編集"
+  },
+  "ext_can_prList": {
+    "message": "PR 一覧のボタンを編集"
+  },
+  "ext_can_issue": {
+    "message": "Issue ボタンを編集"
+  },
+  "ext_can_issueList": {
+    "message": "Issue 一覧のボタンを編集"
+  },
+  "ext_can_repo": {
+    "message": "リポジトリのボタンを編集"
   }
 }

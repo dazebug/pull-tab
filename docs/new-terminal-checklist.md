@@ -170,7 +170,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 
 - [ ] Of the eight presets that start claude, the six drawn in headers (`pr.checkoutClaude`, `pr.worktreeClaude`, `pr.review`, `issue.read`, `issue.startWork`, `repo.openClaude`) carry a ▾ caret right after the button; the five that do not start claude (`pr.checkout`, `pr.worktree`, `issue.open`, `repo.open`, `repo.updateMain`) carry none, while a claude button carries its caret regardless of how many inputs it stores
 - [ ] Give a claude button 10 stored inputs; it still gets a caret, and a note sent through it arrives as the eleventh input after those ten
-- [ ] The caret reads as part of its button: joined green piece on the repository header's filled button, the rest of the outline on a text pill, a narrow piece behind a thin divider on an emoji icon — in light and in dark theme, and it keeps GitHub's colours rather than a hard-coded white box
+- [ ] The caret joins the neutral button behind a thin divider in light and dark themes. Keyboard focus stays visible inside both halves.
 - [ ] On a narrow window and on a PR with a very long title, the button and its caret stay on one line together, and the open popover is not clipped by the header — it sits under the caret, or above it when there is no room below
 - [ ] The popover follows the theme: switch GitHub between light and dark with it open, and the background, text, border and input stay readable
 - [ ] Opening focuses the input; Esc closes and focus returns to the caret; a click anywhere outside closes it; clicking the caret again closes it

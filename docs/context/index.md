@@ -6,6 +6,7 @@
 - [rex-integration.md](rex-integration.md) — why Rex uses Remote Control for foreground tabs, how it chooses a local session, when tab creation is retried, how list rows map to a split tab, and which byte and screen boundaries make input delivery reliable
 - [tab-activation.md](tab-activation.md) — why a button's tab can open behind the screen you are on, why iTerm2 and WezTerm select your tab again, and why Warp always opens in front
 - [subprocess-execution.md](subprocess-execution.md) — what actually bounds a timed-out child process, and why its output is decoded lossily
+- [page-buttons.md](page-buttons.md) — why actions have text and a common shape, and how the edit can fits into GitHub’s headers
 - [localization.md](localization.md) — where the catalogues live, how macOS and Chrome independently choose each surface's language, the adjacent-generation compatibility boundary, and which strings may never become machine input
 - [options-page-reordering.md](options-page-reordering.md) — why claude input rows stay in one card, why a redraw cancels a drag, and why the reorder tooltip key is shared by meaning
 - [options-page-design.md](options-page-design.md) — why the options page shows GitHub placement, keeps example scenery fixed while editing live buttons, and separates page-specific rules from app-owned themes

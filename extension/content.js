@@ -1,50 +1,3 @@
-// Repository header button style — the same look as GitHub's green action button
-const REPO_BUTTON_STYLE = `
-  background-color: #238636;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  margin-left: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-`;
-
-// The custom command button in the repository header. Unlike the icon buttons on PR and issue
-// pages this is drawn as a filled button — next to the breadcrumb an icon alone doesn't stand out.
-// The progress indicator follows the face too: swapping a text face for a single ⏳ would shrink
-// the button sharply and make the header jump.
-function createRepoButton(buttonConfig, index) {
-  const face = buttonFace(buttonConfig);
-  // Read now, for this drawing of the button, so the phases and face come from the same catalogue.
-  // Chrome fixes that catalogue for this extension context; a page reload creates the next one.
-  const phases = isTextFace(face)
-    ? { busy: tr('ext.button.phase.busy'), done: tr('ext.button.phase.done'), error: tr('ext.button.phase.error') }
-    : { busy: '⏳', done: '✅', error: '❌' };
-
-  const button = document.createElement('button');
-  button.textContent = face;
-  button.style.cssText = REPO_BUTTON_STYLE;
-  button.className = 'terminal-open-btn';
-  button.dataset.btnIndex = index;
-
-  button.addEventListener('mouseenter', () => {
-    button.style.backgroundColor = '#2ea043';
-  });
-
-  button.addEventListener('mouseleave', () => {
-    button.style.backgroundColor = '#238636';
-  });
-
-  return splitButton(button, buttonConfig, index, {
-    action: 'execute_repo_command', kind: 'repo', face, phases, delays: { done: 2000, error: 2000 }, look: 'filled',
-  });
-}
-
 // Send a single button's message (`buildButtonMessage`, defaults.js). sendMessage does not reject when
 // the background returns {success:false}, so without inspecting the response a rejected command would
 // still show up as success on the button.
@@ -135,18 +88,6 @@ const LIST_ROW_ANCHOR_PATTERN = /^\/([^/]+)\/([^/]+)\/(pull|issues)\/(\d+)\/?$/;
 const LIST_BUTTON_CLASS = 'terminal-list-btn';
 const LIST_BUTTON_ROW_CLASS = 'terminal-list-btn-row';
 const LIST_RESULT_BADGE_CLASS = 'terminal-list-result-badge';
-const LIST_BUTTON_STYLE = `
-  background: transparent;
-  border: 1px solid rgba(87, 171, 90, 0.45);
-  cursor: pointer;
-  padding: 3px 8px;
-  margin-left: 6px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 2em;
-  color: #57ab5a;
-  font: 600 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
-`;
 const nativeListCheckboxVisibility = new WeakMap();
 let listSelectionState = null;
 let listRun = null;
@@ -317,7 +258,6 @@ function createOwnedListCheckbox(row, checked) {
   checkbox.dataset.listRowKey = row.key;
   checkbox.title = row.title || row.number;
   checkbox.setAttribute('aria-label', row.title || row.number);
-  checkbox.style.cssText = 'margin: 0 8px 0 0; vertical-align: middle;';
   checkbox.addEventListener('click', event => event.stopPropagation());
 
   const before = row.anchor === row.element.firstElementChild ? row.anchor : row.element.firstElementChild;
@@ -386,7 +326,7 @@ function tryInsertListSelection(kind) {
   if (rows.length === 0) {
     resetListSelectionState();
     paintListResults(rows);
-    document.querySelectorAll(`.${LIST_BUTTON_CLASS}, .${LIST_BUTTON_ROW_CLASS}`).forEach(node => node.remove());
+    document.querySelectorAll(`.${LIST_BUTTON_ROW_CLASS}`).forEach(node => node.remove());
     return false;
   }
 
@@ -503,18 +443,16 @@ function createListBatchResultBadge(result, showRowReason) {
   badge.title = tooltip;
   badge.setAttribute('role', 'img');
   badge.setAttribute('aria-label', accessible);
-  badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin:0 2px 0 6px;font:600 12px/1.5 -apple-system,sans-serif;vertical-align:middle';
   const icon = createFailureGlyph(glyph);
-  badge.style.color = icon.style.color;
+  badge.dataset.glyph = icon.dataset.glyph;
   const labelNode = document.createTextNode(label);
   if (showRowReason && glyph === 'error' && explanation?.title) {
-    badge.style.alignItems = 'flex-start';
-    badge.style.maxWidth = 'calc(100% - 8px)';
+    badge.dataset.reason = 'true';
     const marker = document.createElement('span');
-    marker.style.cssText = 'display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap';
+    marker.className = 'terminal-result-marker';
     marker.append(icon, labelNode);
     const reason = document.createElement('span');
-    reason.style.cssText = 'min-width:0;white-space:normal;overflow-wrap:anywhere;font-weight:400;color:var(--fgColor-muted, light-dark(#59636e, #9198a1))';
+    reason.className = 'terminal-result-reason';
     reason.textContent = explanation.title;
     badge.append(marker, reason);
   } else {
@@ -571,23 +509,22 @@ function listSummaryText(run) {
 function createListSummary(run, copy) {
   const root = document.createElement('div');
   root.className = 'terminal-list-result-summary';
-  root.style.cssText = 'display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:start;gap:9px;margin:0 0 12px;padding:9px 12px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:6px;background:var(--bgColor-muted,light-dark(#f6f8fa,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));font:13px/1.5 -apple-system,sans-serif';
   const heading = document.createElement('b');
   heading.textContent = copy.title;
-  heading.style.fontWeight = '600';
+  heading.className = 'terminal-list-summary-heading';
   const detail = document.createElement('span');
   detail.textContent = copy.action;
-  detail.style.color = 'var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  detail.className = 'terminal-list-summary-detail';
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '×';
   close.setAttribute('aria-label', failureText(failureControls.close));
-  close.style.cssText = 'appearance:none;padding:0;margin:0;height:20px;align-self:start;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));cursor:pointer;font:16px/1 -apple-system,sans-serif';
+  close.className = 'terminal-list-summary-close';
   onUserClick(close, clearListBatchResult);
   const content = document.createElement('div');
-  content.style.overflowWrap = 'anywhere';
+  content.className = 'terminal-list-summary-content';
   const line = document.createElement('div');
-  line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px';
+  line.className = 'terminal-list-summary-line';
   line.append(heading);
   if (copy.causeTitle) {
     const cause = document.createElement('span');
@@ -597,14 +534,13 @@ function createListSummary(run, copy) {
   line.append(detail);
   if (copy.settings) {
     const settings = createFailureSettingsButton(copy.cause || run.refusal);
-    settings.style.margin = '-5px 0';
-    settings.style.whiteSpace = 'nowrap';
+    settings.className += ' terminal-list-summary-settings';
     line.append(settings);
   }
   content.append(line);
   appendRawFailure(content, copy.raw);
   const icon = createFailureGlyph(copy.glyph);
-  icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+  icon.dataset.offset = 'true';
   root.append(icon, content, close);
   return root;
 }
@@ -673,35 +609,8 @@ function listSelectionNoticeText(notice) {
   return tr('ext.list.batch.selection.empty');
 }
 
-// A list batch button is a split button like the header's (`splitButton` below): one run function, one
-// lock, one popover. What is its own is what it sends — a batch for the rows selected when its run
-// starts — and how its answer is shown, as badges on those rows.
-function createListBatchButton(buttonConfig, index, kind) {
-  const face = buttonFace(buttonConfig);
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = LIST_BUTTON_CLASS;
-  button.textContent = face;
-  button.dataset.btnIndex = index;
-  button.dataset.listKind = kind;
-  button.style.cssText = LIST_BUTTON_STYLE;
-
-  button.addEventListener('mouseenter', () => {
-    button.style.backgroundColor = 'rgba(87, 171, 90, 0.1)';
-  });
-
-  button.addEventListener('mouseleave', () => {
-    button.style.backgroundColor = 'transparent';
-  });
-
-  return splitButton(button, buttonConfig, index, {
-    action: LIST_BATCH_ACTION, kind, face, phases: { busy: '⏳', done: '✅', error: '❌' },
-    delays: { done: 2000, error: 2000 }, look: 'pill',
-  });
-}
-
 async function tryInsertListButtons(kind, generation) {
-  if (document.querySelector(`.${LIST_BUTTON_CLASS}`)) return true;
+  if (findButtonGroup(kind)) return true;
 
   const target = pageTargetOfUrl(location.href);
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
@@ -712,82 +621,124 @@ async function tryInsertListButtons(kind, generation) {
   const buttons = await loadButtonConfigs(kind);
   if (!buttons) return false;
   // The rows and the mount above were read from a page that may be gone by now
-  if (pageChangedSince(generation)) return false;
+  if (pageChangedSince(generation) || mount.parent.isConnected === false) return false;
 
-  if (document.querySelector(`.${LIST_BUTTON_CLASS}`)) return true;
+  if (findButtonGroup(kind)) return true;
 
   const visible = buttons
     .map((config, index) => ({ config, index }))
     .filter(({ config }) => buttonUsesAllowedVariables(kind, config));
-  if (visible.length === 0) return true;
-
-  const host = document.createElement(mount.inline ? 'span' : 'div');
-  host.className = LIST_BUTTON_ROW_CLASS;
-  host.style.display = mount.inline ? 'inline-flex' : 'flex';
-  host.style.alignItems = 'center';
-  host.style.gap = '8px';
-  if (mount.inline) {
-    host.style.marginLeft = '12px';
-    host.style.verticalAlign = 'middle';
-  } else {
-    host.style.margin = '0 0 8px';
-  }
-  visible.forEach(({ config, index }) => host.appendChild(createListBatchButton(config, index, kind)));
+  const host = createButtonGroup(kind, visible);
+  host.className += ` ${LIST_BUTTON_ROW_CLASS}${mount.inline ? ' terminal-list-inline' : ''}`;
   mount.parent.insertBefore(host, mount.before);
   return true;
 }
 
-// Create the custom command button next to the PR branch or the issue badge (emoji icon or text pill)
-function createCommandIconButton(buttonConfig, index, { action, kind, className }) {
-  const face = buttonFace(buttonConfig);
+// List actions send the rows selected at press time and report their verdicts on those rows.
+const BUTTON_PLACEMENTS = {
+  pr: ['execute_command', 'terminal-cmd-btn', 1500],
+  issue: ['execute_issue_command', 'terminal-issue-btn', 1500],
+  repo: ['execute_repo_command', 'terminal-open-btn', 2000],
+  'pr-list': [LIST_BATCH_ACTION, LIST_BUTTON_CLASS, 2000],
+  'issue-list': [LIST_BATCH_ACTION, LIST_BUTTON_CLASS, 2000],
+};
+const BUTTON_PHASE_GLYPHS = { busy: '⏳', done: '✅', error: '❌', unknown: '⚠️' };
+const OPTIONS_CAN_LABELS = {
+  pr: () => tr('ext.can.pr'),
+  issue: () => tr('ext.can.issue'),
+  repo: () => tr('ext.can.repo'),
+  'pr-list': () => tr('ext.can.prList'),
+  'issue-list': () => tr('ext.can.issueList'),
+};
+
+function findButtonGroup(kind) {
+  return document.querySelector(`.terminal-button-group[data-kind="${kind}"]`);
+}
+
+const optionsCanAnchors = new Map();
+let canTooltip = null;
+
+function hideCanTooltip(anchor) {
+  if (!canTooltip || (anchor && anchor !== canTooltip.anchor)) return;
+  canTooltip.tip.remove();
+  canTooltip = null;
+}
+
+function showCanTooltip(anchor, name) {
+  hideCanTooltip();
+  const tip = document.createElement('span');
+  tip.className = 'terminal-can-tooltip';
+  tip.setAttribute('aria-hidden', 'true');
+  tip.textContent = name;
+  document.body.append(tip);
+  const bounds = anchor.getBoundingClientRect();
+  const { width, height } = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(0, Math.min(bounds.left, document.documentElement.clientWidth - width))}px`;
+  tip.style.top = `${height + 6 <= bounds.top ? bounds.top - height - 6 : bounds.bottom + 6}px`;
+  canTooltip = { anchor, tip };
+}
+
+function createOptionsCan(kind) {
+  const can = document.createElement('button');
+  const canName = OPTIONS_CAN_LABELS[kind]();
+  const identity = `options:${kind}`;
+  can.type = 'button';
+  can.className = 'terminal-options-can';
+  can.setAttribute('aria-label', canName);
+  const icon = createCanIcon(document);
+  icon.setAttribute('aria-hidden', 'true');
+  can.append(icon);
+  optionsCanAnchors.set(identity, can);
+  for (const event of ['mouseenter', 'focus']) can.addEventListener(event, () => showCanTooltip(can, canName));
+  for (const event of ['mouseleave', 'blur']) can.addEventListener(event, () => hideCanTooltip(can));
+  onUserClick(can, async event => {
+    hideCanTooltip();
+    dismissFailureNotice();
+    const generation = pageGeneration;
+    try {
+      const result = await chrome.runtime.sendMessage({ action: 'open_options' });
+      if (result?.success === true) return;
+    } catch {
+      // A reloaded extension can throw before a request reaches its worker.
+    }
+    if (!pageChangedSince(generation) && can.isConnected && optionsCanAnchors.get(identity) === can) {
+      publishFailureNotice({ identity, failure: { failure_code: 'options_unavailable' }, keyboard: event.detail === 0 });
+    }
+  });
+  return can;
+}
+
+function createButtonGroup(kind, buttons) {
+  const group = document.createElement('span');
+  group.className = 'terminal-button-group';
+  group.dataset.kind = kind;
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Pull Tab');
+  group.append(createOptionsCan(kind));
+  for (const { config, index } of buttons) group.append(createCommandButton(config, index, kind));
+  return group;
+}
+
+function createCommandButton(config, index, kind) {
+  const [action, className, done] = BUTTON_PLACEMENTS[kind];
+  const face = buttonFace(config);
   const button = document.createElement('button');
-  button.className = className;
-  // flex-shrink:0 — when space runs short, what should give is the branch name (GitHub ellipsizes
-  // it), not the button. Without this the text pill is squeezed first and you can no longer read
-  // which button it is
-  button.style.cssText = isTextFace(face) ? `
-    background: transparent;
-    border: 1px solid rgba(87, 171, 90, 0.45);
-    cursor: pointer;
-    padding: 2px 8px;
-    margin-left: 4px;
-    display: inline-block;
-    flex-shrink: 0;
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    vertical-align: middle;
-    border-radius: 2em;
-    color: #57ab5a;
-    font: 600 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
-  ` : `
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    padding: 4px;
-    margin-left: 4px;
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    border-radius: 4px;
-    color: #57ab5a;
-    font-size: 14px;
-  `;
-  button.textContent = face;
+  button.type = 'button';
+  button.className = `${className} terminal-command-button`;
   button.dataset.btnIndex = index;
+  if (action === LIST_BATCH_ACTION) button.dataset.listKind = kind;
+  const buttonName = isTextFace(face) ? face : config.label || face;
+  button.setAttribute('aria-label', buttonName);
 
-  button.addEventListener('mouseenter', () => {
-    button.style.backgroundColor = 'rgba(87, 171, 90, 0.1)';
-  });
-
-  button.addEventListener('mouseleave', () => {
-    button.style.backgroundColor = 'transparent';
-  });
-
-  return splitButton(button, buttonConfig, index, {
-    action, kind, face, phases: { busy: '⏳', done: '✅', error: '❌' }, delays: { done: 1500, error: 2000 },
-    look: isTextFace(face) ? 'pill' : 'icon',
+  const faceNode = document.createElement('span');
+  faceNode.className = 'terminal-command-face';
+  faceNode.textContent = face;
+  const phaseNode = document.createElement('span');
+  phaseNode.className = 'terminal-command-phase';
+  phaseNode.setAttribute('aria-hidden', 'true');
+  button.append(faceNode, phaseNode);
+  return splitButton(button, config, index, {
+    action, kind, face, phaseNode, delays: { done, error: 2000, unknown: 2000 },
   });
 }
 
@@ -795,139 +746,25 @@ function createCommandIconButton(buttonConfig, index, { action, kind, className 
 //
 // A header button or a list batch button is its body and, when it starts claude with at most
 // `MAX_CLAUDE_INPUTS` stored inputs (`buttonTakesClaudeNote`, defaults.js), a caret beside it that
-// opens a one-line note for claude
-// — one split button, kept on one line. Every run goes through `runSplitButton`: the body's click, and
+// opens a one-line note for Claude. The body and caret stay together on one line.
+// Every run goes through `runSplitButton`: the body's click, and
 // the popover's send button and Enter. The run is held by the button's identity (defaults.js), not by
 // the node that was pressed, so the same button drawn again while its request is in flight comes back
 // busy, and no other button or page is held.
 //
 // The popover lives in <body>, not in the header: the PR header's rows clip (layout.js). It is placed
 // absolutely rather than as an HTML `popover` in the top layer, which needs Chrome 114 while the
-// manifest sets no minimum version. There is no shadow root: a key event from inside one reaches the
+// manifest supports Chrome 111. There is no shadow root: a key event from inside one reaches the
 // page retargeted to its host, which is no longer an editable field to GitHub's shortcut handling,
 // while our own input stays the target of its events — and the popover stops key events besides.
-// Styles are CSSOM, like every other node this script draws, with GitHub's colour variables and a
-// fallback for each, so the popover follows the light and dark themes.
+// The page stylesheet follows GitHub’s theme.
 const SPLIT_BUTTON_CLASS = 'terminal-split-btn';
 const NOTE_CARET_CLASS = 'terminal-note-caret';
 const NOTE_POPOVER_CLASS = 'terminal-note-popover';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const SPLIT_BUTTON_STYLE = `
-  display: inline-flex;
-  align-items: stretch;
-  flex-shrink: 0;
-  vertical-align: middle;
-`;
-// The body's corners where it meets its caret, per look
-const SPLIT_BODY_RADIUS = { filled: '6px 0 0 6px', pill: '2em 0 0 2em', icon: '4px 0 0 4px' };
-// The caret carries on its body's look: a green piece joined to the filled repository button, the
-// rest of a text pill's outline, or a narrow transparent piece past an icon behind a thin divider
-const NOTE_CARET_STYLE = {
-  filled: `
-    background-color: #238636;
-    color: white;
-    border: none;
-    border-left: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 0 6px 6px 0;
-    padding: 0 5px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-  `,
-  pill: `
-    background: transparent;
-    color: #57ab5a;
-    border: 1px solid rgba(87, 171, 90, 0.45);
-    border-left: none;
-    border-radius: 0 2em 2em 0;
-    padding: 0 6px 0 4px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-  `,
-  icon: `
-    background: transparent;
-    color: #57ab5a;
-    border: none;
-    border-left: 1px solid rgba(87, 171, 90, 0.35);
-    border-radius: 0 4px 4px 0;
-    padding: 0 3px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-  `,
-};
-const NOTE_POPOVER_STYLE = `
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 2147483647;
-  box-sizing: border-box;
-  width: 320px;
-  max-width: calc(100vw - 16px);
-  overflow: auto;
-  padding: 8px;
-  border: 1px solid var(--borderColor-default, #d0d7de);
-  border-radius: 6px;
-  background: var(--overlay-bgColor, var(--bgColor-default, #ffffff));
-  color: var(--fgColor-default, #1f2328);
-  box-shadow: var(--shadow-floating-large, 0 8px 24px rgba(140, 149, 159, 0.2));
-  font: 12px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-  text-align: left;
-  visibility: hidden;
-`;
-const NOTE_INPUT_STYLE = `
-  flex: 1 1 auto;
-  min-width: 0;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 4px 8px;
-  font: inherit;
-  color: inherit;
-  background: var(--bgColor-default, #ffffff);
-  border: 1px solid var(--borderColor-default, #d0d7de);
-  border-radius: 6px;
-`;
-const NOTE_SEND_STYLE = `
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 4px 10px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--button-primary-fgColor-rest, #ffffff);
-  background: var(--button-primary-bgColor-rest, #1f883d);
-  border: 1px solid var(--button-primary-borderColor-rest, rgba(31, 35, 40, 0.15));
-  border-radius: 6px;
-  cursor: pointer;
-`;
-const NOTE_STATUS_STYLE = `
-  display: none;
-  margin: 6px 0 0;
-  overflow-wrap: anywhere;
-`;
-const NOTE_QUIET_COLOR = 'var(--fgColor-muted, #59636e)';
-const NOTE_PROBLEM_COLOR = 'var(--fgColor-danger, #d1242f)';
 // The inputs a note follows: one popover is open at a time, so one id names their label
 const NOTE_BEFORE_LABEL_ID = 'terminal-note-before-label';
-const NOTE_BEFORE_STYLE = `
-  margin: 0 0 6px;
-`;
-const NOTE_BEFORE_LABEL_STYLE = `
-  margin: 0 0 2px;
-  color: ${NOTE_QUIET_COLOR};
-`;
-// A long input wraps inside the popover's fixed width instead of widening it, and a long list scrolls
-// inside itself, so the note's input and the send button stay in reach under it
-const NOTE_BEFORE_LIST_STYLE = `
-  margin: 0;
-  padding: 0 0 0 20px;
-  max-height: 7.5em;
-  overflow-y: auto;
-  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-`;
 
 const splitButtonRuns = createSplitButtonRuns();
 // Every drawing of a split button, so a run can repaint the ones on screen; detached ones are dropped
@@ -947,10 +784,10 @@ let notePopover = null;
 // button that held the page it was drawn on while sending the page on screen let a rebuilt button send
 // the same request again (measured). The body's face, tooltip and availability come from the paint
 // (`paintSplitButton`); a drawing keeps only what the paint works from, including the user's label.
-function splitButton(body, config, index, { action, kind, face, phases, delays, look }) {
+function splitButton(body, config, index, { action, kind, face, phaseNode, delays }) {
   const list = action === LIST_BATCH_ACTION;
   const view = {
-    action, kind, index, body, face, label: config.label, phases, delays,
+    action, kind, index, body, face, label: config.label, phaseNode, delays,
     caret: null, list,
     // From the one stored button at the one moment: the inputs its popover lists before a note are the
     // inputs its fingerprint names
@@ -973,14 +810,9 @@ function splitButton(body, config, index, { action, kind, face, phases, delays, 
     paintSplitButton(view);
     return body;
   }
-  view.caret = createNoteCaret(view, look);
+  view.caret = createNoteCaret(view);
   const split = document.createElement('span');
   split.className = SPLIT_BUTTON_CLASS;
-  split.style.cssText = SPLIT_BUTTON_STYLE;
-  // The gap in front belongs to the pair now, and the corners where the two meet are squared
-  split.style.marginLeft = body.style.marginLeft;
-  body.style.marginLeft = '0';
-  body.style.borderRadius = SPLIT_BODY_RADIUS[look];
   split.append(body, view.caret);
   paintSplitButton(view);
   return split;
@@ -992,14 +824,17 @@ function splitButton(body, config, index, { action, kind, face, phases, delays, 
 function paintSplitButton(view) {
   const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
   const phase = splitButtonRuns.phaseOf(onScreen);
-  view.body.textContent = phase ? view.phases[phase] : view.face;
+  if (view.phaseNode) {
+    view.body.dataset.phase = phase || '';
+    view.phaseNode.textContent = phase ? BUTTON_PHASE_GLYPHS[phase] : '';
+  }
   view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));
-  view.body.disabled = phase !== null && (view.list || phase !== 'error');
-  if (phase === 'error' && !view.list) view.body.setAttribute('aria-disabled', 'true');
+  const unresolved = phase === 'error' || phase === 'unknown';
+  view.body.disabled = phase !== null && (view.list || !unresolved);
+  if (unresolved && !view.list) view.body.setAttribute('aria-disabled', 'true');
   else view.body.removeAttribute('aria-disabled');
   if (view.caret) {
     view.caret.disabled = phase === 'busy';
-    view.caret.style.opacity = phase === 'busy' ? '0.5' : '';
   }
 }
 
@@ -1053,31 +888,36 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   } else {
     if (popover) startNoteSend(popover);
     repaintSplitButtons();
+    if (view.phaseNode) announceButtonPhase(token, tr('ext.button.phase.busy'));
     try {
       if (view.list) {
         const outcome = await sendListBatchMessage(run.message);
         const result = listBatchResultView(selected, outcome);
         const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
         batch = { items };
-        phase = items.every(item => item.success === true) ? result.phase : 'error';
+        phase = items.some(item => item.success !== true && failurePresentation(item).glyph === 'error')
+          ? 'error' : items.every(item => item.success === true) ? 'done' : 'unknown';
       } else {
         await sendButtonMessage(run.message);
       }
     } catch (failure) {
       console.error('command error:', failure);
       failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
+      phase = failurePresentation(failed).glyph === 'warning' ? 'unknown' : 'error';
       if (view.list) {
         batch = { items: [], refusal: failed };
         failed = null;
       }
-
-      phase = 'error';
     }
   }
   if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
   splitButtonRuns.finish(run.identity, token, phase, reason);
   repaintSplitButtons();
   onUrlChange();
+  if (phaseAnnouncementToken === token) {
+    if (phase === 'done' && page === pageGeneration && !view.list) announceButtonPhase(token, tr('ext.button.phase.done'));
+    else announceButtonPhase(null, '');
+  }
   if (popover) settleNoteSend(popover, phase, typed);
   if (popover && notePopover === popover) {
     if (batch) {
@@ -1092,7 +932,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
       }));
     } else if (failed) {
       showNoteStatus(popover, '', true);
-      popover.status.style.display = 'block';
+      popover.status.hidden = false;
       renderFailure(popover.status, failed, { inline: true });
     }
   } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
@@ -1100,10 +940,11 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   }
   setTimeout(() => {
     if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
+    if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
   }, view.delays[phase]);
 }
 
-function createNoteCaret(view, look) {
+function createNoteCaret(view) {
   const caret = document.createElement('button');
   caret.type = 'button';
   caret.className = NOTE_CARET_CLASS;
@@ -1111,12 +952,7 @@ function createNoteCaret(view, look) {
   caret.setAttribute('aria-label', tr('ext.claudeNote.caret'));
   caret.setAttribute('aria-haspopup', 'dialog');
   caret.setAttribute('aria-expanded', 'false');
-  caret.style.cssText = NOTE_CARET_STYLE[look];
   caret.appendChild(noteCaretIcon());
-  const rest = look === 'filled' ? '#238636' : 'transparent';
-  const hover = look === 'filled' ? '#2ea043' : 'rgba(87, 171, 90, 0.1)';
-  caret.addEventListener('mouseenter', () => { caret.style.backgroundColor = hover; });
-  caret.addEventListener('mouseleave', () => { caret.style.backgroundColor = rest; });
   onUserClick(caret, () => { dismissFailureNotice(); toggleNotePopover(view); });
   return caret;
 }
@@ -1129,7 +965,7 @@ function noteCaretIcon() {
   icon.setAttribute('height', '10');
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
-  icon.style.cssText = 'display: block; fill: currentColor;';
+  icon.setAttribute('fill', 'currentColor');
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', 'M3 6h10l-5 5z');
   icon.appendChild(path);
@@ -1153,24 +989,24 @@ function openNotePopover(view) {
   root.className = NOTE_POPOVER_CLASS;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', tr('ext.claudeNote.caret'));
-  root.style.cssText = NOTE_POPOVER_STYLE;
   const input = document.createElement('input');
   input.type = 'text';
   input.autocomplete = 'off';
   input.placeholder = tr('ext.claudeNote.placeholder');
   input.setAttribute('aria-label', tr('ext.claudeNote.input'));
-  input.style.cssText = NOTE_INPUT_STYLE;
+  input.className = 'terminal-note-input';
   input.value = noteDrafts.get(identity) ?? '';
   const send = document.createElement('button');
   send.type = 'button';
   send.textContent = tr('ext.claudeNote.send');
-  send.style.cssText = NOTE_SEND_STYLE;
+  send.className = 'terminal-note-send';
   const status = document.createElement('div');
+  status.hidden = true;
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  status.style.cssText = NOTE_STATUS_STYLE;
+  status.className = 'terminal-note-status';
   const row = document.createElement('div');
-  row.style.cssText = 'display: flex; align-items: center; gap: 6px;';
+  row.className = 'terminal-note-row';
   row.append(input, send);
   // What claude gets before the note comes first, and only when there is any
   if (view.before.length) root.append(noteBeforeList(view.before));
@@ -1228,14 +1064,14 @@ function openNotePopover(view) {
 // copy, not a field to focus or edit.
 function noteBeforeList(inputs) {
   const box = document.createElement('div');
-  box.style.cssText = NOTE_BEFORE_STYLE;
+  box.className = 'terminal-note-before';
   const label = document.createElement('div');
   label.id = NOTE_BEFORE_LABEL_ID;
   label.textContent = tr('ext.claudeNote.before');
-  label.style.cssText = NOTE_BEFORE_LABEL_STYLE;
+  label.className = 'terminal-note-before-label';
   const list = document.createElement('ol');
   list.setAttribute('aria-labelledby', NOTE_BEFORE_LABEL_ID);
-  list.style.cssText = NOTE_BEFORE_LIST_STYLE;
+  list.className = 'terminal-note-before-list';
   for (const input of inputs) {
     const item = document.createElement('li');
     item.textContent = input;
@@ -1258,7 +1094,6 @@ function placeNotePopover(popover) {
   popover.root.style.maxHeight = `${maxHeight}px`;
   popover.root.style.left = `${left}px`;
   popover.root.style.top = `${top}px`;
-  popover.root.style.visibility = 'visible';
 }
 
 // A paste or a drop brings text in before a verdict can see the value, and a single-line input changes
@@ -1311,8 +1146,8 @@ function noteRefusalText(notice) {
 
 function showNoteStatus(popover, message, problem) {
   popover.status.textContent = message;
-  popover.status.style.display = message ? 'block' : 'none';
-  popover.status.style.color = problem ? NOTE_PROBLEM_COLOR : NOTE_QUIET_COLOR;
+  popover.status.hidden = !message;
+  popover.status.dataset.problem = String(problem);
 }
 
 // The send button is off while the box is empty, while this button has a run in flight, and while
@@ -1321,8 +1156,6 @@ function syncNoteSend(popover) {
   const off = popover.sending || popover.input.value === ''
     || splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy';
   popover.send.disabled = off;
-  popover.send.style.opacity = off ? '0.5' : '1';
-  popover.send.style.cursor = off ? 'default' : 'pointer';
 }
 
 function startNoteSend(popover) {
@@ -1380,139 +1213,75 @@ function forgetDetachedSplitButtons() {
 // it on the same line (cross-axis centered) as the repository name and the dropdown. Moving it
 // outside the item (as a sibling of the ol) makes a new breadcrumb "/" separator appear in front of
 // the button, so keeping it inside is the right call.
-function attachToRepoCrumb(anchor, buttons) {
+function attachToRepoCrumb(anchor, group) {
   const crumb = anchor.closest('li');
-  if (crumb) {
-    crumb.style.display = 'flex';
-    crumb.style.alignItems = 'center';
-    buttons.forEach(button => crumb.appendChild(button));
-    return;
+  if (!crumb) {
+    anchor.insertAdjacentElement('afterend', group);
+    return null;
   }
-  // Legacy UI: a header that isn't a breadcrumb. afterend inserts immediately after, so the button
-  // just inserted has to become the next anchor for them to line up in the configured order
-  let after = anchor;
-  for (const button of buttons) {
-    after.insertAdjacentElement('afterend', button);
-    after = button;
-  }
+  const overrides = overrideInlineStyles();
+  overrides.set(crumb, 'display', 'flex');
+  overrides.set(crumb, 'align-items', 'center');
+  crumb.append(group);
+  return overrides.restore;
 }
 
-// Add the custom command buttons to the PR header (returns true on success)
+let restorePRHeaderLayout = null;
+let restoreRepoCrumbLayout = null;
+
+function configuredGroup(kind, buttons) {
+  return createButtonGroup(kind, buttons.map((config, index) => ({ config, index })));
+}
+
 async function tryInsertPRButtons(generation) {
-  // Skip if the buttons are already there
-  if (document.querySelector('.terminal-cmd-btn')) {
-    return true;
-  }
-
-  const match = location.pathname.match(/^\/([^/]+\/[^/]+)\/pull\/\d+/);
-  if (!match) return false;
-
-  // The header's branch links, base first and head second (`PR_BRANCH_LINK_SELECTOR`, defaults.js)
-  const [, headBranchLink] = [...document.querySelectorAll(PR_BRANCH_LINK_SELECTOR)].filter(link => {
+  if (findButtonGroup('pr')) return true;
+  const [, head] = [...document.querySelectorAll(PR_BRANCH_LINK_SELECTOR)].filter(link => {
     const rect = link.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   });
-  if (!headBranchLink) return false;
-
+  if (!head) return false;
   const buttons = await loadButtonConfigs('pr');
-  if (!buttons) return false; // read failed; the poll retries rather than drawing something that would refuse
-  // The branch link above was read from a page that may be gone by now
-  if (pageChangedSince(generation)) return false;
+  if (!buttons || pageChangedSince(generation) || !head.isConnected) return false;
+  if (findButtonGroup('pr')) return true;
 
-  // While awaiting above, another trigger (the 1-second poll, the MutationObserver, a turbo event)
-  // may have inserted them first — without re-checking, the buttons show up twice
-  if (document.querySelector('.terminal-cmd-btn')) {
-    return true;
+  restorePRHeaderLayout?.();
+  const headRef = head.closest('.head-ref');
+  const group = configuredGroup('pr', buttons);
+  if (headRef) {
+    const next = headRef.nextElementSibling;
+    const copy = next?.matches?.('clipboard-copy') || next?.querySelector('clipboard-copy');
+    (copy ? next : headRef).insertAdjacentElement('afterend', group);
+    restorePRHeaderLayout = unclipButtonRow(headRef.parentElement, getComputedStyle);
+  } else {
+    head.parentElement.append(group);
+    restorePRHeaderLayout = unclipButtonRow(head.parentElement, getComputedStyle);
   }
-
-  // Insert outside the head-ref span (so the buttons don't land inside the branch badge)
-  const headRefSpan = headBranchLink.closest('.head-ref');
-  // The wrapper span around clipboard-copy (the next sibling of head-ref)
-  const copyWrapper = headRefSpan?.nextElementSibling;
-  const hasCopy = copyWrapper?.querySelector('clipboard-copy');
-  const insertAfter = (hasCopy ? copyWrapper : null) || headRefSpan || headBranchLink;
-
-  // Insert the buttons in reverse order (insertAdjacentElement afterend inserts immediately after)
-  for (let i = buttons.length - 1; i >= 0; i--) {
-    const iconButton = createCommandIconButton(buttons[i], i, {
-      action: 'execute_command', kind: 'pr', className: 'terminal-cmd-btn',
-    });
-    insertAfter.insertAdjacentElement('afterend', iconButton);
-  }
-
-  unclipButtonRow(insertAfter.parentElement, el => getComputedStyle(el).overflowX);
-
   return true;
 }
 
-// The status badge row in the issue header (Open, linked PRs, labels). Putting the buttons inside
-// the title (h1) pushes them onto the next line depending on the title's length, but this row is a
-// flex container, so they sit reliably on the same line as the badges.
-function issueBadgeRow() {
-  const state = document.querySelector('[data-testid="header-state"]');
-  if (!state) return null;
-  // Module CSS class names carry a build hash and change, so find the row by layout (flex) instead
-  let element = state.parentElement;
-  for (let depth = 0; depth < 4 && element; depth++) {
-    if (getComputedStyle(element).display === 'flex') return element;
-    element = element.parentElement;
-  }
-  return state.parentElement;
-}
-
-// Add the issue-specific buttons to the issue header (returns true on success)
+// A long issue title can wrap independently of the controls beside the status badge.
 async function tryInsertIssueButtons(generation) {
-  if (document.querySelector('.terminal-issue-btn')) {
-    return true;
-  }
-
-  const row = issueBadgeRow();
-  if (!row) return false;
-
+  if (findButtonGroup('issue')) return true;
+  const state = document.querySelector('[data-testid="header-state"]');
+  if (!state) return false;
   const buttons = await loadButtonConfigs('issue');
-  if (!buttons) return false;
-  // The badge row above was read from a page that may be gone by now
-  if (pageChangedSince(generation)) return false;
-
-  // While awaiting, another trigger (the poll, the MutationObserver, a turbo event) may have
-  // inserted them first
-  if (document.querySelector('.terminal-issue-btn')) {
-    return true;
-  }
-
-  buttons.forEach((config, index) => {
-    row.appendChild(createCommandIconButton(config, index, {
-      action: 'execute_issue_command', kind: 'issue', className: 'terminal-issue-btn',
-    }));
-  });
-
+  if (!buttons || pageChangedSince(generation) || !state.isConnected) return false;
+  if (findButtonGroup('issue')) return true;
+  state.insertAdjacentElement('afterend', configuredGroup('issue', buttons));
   return true;
 }
 
-// Add the buttons to the repository header (returns true on success)
 async function tryInsertRepoButtons(target, generation) {
-  if (document.querySelector('.terminal-open-btn')) {
-    return true;
-  }
-
-  // Private repository: the breadcrumb item with the lock icon / public: the repository name link
+  if (findButtonGroup('repo')) return true;
   const { banner, crumb } = repoCrumbSelectors(target.owner, target.repo);
   const header = document.querySelector(banner);
   const anchor = header && crumb.map(selector => header.querySelector(selector)).find(Boolean);
   if (!anchor) return false;
-
   const buttons = await loadButtonConfigs('repo');
-  if (!buttons) return false;
-  // The crumb above was read from a page that may be gone by now
-  if (pageChangedSince(generation)) return false;
-
-  // While awaiting above, another trigger (the 1-second poll, the MutationObserver, a turbo event)
-  // may have inserted them first — without re-checking, the buttons show up twice
-  if (document.querySelector('.terminal-open-btn')) {
-    return true;
-  }
-
-  attachToRepoCrumb(anchor, buttons.map((config, index) => createRepoButton(config, index)));
+  if (!buttons || pageChangedSince(generation) || !anchor.isConnected) return false;
+  if (findButtonGroup('repo')) return true;
+  restoreRepoCrumbLayout?.();
+  restoreRepoCrumbLayout = attachToRepoCrumb(anchor, configuredGroup('repo', buttons));
   return true;
 }
 
@@ -1551,7 +1320,10 @@ async function insertButtons() {
   onUrlChange();
   const generation = pageGeneration;
   if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
+  if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
   forgetDetachedSplitButtons();
+  if (canTooltip && !canTooltip.anchor.isConnected) hideCanTooltip();
+  for (const [identity, can] of optionsCanAnchors) if (!can.isConnected) optionsCanAnchors.delete(identity);
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
 
@@ -1596,8 +1368,14 @@ let pageGeneration = 0;
 function removeInsertedButtons() {
   pageGeneration += 1;
   closeNotePopover({ restoreFocus: false });
-  document.querySelectorAll(`.terminal-cmd-btn, .terminal-issue-btn, .terminal-open-btn, .${SPLIT_BUTTON_CLASS}, .terminal-list-btn, .terminal-list-btn-row`)
-    .forEach(node => node.remove());
+  hideCanTooltip();
+  optionsCanAnchors.clear();
+  announceButtonPhase(null, '');
+  document.querySelectorAll('.terminal-button-group').forEach(node => node.remove());
+  restorePRHeaderLayout?.();
+  restorePRHeaderLayout = null;
+  restoreRepoCrumbLayout?.();
+  restoreRepoCrumbLayout = null;
   resetListSelectionState();
 }
 
@@ -1605,6 +1383,7 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
+  hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     clearListBatchResult();
     dismissFailureNotice();
@@ -1677,6 +1456,7 @@ observer.observe(document.body, {
 });
 
 const failureControls = {
+  optionsUnavailable: () => tr('ext.failure.reloadAndPressAgain'),
   terminal: () => tr('ext.failure.terminal'),
   close: () => tr('ext.failure.close'),
   settings: () => tr('ext.failure.settings'),
@@ -1710,6 +1490,8 @@ function failureText(read, ...args) {
 }
 
 function failureAnchor(identity) {
+  const can = optionsCanAnchors.get(identity);
+  if (can?.isConnected) return can;
   const target = pageTargetOfUrl(location.href);
   return [...drawnSplitButtons].find(view => view.body.isConnected &&
     drawingIdentityOn(view, target) === identity)?.body;
@@ -1747,11 +1529,8 @@ function createFailureGlyph(glyph) {
   icon.setAttribute('height', '16');
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
-  icon.style.flexShrink = '0';
-  icon.style.color = glyph === 'success' ? 'var(--fgColor-success, light-dark(#1a7f37,#3fb950))'
-    : glyph === 'warning'
-    ? 'var(--fgColor-attention, light-dark(#9a6700,#d29922))'
-    : 'var(--fgColor-danger, light-dark(#cf222e,#f85149))';
+  icon.setAttribute('class', 'terminal-result-glyph');
+  icon.dataset.glyph = glyph;
   const path = document.createElementNS(namespace, 'path');
   path.setAttribute('d', STATUS_GLYPH_PATHS.get(glyph));
   path.setAttribute('fill-rule', 'evenodd');
@@ -1767,28 +1546,29 @@ function rawFailureText(copy, failure) {
 function appendRawFailure(container, text) {
   if (!text) return;
   const detail = document.createElement('small');
-  detail.style.cssText = 'display:block;white-space:pre-wrap;overflow-wrap:anywhere;overflow-y:auto;font:11px/1.5 ui-monospace,monospace;max-height:6em;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));margin-top:6px';
+  detail.className = 'terminal-failure-raw';
   detail.textContent = text;
   container.append(detail);
 }
 
 function renderFailure(container, failure, { inline = false } = {}) {
-  const copy = failurePresentation(failure);
+  const copy = failure.failure_code === 'options_unavailable'
+    ? { glyph: 'warning', title: failureControls.optionsUnavailable }
+    : failurePresentation(failure);
   const name = copy.terminal || failureText(failureControls.terminal);
   const heading = document.createElement('b');
   heading.textContent = failureText(copy.title, copy.variable || name);
   const icon = createFailureGlyph(copy.glyph);
   if (inline) {
-    heading.style.color = 'var(--fgColor-default, light-dark(#1f2328,#f0f6fc))';
-    icon.style.verticalAlign = 'middle';
-    icon.style.marginRight = '6px';
+    heading.className = 'terminal-failure-inline-heading';
+    icon.dataset.inline = 'true';
     heading.prepend(icon);
   } else {
-    icon.style.marginTop = 'calc((1.5em - 16px) / 2)';
+    icon.dataset.offset = 'true';
   }
   container.append(heading);
   const action = document.createElement('p');
-  action.style.cssText = 'margin:2px 0 0;color:var(--fgColor-muted,light-dark(#59636e,#9198a1))';
+  action.className = 'terminal-failure-action';
   if (copy.action) {
     action.textContent = failureText(copy.action, name);
     container.append(action);
@@ -1803,7 +1583,7 @@ function createFailureSettingsButton(failure) {
   const settings = document.createElement('button');
   settings.type = 'button';
   settings.textContent = failureText(failureControls.settings);
-  settings.style.cssText = 'appearance:none;margin:10px 0 0;padding:4px 12px;border:1px solid light-dark(#d1d9e0,#3d444d);border-radius:6px;background:light-dark(#f6f8fa,#212830);color:light-dark(#25292e,#f0f6fc);font:600 12px/1.6 -apple-system,sans-serif;cursor:pointer';
+  settings.className = 'terminal-failure-settings';
   const manual = failureText(failureControls.manual);
   onUserClick(settings, async event => {
     if (settings.disabled) return;
@@ -1851,14 +1631,14 @@ function publishFailureNotice(notice) {
 function showFailureNotice(identity, failure, keyboard) {
   dismissFailureNotice();
   const root = document.createElement('div');
-  root.style.cssText = 'position:absolute;z-index:99999;box-sizing:border-box;width:348px;max-width:calc(100vw - 16px);padding:12px 12px 12px 14px;border:1px solid var(--borderColor-default,light-dark(#d1d9e0,#3d444d));border-radius:8px;background:var(--overlay-bgColor,light-dark(#fff,#151b23));color:var(--fgColor-default,light-dark(#1f2328,#f0f6fc));box-shadow:0 6px 14px -4px rgba(1,4,9,.28);font:13px/1.5 -apple-system,sans-serif;display:grid;grid-template-columns:18px minmax(0,1fr) 20px;column-gap:9px;overflow-wrap:anywhere';
+  root.className = 'terminal-failure-notice';
   const content = document.createElement('div');
   const { icon, settings, announcement } = renderFailure(content, failure);
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = '×';
   close.setAttribute('aria-label', failureText(failureControls.close));
-  close.style.cssText = 'appearance:none;border:0;background:none;color:var(--fgColor-muted,light-dark(#59636e,#9198a1));font:16px/1 -apple-system;height:20px;cursor:pointer';
+  close.className = 'terminal-failure-close';
   onUserClick(close, () => dismissFailureNotice(true));
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', event => {
@@ -1890,11 +1670,28 @@ function announceFailure(parts) {
 function installFailureAnnouncement() {
   failureAnnouncement = document.createElement('div');
   failureAnnouncement.setAttribute('role', 'alert');
-  failureAnnouncement.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+  failureAnnouncement.className = 'terminal-live-region';
   document.body.append(failureAnnouncement);
 }
 
 installFailureAnnouncement();
+const phaseAnnouncement = document.createElement('div');
+phaseAnnouncement.className = 'terminal-live-region';
+phaseAnnouncement.setAttribute('role', 'status');
+document.body.append(phaseAnnouncement);
+
+let phaseAnnouncementToken = null;
+
+function announceButtonPhase(token, message) {
+  phaseAnnouncementToken = token;
+  if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
+  if (phaseAnnouncement.textContent !== message) phaseAnnouncement.textContent = message;
+}
+
+window.addEventListener('scroll', () => hideCanTooltip(), true);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') hideCanTooltip();
+}, true);
 window.addEventListener('resize', () => placeFailureNotice());
 document.addEventListener('keydown', event => {
   if (failureNotice && event.key === 'Escape' && !event.isComposing) {

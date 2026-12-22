@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "完成！"
   },
-  "ext_button_phase_error": {
-    "message": "出错！"
-  },
   "ext_button_remove": {
     "message": "移除"
   },
@@ -1151,5 +1148,20 @@
   },
   "ext_preset_description_repo_updateMain": {
     "message": "切换到 main 分支并更新到最新状态。"
+  },
+  "ext_can_pr": {
+    "message": "编辑 PR 按钮"
+  },
+  "ext_can_prList": {
+    "message": "编辑 PR 列表按钮"
+  },
+  "ext_can_issue": {
+    "message": "编辑议题按钮"
+  },
+  "ext_can_issueList": {
+    "message": "编辑议题列表按钮"
+  },
+  "ext_can_repo": {
+    "message": "编辑仓库按钮"
   }
 }

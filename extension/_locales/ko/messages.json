@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "완료!"
   },
-  "ext_button_phase_error": {
-    "message": "오류!"
-  },
   "ext_button_remove": {
     "message": "제거"
   },
@@ -1151,5 +1148,20 @@
   },
   "ext_preset_description_repo_updateMain": {
     "message": "main 브랜치로 바꾸고 최신 상태로 맞춥니다."
+  },
+  "ext_can_pr": {
+    "message": "PR 버튼 편집"
+  },
+  "ext_can_prList": {
+    "message": "PR 목록 버튼 편집"
+  },
+  "ext_can_issue": {
+    "message": "이슈 버튼 편집"
+  },
+  "ext_can_issueList": {
+    "message": "이슈 목록 버튼 편집"
+  },
+  "ext_can_repo": {
+    "message": "저장소 버튼 편집"
   }
 }

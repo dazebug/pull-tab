@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "Done!"
   },
-  "ext_button_phase_error": {
-    "message": "Error!"
-  },
   "ext_button_remove": {
     "message": "Remove"
   },
@@ -1151,5 +1148,20 @@
   },
   "ext_preset_description_repo_updateMain": {
     "message": "Switch to the main branch and bring it up to date."
+  },
+  "ext_can_pr": {
+    "message": "Edit PR buttons"
+  },
+  "ext_can_prList": {
+    "message": "Edit PR list buttons"
+  },
+  "ext_can_issue": {
+    "message": "Edit issue buttons"
+  },
+  "ext_can_issueList": {
+    "message": "Edit issue list buttons"
+  },
+  "ext_can_repo": {
+    "message": "Edit repository buttons"
   }
 }

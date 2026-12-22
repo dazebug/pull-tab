@@ -714,13 +714,13 @@ test('every call supplies arguments through its message, and the gate says so wh
   // catalogue or a call site quietly leaving the scan shows up as a smaller number.
   let readSites = 0;
   for (const file of SPEAKING_FILES) readSites += refuseArgumentMismatches(file, read(file), liveMessagesFor('en'));
-  // **299 argument-supplying sites are expected.** The count is
+  // **304 argument-supplying sites are expected.** The count is
   // derived from the source reader rather than a work-log claim: a call written inside a comment in
   // `i18n.js` must not enter the result, while a real zero-argument call must.
   // What matters more than the digit is
   // what it hid: a real zero-argument call could have been removed while the comment-shaped one
   // kept both the count and the arity result intact.
-  assert.equal(readSites, 299, `the scan read ${readSites} argument-supplying sites`);
+  assert.equal(readSites, 304, `the scan read ${readSites} argument-supplying sites`);
 
   const refused = (source, messages) => {
     try {
@@ -1638,10 +1638,13 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // stated product non-goal. Or a **declared expression**, where the words are not in front of
   // us at all and what is declared instead is whose they are.
   const DECLARED_LITERALS = {
+    'Pull Tab': 'the product name',
     'Pull Tab —': 'the product name, which no language rewrites (a non-goal), and the dash '
       + 'that joins it to the message naming the page',
   };
   const DECLARED_EXPRESSIONS = {
+    'canName': 'the localized edit-options name for this page kind',
+    'buttonName': 'the saved button face or its description for an emoji face',
     'splitButtonTooltip(view': "a split button's tooltip: the user's own button label, read back from "
       + 'their settings — it is theirs, and translating it would rename the button they named — or, '
       + 'while the marker of a press it refused is up, why, through the literal lookups in '
@@ -1669,7 +1672,10 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // set would stop noticing that one of two identical sites went away. Changing this list is a
   // reviewed edit: it says which attribute came or went, and what filled it.
   assert.deepEqual(found.map(([file, site]) => siteIdentity(file, site)).sort(), [
+    'content.js aria-label = Pull Tab',
     'content.js aria-label = accessible',
+    'content.js aria-label = buttonName',
+    'content.js aria-label = canName',
     "content.js aria-label = failureText(failureControls.close",
     "content.js aria-label = failureText(failureControls.close",
     'content.js aria-label = row.title',
@@ -1700,7 +1706,7 @@ test('every text-bearing attribute in the markup is a message or a declared lite
   // and a change to the corpus is a red test rather than a sentence nobody re-derives.
   const pairs = found.map(([file, site]) => `${file} ${site.name}`);
   const repeated = pairs.filter(pair => pairs.filter(other => other === pair).length > 1);
-  assert.equal(repeated.length, 21, `${repeated.length} sites share a (file, attribute) pair`);
+  assert.equal(repeated.length, 24, `${repeated.length} sites share a (file, attribute) pair`);
   assert.equal(new Set(repeated).size, 3, 'the number of repeated (file, attribute) pairs moved');
   const identities = found.map(([file, site]) => siteIdentity(file, site));
   const sameValueToo = identities.filter(id => identities.filter(other => other === id).length > 1);

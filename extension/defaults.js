@@ -406,7 +406,7 @@ function onUserClick(element, run) {
     }
     event.preventDefault();
     event.stopPropagation();
-    run(event);
+    return run(event);
   });
 }
 
@@ -1523,4 +1523,53 @@ function listSelectionRepair(snapshot, current, items) {
   const remaining = items.filter(item => item.success !== true);
   if (!opened.length || !remaining.length || remaining.some(item => failurePresentation(item).glyph === 'warning')) return null;
   return { opened, remaining: remaining.map(item => item.key) };
+}
+
+// Keep the drawing in sync with docs/assets/extension-icon.svg.
+function createCanIcon(document) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(namespace, 'svg');
+  icon.setAttribute('xmlns', namespace);
+  icon.setAttribute('viewBox', '0 0 128 128');
+  const shape1 = document.createElementNS(namespace, 'path');
+  shape1.setAttribute('d', 'M12 40 V104 A52 18 0 0 0 116 104 V40 Z');
+  shape1.setAttribute('fill', '#FF703C');
+  const shape2 = document.createElementNS(namespace, 'ellipse');
+  shape2.setAttribute('cx', '64');
+  shape2.setAttribute('cy', '40');
+  shape2.setAttribute('rx', '52');
+  shape2.setAttribute('ry', '17');
+  shape2.setAttribute('fill', '#FFE08A');
+  const shape3 = document.createElementNS(namespace, 'path');
+  shape3.setAttribute('d', 'M60 40 L79 27');
+  shape3.setAttribute('fill', 'none');
+  shape3.setAttribute('stroke', '#B63216');
+  shape3.setAttribute('stroke-width', '11');
+  shape3.setAttribute('stroke-linecap', 'round');
+  shape3.setAttribute('stroke-linejoin', 'round');
+  const shape4 = document.createElementNS(namespace, 'ellipse');
+  shape4.setAttribute('cx', '88');
+  shape4.setAttribute('cy', '20');
+  shape4.setAttribute('rx', '14');
+  shape4.setAttribute('ry', '11');
+  shape4.setAttribute('transform', 'rotate(-32 88 20)');
+  shape4.setAttribute('fill', 'none');
+  shape4.setAttribute('stroke', '#B63216');
+  shape4.setAttribute('stroke-width', '11');
+  const shape5 = document.createElementNS(namespace, 'path');
+  shape5.setAttribute('d', 'M36 65 L56 85 L36 105');
+  shape5.setAttribute('fill', 'none');
+  shape5.setAttribute('stroke', '#2E1E33');
+  shape5.setAttribute('stroke-width', '15');
+  shape5.setAttribute('stroke-linecap', 'round');
+  shape5.setAttribute('stroke-linejoin', 'round');
+  const shape6 = document.createElementNS(namespace, 'path');
+  shape6.setAttribute('d', 'M71 105 H92');
+  shape6.setAttribute('fill', 'none');
+  shape6.setAttribute('stroke', '#2E1E33');
+  shape6.setAttribute('stroke-width', '15');
+  shape6.setAttribute('stroke-linecap', 'round');
+  shape6.setAttribute('stroke-linejoin', 'round');
+  icon.append(shape1, shape2, shape3, shape4, shape5, shape6);
+  return icon;
 }

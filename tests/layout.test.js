@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { inlineStyle } = require('./style-double.js');
 
 // layout.js is a classic browser script, so it has no exports (same approach as tests/buttons.test.js).
 vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../extension/layout.js'), 'utf8'));
@@ -13,40 +14,40 @@ const pick = names => vm.runInThisContext(`({ ${names} })`);
 
 // A fake DOM modeled on the real GitHub PR header. The overflow-x values are passed child → ancestor and chained up
 function chain(...overflows) {
-  const nodes = overflows.map(overflowX => ({ style: {}, overflowX }));
+  const nodes = overflows.map(overflowX => ({ style: inlineStyle(), overflowX, display: 'flex', flexDirection: 'row', alignItems: 'center' }));
   nodes.forEach((node, i) => { node.parentElement = nodes[i + 1] || null; });
   return nodes;
 }
-const overflowXOf = node => node.overflowX;
-const minWidths = nodes => nodes.map(n => n.style.minWidth);
+const styleOf = node => node;
+const minWidths = nodes => nodes.map(n => n.style.getPropertyValue('min-width'));
 
 // The measured structure from layout.js's header comment — the button cell and the header meta row clip, the branch row between them does not
 const prHeader = () => chain('hidden', 'visible', 'hidden', 'visible');
 
 test('unclipButtonRow: does not stop even though the button cell itself is overflow:hidden', () => {
   const nodes = prHeader();
-  unclipButtonRow(nodes[0], overflowXOf);
+  unclipButtonRow(nodes[0], styleOf);
   // Stopping here would leave the branch row — the one that has to shrink — untouched, so the buttons stay clipped
-  assert.equal(nodes[1].style.minWidth, '0');
+  assert.equal(nodes[1].style.getPropertyValue('min-width'), '0');
 });
 
 test('unclipButtonRow: goes up to the clipping ancestor and no further', () => {
   const nodes = prHeader();
-  unclipButtonRow(nodes[0], overflowXOf);
+  unclipButtonRow(nodes[0], styleOf);
   assert.deepEqual(minWidths(nodes), ['0', '0', '0', undefined]);
 });
 
 test('unclipButtonRow: stops at the depth limit when there is no clipping ancestor', () => {
   const nodes = chain(...Array(UNCLIP_MAX_DEPTH * 3).fill('visible'));
-  unclipButtonRow(nodes[0], overflowXOf);
+  unclipButtonRow(nodes[0], styleOf);
   assert.equal(minWidths(nodes).filter(v => v === '0').length, UNCLIP_MAX_DEPTH);
 });
 
 test('unclipButtonRow: lets the buttons fold onto the next line when that is still not enough', () => {
   const nodes = prHeader();
-  unclipButtonRow(nodes[0], overflowXOf);
-  assert.equal(nodes[0].style.flexWrap, 'wrap');
-  assert.equal(nodes[1].style.flexWrap, undefined); // wrapping the branch row too would separate "from" from the branch name
+  unclipButtonRow(nodes[0], styleOf);
+  assert.equal(nodes[0].style.getPropertyValue('flex-wrap'), 'wrap');
+  assert.equal(nodes[1].style.getPropertyValue('flex-wrap'), undefined); // wrapping the branch row too would separate "from" from the branch name
 });
 
 // The note popover hangs off a caret in a header that clips (the comment in layout.js), so it lives
@@ -118,4 +119,22 @@ test('notePopoverPosition: page coordinates are the viewport ones plus the scrol
   const still = notePopoverPosition({ anchor: caretAt(100, 200), size, viewport, scroll: noScroll });
   const scrolled = notePopoverPosition({ anchor: caretAt(100, 200), size, viewport, scroll: { x: 15, y: 900 } });
   assert.deepEqual(scrolled, { ...still, left: still.left + 15, top: still.top + 900 });
+});
+
+test('the PR layout yields before adjacent links and restores unchanged values with their priorities', () => {
+  const [host, row, clipping, outside] = prHeader();
+  row.style.setProperty('align-items', 'center', 'important');
+  outside.flexDirection = 'column';
+  const restore = unclipButtonRow(host, styleOf);
+  assert.equal(host.style.getPropertyValue('flex-shrink'), '9999');
+  assert.equal(row.style.getPropertyValue('flex-shrink'), '9999');
+  assert.equal(clipping.style.getPropertyValue('flex-shrink'), undefined);
+  assert.equal(clipping.style.getPropertyValue('align-items'), 'baseline');
+  assert.equal(clipping.style.getPropertyPriority('align-items'), 'important');
+  clipping.style.setProperty('align-items', 'baseline');
+  restore();
+  assert.equal(row.style.getPropertyValue('align-items'), 'center');
+  assert.equal(row.style.getPropertyPriority('align-items'), 'important');
+  assert.equal(clipping.style.getPropertyValue('align-items'), 'baseline');
+  assert.equal(clipping.style.getPropertyPriority('align-items'), '');
 });
