@@ -183,7 +183,7 @@ test('invalidated context settles real buttons and refuses to open a note', asyn
     await new Promise(resolve => setImmediate(resolve));
     assert.notEqual(button.dataset.phase, 'busy', scenario);
     assert.equal(run('notePopover'), null, scenario);
-    const notice = list ? summaryAnchor.summary : run('failureNotice?.root');
+    const notice = scenario === 'pending list' ? summaryAnchor.summary : run('failureNotice?.root');
     assert.match(notice?.textContent ?? '', scenario === 'pending list' ? /Check the terminal first/ : /was updated/, scenario);
   }
 });
@@ -558,6 +558,7 @@ test('a pending list run blocks other bodies, carets and sends until its result 
     caret.events.click(trustedClick);
     run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
     a.events.click(trustedClick);
+    run("openNotePopover([...drawnSplitButtons].at(-1)); notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
     if (clearSelection) context.rows.forEach(row => { row.control.checked = false; });
     assert.equal(b.disabled, true);
     assert.equal(caret.disabled, true);
@@ -1317,24 +1318,89 @@ test('an unexpected exception after start releases the page and drawing locks', 
   assert.equal(split.children[0].dataset.phase, '');
   assert.equal(split.children[0].disabled, false);
   assert.equal(split.children[1].disabled, false);
-  assert.equal(run('listRun.pending'), false);
+  assert.equal(run('pendingListRuns.size'), 0);
 });
 
-test('a new list search can send while the former search is pending', async () => {
-  const { run, context } = listPage();
+test('a list stays locked across X to Y to X and preserves a draft written after the reply', async () => {
+  const { run, context, summaryAnchor } = listPage();
   const replies = [];
   context.chrome.runtime.sendMessage = () => new Promise(resolve => replies.push(resolve));
-  const button = run("createCommandButton({face:'Run',command:'echo ok'},0,'pr-list')");
-  const first = button.events.click(trustedClick);
-  context.location.href += '?q=new';
+  const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+  const [a, aCaret] = group.children[1].children;
+  const [b, bCaret] = group.children[2].children;
+  aCaret.events.click(trustedClick);
+  run("notePopover.input.value = 'old draft'");
+  const first = run('submitNote(notePopover)');
+  run('closeNotePopover()');
+  context.location.href += '?q=Y';
   run('onUrlChange()');
-  assert.equal(button.disabled, false);
-  const second = button.events.click(trustedClick);
-  assert.equal(replies.length, 2);
+  assert.equal(a.dataset.phase, 'busy');
+  assert.equal(aCaret.disabled, true);
+  aCaret.events.click(trustedClick);
+  assert.equal(run('notePopover'), null);
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange()');
+  assert.ok(b.disabled && bCaret.disabled && aCaret.disabled);
+  await b.events.click(trustedClick);
+  assert.equal(replies.length, 1);
+  context.location.href = 'https://github.com/o/r/issues';
+  run('onUrlChange()');
+  const issue = run("createCommandButton({face:'Run',command:'echo ok'},0,'issue-list')");
+  assert.equal(issue.disabled, false);
+  context.location.href = 'https://github.com/o/r/pulls?q=Y';
+  run('onUrlChange()');
   replies[0]({ success: false, failure_code: 'app_reply_lost' });
   await first;
-  assert.equal(button.dataset.phase, 'busy');
-  replies[1]({ success: false, failure_code: 'app_reply_lost' });
-  await second;
-  assert.equal(button.dataset.phase, 'unknown');
+  assert.equal(b.disabled, false);
+  assert.equal(bCaret.disabled, false);
+  assert.equal(aCaret.disabled, false);
+  assert.equal(summaryAnchor.summary, undefined);
+  aCaret.events.click(trustedClick);
+  run("notePopover.input.value = 'new draft'; closeNotePopover()");
+  aCaret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'new draft');
+});
+
+test('all stale-page press paths show the same reload notice before validation', async () => {
+  for (const scenario of [0, 26, 1, 'invalid note', 'valid note', 'detail']) {
+    const detail = scenario === 'detail';
+    const note = typeof scenario === 'string' && !detail;
+    const { run, context, row, summaryAnchor } = detail ? page() : listPage();
+    let sent = 0;
+    context.chrome.runtime.sendMessage = () => { sent++; throw new Error('Extension context invalidated.'); };
+    if (!detail && !note) context.rows = Array.from({ length: Math.max(scenario, 1) }, (_, i) => row(`o/r/pr/${i + 1}`, String(i + 1)));
+    if (scenario === 0) context.rows[0].control.checked = false;
+    const split = run(`createCommandButton({face:'Run',command:'claude'},0,'${detail ? 'pr' : 'pr-list'}')`);
+    const [button, caret] = split.children;
+    const draft = scenario === 'invalid note' ? 'review {repo}' : 'review this';
+    if (note) {
+      caret.events.click(trustedClick);
+      run('notePopover').input.value = draft;
+    }
+    context.chrome.runtime.id = undefined;
+    context.chrome.i18n.getMessage = () => { throw new Error('Extension context invalidated.'); };
+    if (note) {
+      await run('submitNote(notePopover)');
+      assert.equal(run('notePopover.input.value'), draft);
+    } else await button.events.click(trustedClick);
+    assert.match(run(note ? 'notePopover.status.textContent' : 'failureNotice?.root.textContent') ?? '', /was updated/, String(scenario));
+    assert.equal(button.dataset.phase, '');
+    assert.equal(sent, 0);
+    assert.equal(summaryAnchor?.summary, undefined);
+  }
+});
+
+test('keyboard execution closes another button note and preserves its draft', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
+  const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+  const [a] = group.children[1].children;
+  const [, caret] = group.children[2].children;
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  await a.events.click({ ...trustedClick, detail: 0 });
+  assert.equal(run('notePopover'), null);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  caret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
 });

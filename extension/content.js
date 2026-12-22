@@ -836,11 +836,7 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
   // uses — one validator, one answer to "is this a page of ours".
   onUserClick(body, event => {
     const target = pageTargetOfUrl(location.href);
-    if (splitButtonRuns.phaseOf(phaseIdentity(view, target))) {
-      dismissFailureNotice();
-      return;
-    }
-    return runSplitButton(view, { target, keyboard: event.detail === 0 });
+    return runSplitButton(view, { target, keyboard: event.detail === 0, bodyPress: true });
   });
   drawnSplitButtons.add(view);
   if (!buttonTakesClaudeNote(config)) {
@@ -858,17 +854,19 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
 // A drawing shows the run of the page on screen, whichever node it is and whichever page it was drawn
 // for. The body stays off through the outcome marker as it always has; the caret is off only while the
 // request is in flight.
-function listRunPending(view) {
-  return view.list && listRun?.pending === true && pageURLIdentity(listRun.href) === pageURLIdentity(location.href);
+// Pending requests belong to a list, while results belong to the search that sent them.
+const pendingListRuns = new Set();
+
+function listRunKey(target) {
+  return JSON.stringify([target?.owner, target?.repo, target?.kind]);
 }
 
-function phaseIdentity(view, target) {
-  const identity = drawingIdentityOn(view, target);
-  return view.list ? JSON.stringify([identity, pageURLIdentity(location.href)]) : identity;
+function listRunPending(view, target = pageTargetOfUrl(location.href)) {
+  return view.list && pendingListRuns.has(listRunKey(target));
 }
 
 function paintSplitButton(view) {
-  const onScreen = phaseIdentity(view, pageTargetOfUrl(location.href));
+  const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
   const phase = splitButtonRuns.phaseOf(onScreen);
   if (view.phaseNode) {
     view.body.dataset.phase = phase || '';
@@ -904,8 +902,8 @@ function repaintSplitButtons() {
 // the page it sends for, so the body, the caret, the send button and Enter all stop at that run.
 //
 // The list selection is captured before the run starts. The worker checks it again before sending.
-async function runSplitButton(view, { target, note, popover, typed, keyboard }) {
-  if (listRunPending(view)) return;
+async function runSplitButton(view, { target, note, popover, typed, keyboard, bodyPress }) {
+  if (refuseReloadedPress(view, keyboard, popover) || listRunPending(view, target)) return;
   dismissFailureNotice();
   const href = location.href;
   const page = pageGeneration;
@@ -914,17 +912,22 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   const selected = view.list ? readSelectedListRows(document, view.kind === 'pr-list' ? 'pr' : 'issue') : undefined;
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
-  if (view.list) run.identity = phaseIdentity(view, target);
+  if (bodyPress && splitButtonRuns.phaseOf(run.identity)) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
+  const pendingKey = view.list ? listRunKey(target) : null;
+  if (pendingKey) pendingListRuns.add(pendingKey);
   let batchRun;
   let settled = false;
   try {
+    if (notePopover && notePopover.view !== view && notePopover !== popover) {
+      closeNotePopover({ restoreFocus: false, showPending: false });
+    }
     let batch;
     if (view.list) {
       refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
       clearListBatchResult();
-      batchRun = listRun = { href, pending: true };
+      batchRun = listRun = { href };
     }
     let phase = 'done';
     let reason = null;
@@ -962,7 +965,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
       }
     }
     if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
-    if (batchRun) batchRun.pending = false;
+    if (pendingKey) pendingListRuns.delete(pendingKey);
     splitButtonRuns.finish(run.identity, token, phase, reason);
     repaintSplitButtons();
     onUrlChange();
@@ -985,13 +988,30 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
     settled = true;
   } finally {
     if (!settled) {
-      if (batchRun) batchRun.pending = false;
+      if (pendingKey) pendingListRuns.delete(pendingKey);
       splitButtonRuns.clear(run.identity, token);
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
       if (popover?.sending) settleNoteSend(popover, 'error', typed);
       repaintSplitButtons();
     }
   }
+}
+
+function refuseReloadedPress(view, keyboard, popover) {
+  if (chrome.runtime.id !== undefined) return false;
+  const failure = { failure_code: 'extension_reloaded', command_not_sent: true };
+  dismissFailureNotice();
+  if (popover) {
+    showNoteStatus(popover, '', true);
+    popover.status.hidden = false;
+    renderFailure(popover.status, failure, { inline: true });
+  } else {
+    closeNotePopover({ restoreFocus: false, showPending: false });
+    publishFailureNotice({
+      identity: drawingIdentityOn(view, pageTargetOfUrl(location.href)), failure, keyboard,
+    });
+  }
+  return true;
 }
 
 function createNoteCaret(view) {
@@ -1004,17 +1024,8 @@ function createNoteCaret(view) {
   caret.setAttribute('aria-expanded', 'false');
   caret.appendChild(noteCaretIcon());
   onUserClick(caret, event => {
-    if (listRunPending(view)) return;
+    if (refuseReloadedPress(view, event.detail === 0) || listRunPending(view)) return;
     dismissFailureNotice();
-    if (chrome.runtime.id === undefined) {
-      closeNotePopover({ restoreFocus: false });
-      publishFailureNotice({
-        identity: drawingIdentityOn(view, pageTargetOfUrl(location.href)),
-        failure: { failure_code: 'extension_reloaded', command_not_sent: true },
-        keyboard: event.detail === 0,
-      });
-      return;
-    }
     toggleNotePopover(view);
   });
   return caret;
@@ -1036,7 +1047,7 @@ function noteCaretIcon() {
 }
 
 function toggleNotePopover(view) {
-  if (listRunPending(view) || splitButtonRuns.phaseOf(phaseIdentity(view, pageTargetOfUrl(location.href))) === 'busy') return;
+  if (listRunPending(view) || splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href))) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
@@ -1178,7 +1189,7 @@ function refuseControlCharacterInsert(popover, event, original) {
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
 function submitNote(popover, keyboard) {
-  if (listRunPending(popover.view)) return;
+  if (refuseReloadedPress(popover.view, keyboard, popover) || listRunPending(popover.view)) return;
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
@@ -1218,7 +1229,7 @@ function showNoteStatus(popover, message, problem) {
 // this popover's own note is on its way
 function syncNoteSend(popover) {
   const off = popover.sending || listRunPending(popover.view) || popover.input.value === ''
-    || splitButtonRuns.phaseOf(phaseIdentity(popover.view, pageTargetOfUrl(location.href))) === 'busy';
+    || splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy';
   popover.send.disabled = off;
 }
 
