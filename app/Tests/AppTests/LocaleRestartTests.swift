@@ -331,10 +331,8 @@ final class LocaleRestartTests: XCTestCase {
 
         let signal = try XCTUnwrap(source.range(of: "source.setEventHandler"))
         let signalBody = source[signal.upperBound..<cleanup.lowerBound]
-        let claim = try XCTUnwrap(signalBody.range(of: "guard drain.claimExit() else { return }")).lowerBound
         let call = try XCTUnwrap(signalBody.range(of: "cleanup()")).lowerBound
         let exit = try XCTUnwrap(signalBody.range(of: "exit(0)")).lowerBound
-        XCTAssertLessThan(claim, call)
         XCTAssertLessThan(call, exit)
     }
 

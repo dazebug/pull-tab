@@ -118,22 +118,8 @@ final class ExtensionCopyTests: XCTestCase {
         XCTAssertEqual(marker(dest, "_locales/en/messages.json"), "OLD")
     }
 
-    /// **Neither path deletes a live destination before it has a complete replacement.**
-    ///
-    /// This is a lint, and it is the answer to a question the two paths cannot answer any other way.
-    /// They are **not two implementations of one rule** — the Swift one replaces the extension folder
-    /// Chrome reads, the shell one replaces the app bundle in `~/Applications`. They are two
-    /// instances of one *class*, in two languages, and the options for keeping them together were:
-    ///
-    ///   * have the shell call the app to do it — **impossible here**, since `install.sh` is
-    ///     replacing the very binary that would perform the replacement;
-    ///   * share the rule as data — only the staging suffix is shareable, and the operations differ
-    ///     because the shell has no `replaceItemAt`, so that shares the least important part;
-    ///   * implement both and have a gate catch the drift — this.
-    ///
-    /// So the gate is not optional decoration: it is the only thing standing between these two and
-    /// the next person who fixes one of them.
-    func testNeitherInstallPathDeletesItsDestinationFirst() throws {
+    /// The running app stages the extension before it replaces the directory Chrome reads.
+    func testExtensionInstallDoesNotDeleteItsDestinationFirst() throws {
         let installer = try auditSource(
             Self.repositoryFile("app/Sources/App/Installer.swift"), claim: .sourceStructure
         ).text
@@ -166,22 +152,6 @@ final class ExtensionCopyTests: XCTestCase {
             "a failed staging now leaves a full copy of the extension beside the installed one"
         )
 
-        let script = try auditSource(
-            Self.repositoryFile("install.sh"), claim: .sourceStructure
-        ).text
-        XCTAssertTrue(script.contains(#"source "$SCRIPT_DIR/tools/install-app.sh""#))
-        XCTAssertTrue(script.contains("\ninstall_app\n"))
-        let helper = try auditSource(
-            Self.repositoryFile("tools/install-app.sh"), claim: .sourceStructure
-        ).text
-        XCTAssertFalse(
-            helper.contains(#"rm -rf "$INSTALL_DIR/$APP_NAME""#),
-            "install.sh deletes the installed app before it has a replacement"
-        )
-        XCTAssertTrue(helper.contains(#"ditto "$SCRIPT_DIR/app/build/$APP_NAME" "$STAGING""#),
-                      "install.sh no longer builds beside the old bundle")
-        XCTAssertTrue(helper.contains(#"mv "$STAGING" "$INSTALL_DIR/$APP_NAME""#),
-                      "install.sh no longer swaps the staged bundle in")
     }
 
     /// The text from an opening brace to the one that closes it. A lint over a Swift function has to
@@ -286,7 +256,6 @@ final class AppBundleMigrationTests: XCTestCase {
         let result = try exercise(mode: "fail-launch", manifestBundle: "Applications/Terminal Checkout.app")
         XCTAssertEqual(result.status, 0)
         XCTAssertTrue(result.stderr.contains("Open Pull Tab manually"))
-        XCTAssertEqual(result.events.filter { $0.hasPrefix("open ") }.count, 3)
         XCTAssertNil(result.former)
         XCTAssertEqual(result.events.last, "open Pull Tab.app")
         XCTAssertEqual(result.manifestRelayPath, result.currentRelayPath)

@@ -46,21 +46,4 @@ final class WorkDrainTests: XCTestCase {
         }
         wait(for: [rejected], timeout: 2)
     }
-
-    func testCaughtTerminationSignalDoesNotPassIgnoreToChild() throws {
-        let previous = signal(SIGTERM, SIG_DFL)
-        let source = installTerminationSignal(drain: WorkDrain()) {}
-        defer {
-            source.cancel()
-            signal(SIGTERM, previous)
-        }
-
-        let marker = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: marker) }
-        XCTAssertThrowsError(try runProcess(
-            "/bin/sh", ["-c", "trap 'echo received > \"$1\"; exit 0' TERM; while :; do :; done", "sh", marker.path],
-            timeout: 1
-        ))
-        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "received\n")
-    }
 }

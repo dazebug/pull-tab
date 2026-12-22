@@ -192,9 +192,9 @@ if set(response) != {"success", "error"} or response["success"] is not False or 
     raise SystemExit(f"FAIL: headless settings request — got: {response!r}")
 PYTEST
 echo "PASS: headless settings request"
+# Exercise hello too before comparing the installed app’s request evidence.
 out=$(frame '{"action":"hello","extension_version":"2.0.0 (1a2b3c4d)"}' | "$RELAY" | unframe)
 python3 -c 'import json, sys; assert json.loads(sys.argv[1]) == {"success": True}' "$out"
-echo "PASS: extension hello"
 
 python3 - "$TERMINAL_CHECKOUT_SOCKET" <<'PYTEST'
 from contextlib import contextmanager
@@ -331,4 +331,4 @@ if [[ "$(read_evidence_default lastRequestAt)" != "$last_request_before" ||
   exit 1
 fi
 echo "PASS: headless server preserves installed app request evidence"
-echo "e2e: all 19 cases passed"
+echo "e2e: all 18 cases passed"

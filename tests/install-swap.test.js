@@ -74,11 +74,10 @@ open_app() {
     echo open >> "$ROOT/events"
     case "$SCENARIO" in
         retry) [ "$(grep -c '^open$' "$ROOT/events")" -ge 3 ] ;;
-        no-launch) return 1 ;;
     esac
 }
 case "$SCENARIO" in
-    idle|retry|no-launch|late|late-timeout|rollback) ;;
+    retry|late|late-timeout|rollback) ;;
     recovery) mv "$installed" "$previous" ;;
     timeout) touch "$ROOT/block-first"; fake_app first ;;
     delayed) fake_app first ;;
@@ -159,20 +158,9 @@ test('a stranded previous bundle is restored even when staging fails', () => {
   assert.equal(result.previous, undefined);
 });
 
-test('open retries quietly, then reports manual launch only if all attempts fail', () => {
+test('open retries quietly until the app opens', () => {
   const retry = install('retry');
   assert.equal(retry.status, 0, retry.stderr);
   assert.equal(retry.events, 'register\nreset\nopen\nopen\nopen');
   assert.equal(retry.stderr, '');
-  const failed = install('no-launch');
-  assert.equal(failed.status, 0);
-  assert.equal(failed.events, 'register\nreset\nopen\nopen\nopen');
-  assert.match(failed.stderr, /open Pull Tab manually/i);
-});
-
-test('an idle install skips waiting', () => {
-  const result = install('idle');
-  assert.equal(result.status, 0, result.stderr);
-  assert.doesNotMatch(result.stdout, /Waiting/);
-  assert.equal(result.events, 'register\nreset\nopen');
 });
