@@ -252,7 +252,6 @@ function sameListRows(previousRows, currentRows) {
 
 function createOwnedListCheckbox(row, checked) {
   const checkbox = document.createElement('input');
-  applyElementLanguage(checkbox);
   checkbox.type = 'checkbox';
   checkbox.className = OWNED_LIST_CHECKBOX_CLASS;
   checkbox.checked = checked;
@@ -560,7 +559,7 @@ function paintListResults(rows) {
   const run = currentListRun();
   if (!run?.copy) return;
   const firstPaint = !Object.hasOwn(run, 'summary');
-  let hasBadge = false;
+  const attachedKeys = new Set();
   for (const row of rows) {
     const result = run.byKey.get(row.key);
     const existing = row.element.querySelector(`.${LIST_RESULT_BADGE_CLASS}`);
@@ -571,13 +570,10 @@ function paintListResults(rows) {
       badge = createListBatchResultBadge(result, run.copy.showRowReason);
       listResultAnchor(row).insertAdjacentElement('afterend', badge);
     }
-    hasBadge ||= badge.isConnected;
+    if (badge.isConnected) attachedKeys.add(row.key);
   }
-  if (run.copy.opened && hasBadge && run.summary?.isConnected) {
-    run.summary.remove();
-    run.summary = null;
-  }
-  if ((!run.copy.opened || (!hasBadge && run.summary !== null)) && !run.summary?.isConnected) {
+  const allBadges = attachedKeys.size > 0 && attachedKeys.size === run.byKey.size;
+  if ((!run.copy.opened || run.summary || (firstPaint && !allBadges)) && !run.summary?.isConnected) {
     const anchor = listSummaryAnchor(rows);
     if (anchor) {
       const summary = createListSummary(run, run.copy);
@@ -585,7 +581,7 @@ function paintListResults(rows) {
       if (summary.isConnected) run.summary = summary;
     }
   }
-  if (firstPaint && (hasBadge || run.summary?.isConnected)) {
+  if (firstPaint && (allBadges || run.summary?.isConnected)) {
     run.summary ??= null; // An all-opened run paints rows and speaks without a summary.
     announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
   }
@@ -737,6 +733,7 @@ function createOptionsCan(kind) {
   const identity = `options:${kind}`;
   can.type = 'button';
   can.className = 'terminal-options-can';
+  applyElementLanguage(can);
   can.setAttribute('aria-label', canName);
   const icon = createCanIcon(document);
   icon.setAttribute('aria-hidden', 'true');
@@ -764,7 +761,6 @@ function createOptionsCan(kind) {
 
 function createButtonGroup(kind, buttons) {
   const group = document.createElement('span');
-  applyElementLanguage(group);
   group.className = 'terminal-button-group';
   group.dataset.kind = kind;
   group.setAttribute('role', 'group');
@@ -774,6 +770,7 @@ function createButtonGroup(kind, buttons) {
   if (kind === 'pr-list' || kind === 'issue-list') {
     const count = document.createElement('span');
     count.className = 'terminal-list-selection-count';
+    applyElementLanguage(count);
     count.setAttribute('role', 'status');
     count.setAttribute('aria-live', 'polite');
     group.append(count);
@@ -793,6 +790,9 @@ function createCommandButton(config, index, kind) {
   if (action === LIST_BATCH_ACTION) button.dataset.listKind = kind;
   const buttonName = isTextFace(face) ? face : config.label || face;
   button.setAttribute('aria-label', buttonName);
+  if (BUTTON_KINDS[kind].presets.some(preset => preset.name === buttonName || preset.face === buttonName)) {
+    applyElementLanguage(button);
+  }
 
   const faceNode = document.createElement('span');
   faceNode.className = 'terminal-command-face';
@@ -919,7 +919,11 @@ function paintSplitButton(view) {
 // The user's own label, or — while the marker of a run refused before it sent is up — why it was refused.
 // The only refusal a run keeps today is a list selection the batch cannot take.
 function splitButtonTooltip(view, reason) {
-  return reason ? listSelectionNoticeText(reason) : view.label;
+  if (reason) return listSelectionNoticeText(reason);
+  const { kind, face, label } = view;
+  if (!isTextFace(face)) return label;
+  if (kind !== 'repo') return label || face;
+  return label && label !== face ? `${face}\n${label}` : face;
 }
 
 // Every drawing on screen, and the open popover's send button, take up whatever the runs hold now
@@ -1054,6 +1058,7 @@ function createNoteCaret(view) {
   const caret = document.createElement('button');
   caret.type = 'button';
   caret.className = NOTE_CARET_CLASS;
+  applyElementLanguage(caret);
   caret.title = tr('ext.claudeNote.caret');
   caret.setAttribute('aria-label', tr('ext.claudeNote.caret'));
   caret.setAttribute('aria-haspopup', 'dialog');
@@ -1183,6 +1188,7 @@ function noteBeforeList(inputs) {
   const list = document.createElement('ol');
   list.setAttribute('aria-labelledby', NOTE_BEFORE_LABEL_ID);
   list.className = 'terminal-note-before-list';
+  list.lang = '';
   for (const input of inputs) {
     const item = document.createElement('li');
     item.textContent = input;
@@ -1649,6 +1655,7 @@ function appendRawFailure(container, text) {
   if (!text) return;
   const detail = document.createElement('small');
   detail.className = 'terminal-failure-raw';
+  detail.lang = '';
   detail.textContent = text;
   container.append(detail);
 }

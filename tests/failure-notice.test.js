@@ -1666,28 +1666,31 @@ test('returning to a sending search closes the note without discarding its draft
   assert.equal(run('notePopover.input.value'), 'draft');
 });
 
-test('every Pull Tab root mounted in the page declares the catalogue language', async () => {
-  const { run, context, body, summaryAnchor, finish, Element } = listPage();
-  const host = new Element('main');
-  const group = run("createButtonGroup('pr-list', [{config:{face:'Run',command:'claude'},index:0}])");
-  host.append(group);
+test('catalogue language marks translated controls and leaves user and GitHub text unmarked', async () => {
+  const { run, context, summaryAnchor, finish } = listPage();
+  const group = run(`createButtonGroup('pr-list', [
+    {config:{face:'User text', command:'claude', claudeInputs:['!stored input']},index:0},
+    {config:BUTTON_KINDS['pr-list'].defaults[0],index:1},
+  ])`);
+  const [can, custom, preset, count] = group.children;
   const row = context.rows[0];
-  row.element.insertBefore = node => row.element.append(node);
+  let checkbox;
+  row.title = 'GitHub title';
+  row.element.insertBefore = node => { checkbox = node; };
   run('createOwnedListCheckbox(rows[0], false)');
   await finish();
-  host.append(summaryAnchor.summary);
-  for (const entry of context.rows) {
-    entry.element.append(entry.anchor.badge);
-    host.append(entry.element);
-  }
-  const [can, split] = group.children;
   can.events.focus();
-  split.children[1].events.click(trustedClick);
-  // Keep the notice and note as independent roots in the fixture.
-  run("showFailureNotice('options:pr-list', { failure_code:'options_unavailable' }, false)");
-  const roots = [...new Set([...body.children, ...host.children.flatMap(node => node.tag === 'li' ? node.children : [node])])].filter(node => node?.isConnected);
-  assert.equal(roots.length, 10);
-  for (const root of roots) assert.equal(root.lang, 'en', root.className);
+  custom.children[1].events.click(trustedClick);
+  const note = run('notePopover.root');
+  run("showFailureNotice('options:pr-list', { error:'Raw message' }, false)");
+  const notice = run('failureNotice.root');
+  const translated = [can, count, custom.children[1], preset.children[0], run('canTooltip.tip'), note,
+    notice, summaryAnchor.summary, row.anchor.badge, run('failureAnnouncement'), run('phaseAnnouncement')];
+  for (const element of translated) assert.equal(element.lang, 'en', element.className);
+  for (const element of [group, checkbox, custom.children[0]]) assert.equal(element.lang, undefined, element.className);
+  assert.equal(checkbox.attributes['aria-label'], 'GitHub title');
+  assert.equal(note.children[0].children[1].lang, '');
+  assert.equal(notice.children[1].children.find(node => node.tag === 'small').lang, '');
 });
 
 test('an insertion resumed after a page move does not draw into the old header', async () => {
@@ -1721,4 +1724,59 @@ test('an all-opened run already shown on rows does not gain a summary when they 
   run('paintListResults(rows)');
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children'), spoken);
+});
+
+test('an all-opened summary records missing rows at first paint and survives their return', async () => {
+  for (const initial of [1, 0, 2]) {
+    const { run, context, row, summaryAnchor } = listPage();
+    const search = context.location.href;
+    const original = context.rows.map(entry => entry.key);
+    let reply;
+    context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+    const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    reply({ success: true, itemKeys: original, batch: { success: true, items: [{ success:true }, { success:true }] } });
+    await pending;
+    const returned = original.map((key, i) => row(key, String(i + 7)));
+    context.rows = returned.slice(0, initial);
+    context.location.href = search;
+    run('onUrlChange(); paintListResults(rows)');
+    const summary = summaryAnchor.summary;
+    assert.equal(Boolean(summary?.isConnected), initial < 2, String(initial));
+    if (summary) assert.match(summary.textContent, /2 opened/);
+    const spoken = run('failureAnnouncement.children');
+    assert.match(run('failureAnnouncement.textContent'), /2 opened/);
+    for (let count = initial + 1; count <= 2; count++) {
+      context.rows = returned.slice(0, count);
+      run('paintListResults(rows)');
+      assert.ok(summary.isConnected);
+      assert.equal(summaryAnchor.summary, summary);
+      assert.equal(run('failureAnnouncement.children'), spoken);
+    }
+    assert.ok(returned.every(entry => entry.anchor.badge?.isConnected));
+    if (summary) {
+      summary.remove();
+      run('paintListResults(rows)');
+      assert.notEqual(summaryAnchor.summary, summary);
+      assert.ok(summaryAnchor.summary.isConnected);
+      assert.equal(run('failureAnnouncement.children'), spoken);
+    }
+  }
+});
+
+test('repository text tooltips show the full face and other text tooltips fall back to it', () => {
+  const { run, context } = page();
+  for (const [kind, face, label, tooltip] of [
+    ['repo', 'A long command name (1)', 'Run tests', 'A long command name (1)\nRun tests'],
+    ['repo', 'Open', 'Open', 'Open'],
+    ['repo', 'Open', '', 'Open'],
+    ['issue', 'Open', '', 'Open'],
+    ['pr', 'Open', 'Description', 'Description'],
+    ['repo', '📂', 'Description', 'Description'],
+  ]) {
+    context.config = { face, label, command: 'echo ok' };
+    assert.equal(run(`createCommandButton(config, 0, '${kind}').title`), tooltip);
+  }
 });

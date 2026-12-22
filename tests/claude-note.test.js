@@ -571,7 +571,7 @@ test("a split button's tooltip is painted from its run like the rest of it, and 
   const source = content();
   const paint = bodyOf(source, 'function paintSplitButton(');
   assert.ok(paint.includes('view.body.title = splitButtonTooltip(view, phase && splitButtonRuns.reasonOf(onScreen));'), 'the tooltip is not painted from the run on screen');
-  assert.match(bodyOf(source, 'function splitButtonTooltip('), /return reason \? listSelectionNoticeText\(reason\) : view\.label;/);
+  assert.match(bodyOf(source, 'function splitButtonTooltip('), /if \(reason\) return listSelectionNoticeText\(reason\);/);
   // Every tooltip this script writes, by receiver: a split button body's only in the paint
   const receivers = [...source.matchAll(/([\w.]+)\.title\s*=(?!=)/g)].map(match => match[1]);
   assert.deepEqual(receivers.sort(), ['badge', 'caret', 'checkbox', 'view.body'], 'a tooltip is written outside the paint');
