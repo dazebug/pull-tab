@@ -704,15 +704,32 @@ function findButtonGroup(kind) {
 }
 
 const optionsCanAnchors = new Map();
-let nameTip = null;
+const nameTipSources = new WeakMap();
+const nameTip = { anchor: null, tip: null, hovered: null, suppressed: false };
 
-function hideNameTip(anchor) {
-  if (!nameTip || (anchor && anchor !== nameTip.anchor)) return;
-  nameTip.tip.remove();
-  nameTip = null;
+function hideNameTip() {
+  nameTip.tip?.remove();
+  nameTip.anchor = nameTip.tip = null;
 }
 
-function showNameTip(anchor, name) {
+function dismissNameTip() {
+  nameTip.suppressed = true;
+  nameTip.hovered = null;
+  hideNameTip();
+}
+
+function updateNameTip() {
+  const anchor = nameTip.hovered || document.activeElement;
+  const source = nameTipSources.get(anchor);
+  const name = !nameTip.suppressed && anchor?.isConnected && source?.();
+  if (!name) {
+    hideNameTip();
+    return;
+  }
+  if (nameTip.anchor === anchor && nameTip.tip.textContent === name) {
+    positionNameTip(nameTip);
+    return;
+  }
   hideNameTip();
   const tip = document.createElement('span');
   if (anchor.lang) tip.lang = anchor.lang;
@@ -720,8 +737,17 @@ function showNameTip(anchor, name) {
   tip.setAttribute('aria-hidden', 'true');
   tip.textContent = name;
   document.body.append(tip);
-  nameTip = { anchor, tip };
+  Object.assign(nameTip, { anchor, tip });
   positionNameTip(nameTip);
+}
+
+function registerNameTip(anchor, readName) {
+  nameTipSources.set(anchor, readName);
+  anchor.addEventListener('focus', () => {
+    nameTip.suppressed = false;
+    updateNameTip();
+  });
+  anchor.addEventListener('blur', updateNameTip);
 }
 
 function positionNameTip({ anchor, tip }) {
@@ -743,10 +769,18 @@ function createOptionsCan(kind) {
   icon.setAttribute('aria-hidden', 'true');
   can.append(icon);
   optionsCanAnchors.set(identity, can);
-  for (const event of ['mouseenter', 'focus']) can.addEventListener(event, () => showNameTip(can, canName));
-  for (const event of ['mouseleave', 'blur']) can.addEventListener(event, () => hideNameTip(can));
+  registerNameTip(can, () => canName);
+  can.addEventListener('mouseenter', () => {
+    nameTip.hovered = can;
+    nameTip.suppressed = false;
+    updateNameTip();
+  });
+  can.addEventListener('mouseleave', () => {
+    if (nameTip.hovered === can) nameTip.hovered = null;
+    updateNameTip();
+  });
   onUserClick(can, async event => {
-    hideNameTip();
+    dismissNameTip();
     closeNotePopover({ restoreFocus: false, showPending: false });
     dismissFailureNotice();
     const generation = pageGeneration;
@@ -799,10 +833,8 @@ function createCommandButton(config, index, kind) {
   const faceNode = document.createElement('span');
   faceNode.className = 'terminal-command-face';
   faceNode.textContent = face;
-  button.addEventListener('focus', () => {
-    if (button.matches(':focus-visible') && faceNode.scrollWidth > faceNode.clientWidth) showNameTip(button, face);
-  });
-  button.addEventListener('blur', () => hideNameTip(button));
+  registerNameTip(button, () =>
+    button.matches(':focus-visible') && faceNode.scrollWidth > faceNode.clientWidth ? face : null);
   const phaseNode = document.createElement('span');
   phaseNode.className = 'terminal-command-phase';
   phaseNode.setAttribute('aria-hidden', 'true');
@@ -958,8 +990,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const run = splitButtonRun(view, target, note, selected);
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  hideNameTip();
-  const announcePhase = message => announceButtonPhase(token, `${view.body.getAttribute('aria-label')}: ${message}`);
+  dismissNameTip();
+  const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
   let settled = false;
   try {
@@ -1447,7 +1479,7 @@ async function insertButtons() {
   if (failureAnnouncement.parentNode !== document.body) document.body.append(failureAnnouncement);
   if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
   forgetDetachedSplitButtons();
-  if (nameTip && !nameTip.anchor.isConnected) hideNameTip();
+  if (nameTip.anchor && !nameTip.anchor.isConnected) dismissNameTip();
   for (const [identity, can] of optionsCanAnchors) if (!can.isConnected) optionsCanAnchors.delete(identity);
   const target = pageTargetOfUrl(location.href);
   if (!target) return false;
@@ -1508,7 +1540,7 @@ function removeInsertedButtons() {
 // A no-op while the URL has not moved, so being asked often costs nothing.
 function onUrlChange() {
   if (location.href === lastUrl) return;
-  hideNameTip();
+  dismissNameTip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     closeNotePopover({ restoreFocus: false, showPending: false });
     const departing = pageURLIdentity(lastUrl);
@@ -1793,27 +1825,39 @@ function installFailureAnnouncement() {
 
 installFailureAnnouncement();
 const phaseAnnouncement = document.createElement('div');
-applyElementLanguage(phaseAnnouncement);
 phaseAnnouncement.className = 'terminal-live-region';
 phaseAnnouncement.setAttribute('role', 'status');
 document.body.append(phaseAnnouncement);
 
 let phaseAnnouncementToken = null;
 
-function announceButtonPhase(token, message) {
+function announceButtonPhase(token, message, button) {
   phaseAnnouncementToken = token;
   if (phaseAnnouncement.parentNode !== document.body) document.body.append(phaseAnnouncement);
-  if (phaseAnnouncement.textContent !== message) phaseAnnouncement.textContent = message;
+  if (!message) {
+    phaseAnnouncement.replaceChildren();
+    return;
+  }
+  const name = document.createElement('span');
+  name.textContent = `${button.getAttribute('aria-label')}: `;
+  if (button.lang) name.lang = button.lang;
+  const copy = document.createElement('span');
+  copy.textContent = message;
+  applyElementLanguage(copy);
+  phaseAnnouncement.replaceChildren(name, copy);
 }
 
 window.addEventListener('scroll', () => {
-  if (nameTip && nameTip.anchor === document.activeElement) positionNameTip(nameTip);
-  else hideNameTip();
+  nameTip.hovered = null;
+  updateNameTip();
 }, true);
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') hideNameTip();
+  if (event.key === 'Escape') dismissNameTip();
 }, true);
-window.addEventListener('resize', () => placeFailureNotice());
+window.addEventListener('resize', () => {
+  updateNameTip();
+  placeFailureNotice();
+});
 document.addEventListener('keydown', event => {
   if (failureNotice && event.key === 'Escape' && !event.isComposing) {
     event.stopPropagation();

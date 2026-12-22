@@ -976,9 +976,11 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     assert.equal(groups.length, 1, kind);
     assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
     const [can] = groups[0].children;
+    context.document.activeElement = can;
     can.events.focus();
     const tip = run('nameTip.tip');
     assert.equal(tip.attributes['aria-hidden'], 'true');
+    context.document.activeElement = context.document.body;
     can.events.blur();
     assert.equal(tip.isConnected, false);
     can.events.mouseenter();
@@ -1022,7 +1024,7 @@ test('the can tooltip dismisses on Escape, scrolling and anchor removal', async 
     const tip = run('nameTip.tip');
     await dismiss();
     assert.equal(tip.isConnected, false);
-    assert.equal(run('nameTip'), null);
+    assert.equal(run('nameTip.tip'), null);
   }
 });
 
@@ -1699,13 +1701,14 @@ test('catalogue language marks translated controls and leaves user and GitHub te
   row.element.insertBefore = node => { checkbox = node; };
   run('createOwnedListCheckbox(rows[0], false)');
   await finish();
+  context.document.activeElement = can;
   can.events.focus();
   custom.children[1].events.click(trustedClick);
   const note = run('notePopover.root');
   run("showFailureNotice('options:pr-list', { error:'Raw message' }, false)");
   const notice = run('failureNotice.root');
   const translated = [can, count, custom.children[1], preset.children[0], run('nameTip.tip'), note,
-    notice, summaryAnchor.summary, row.anchor.badge, run('failureAnnouncement'), run('phaseAnnouncement')];
+    notice, summaryAnchor.summary, row.anchor.badge, run('failureAnnouncement')];
   for (const element of translated) assert.equal(element.lang, 'en', element.className);
   for (const element of [group, checkbox, custom.children[0]]) assert.equal(element.lang, undefined, element.className);
   assert.equal(checkbox.attributes['aria-label'], 'GitHub title');
@@ -1803,11 +1806,12 @@ test('command language follows the accessible name', () => {
 
 test('only clipped keyboard-focused command names show a tip, which closes on execution', async () => {
   for (const [keyboard, clipped] of [[true, true], [true, false], [false, true]]) {
-    const { run } = page(async () => ({ success: true }));
+    const { run, context } = page(async () => ({ success: true }));
     const button = run("createCommandButton({face:'Full command name',command:'echo ok'},0,'pr')");
     button.matches = selector => selector === ':focus-visible' && keyboard;
     button.children[0].scrollWidth = 100;
     button.children[0].clientWidth = clipped ? 50 : 100;
+    context.document.activeElement = button;
     button.events.focus?.();
     const tip = run('nameTip?.tip');
     assert.equal(tip?.textContent, keyboard && clipped ? 'Full command name' : undefined);
@@ -1853,5 +1857,73 @@ test('repository text tooltips show the full face and other text tooltips fall b
   ]) {
     context.config = { face, label, command: 'echo ok' };
     assert.equal(run(`createCommandButton(config, 0, '${kind}').title`), tooltip);
+  }
+});
+
+test('name tips follow resizing and hover priority without reviving after dismissal', async () => {
+  const { run, context, windowEvents, documentEvents } = page(async () => ({ success: true }));
+  const button = run("createCommandButton({face:'Long name',command:'echo ok'},0,'pr')");
+  const can = run("createOptionsCan('pr')");
+  const face = button.children[0];
+  button.matches = () => true;
+  face.scrollWidth = face.clientWidth = 100;
+  context.document.activeElement = button;
+  button.events.focus();
+  const dispatch = event => windowEvents[event].forEach(listener => listener({}));
+  const tip = () => run('nameTip?.tip ?? null');
+  assert.equal(tip(), null);
+  face.clientWidth = 50;
+  dispatch('resize');
+  const shown = tip();
+  assert.equal(shown?.textContent, 'Long name');
+  button.getBoundingClientRect = () => ({ left: 80, top: 120, bottom: 148 });
+  dispatch('resize');
+  assert.equal(tip(), shown);
+  assert.equal(shown.style.left, '80px');
+  assert.equal(shown.style.top, '86px');
+  face.clientWidth = 100;
+  dispatch('resize');
+  assert.equal(tip(), null);
+  face.clientWidth = 50;
+  dispatch('resize');
+  can.events.mouseenter();
+  assert.equal(tip().textContent, can.getAttribute('aria-label'));
+  can.events.mouseleave();
+  assert.equal(tip().textContent, 'Long name');
+
+  documentEvents.keydown.forEach(listener => listener({ key: 'Escape' }));
+  for (const event of ['resize', 'scroll']) dispatch(event);
+  assert.equal(tip(), null);
+  context.document.activeElement = context.document.body;
+  button.events.blur();
+  context.document.activeElement = button;
+  button.events.focus();
+  assert.ok(tip());
+  await button.events.click(trustedPress);
+  for (const event of ['resize', 'scroll']) dispatch(event);
+  assert.equal(tip(), null);
+});
+
+test('identical completions replace announcement nodes and language follows each part', async () => {
+  const replies = [];
+  const { run, context } = page(() => new Promise(resolve => replies.push(resolve)));
+  for (const localized of [false, true]) {
+    context.config = localized ? run('BUTTON_KINDS.pr.defaults[0]') : { face: 'Custom name', command: 'echo ok' };
+    const first = run(`createCommandButton(config, ${localized ? 2 : 0}, 'pr')`).events.click(trustedPress);
+    const second = run(`createCommandButton(config, ${localized ? 3 : 1}, 'pr')`).events.click(trustedPress);
+    replies.shift()({ success: true });
+    await first;
+    const region = run('phaseAnnouncement');
+    const text = region.textContent;
+    const [name, message] = region.children;
+    replies.shift()({ success: true });
+    await second;
+    assert.equal(region.textContent, text);
+    assert.ok(name && message);
+    assert.notEqual(region.children[0], name);
+    assert.notEqual(region.children[1], message);
+    assert.equal(region.lang, undefined);
+    assert.equal(name.lang, localized ? 'en' : undefined);
+    assert.equal(message.lang, 'en');
   }
 });
