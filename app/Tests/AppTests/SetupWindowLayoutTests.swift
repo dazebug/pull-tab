@@ -703,6 +703,46 @@ final class SetupWindowLayoutTests: XCTestCase {
         }
     }
 
+    func testSlackTerminalFailuresLoseTheirActionsWhenTheTerminalChanges() throws {
+        let savedActivation = Settings.tabActivation
+        defer { Settings.tabActivation = savedActivation }
+        Settings.tabActivation = .background
+        PermissionChecker.cmuxSocketStatusProvider = { _ in .denied }
+        let oldFailure = TerminalError.backgroundNeedsARunningTerminal("WezTerm")
+        let controller = makeController(.wezterm, slackFailure: oldFailure)
+        let window = try XCTUnwrap(controller.window)
+        let panel = controller.sharedPanelForTesting
+
+        func failureBlock(_ error: Error) throws -> SetupWindowProblemBlockView {
+            try XCTUnwrap(panel.problemBlockViews.first {
+                $0.problem.copy == .slackThreadRequestFailed &&
+                    $0.problem.detail == slackThreadRequestErrorMessage(error)
+            })
+        }
+
+        XCTAssertTrue(try failureBlock(oldFailure).actionButtons.contains { !$0.isHidden })
+        controller.selectTerminalForTesting(.cmux)
+        controller.presentSlackThreadRequestFailure(TerminalError.cmuxSocketDenied)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(try failureBlock(oldFailure).actionButtons.contains { !$0.isHidden })
+        let cmux = try XCTUnwrap(panel.problemBlockViews.first { $0.problem.copy == .cmuxAccessDenied(.stable) })
+        XCTAssertTrue(try XCTUnwrap(cmux.actionButtons.first { !$0.isHidden }).isPrimary)
+
+        controller.selectTerminalForTesting(.wezterm)
+        let fallback = NSError(domain: "Terminal failure", code: 1)
+        controller.presentSlackThreadRequestFailure(fallback)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let button = try XCTUnwrap(failureBlock(fallback).actionButtons.first { !$0.isHidden })
+        XCTAssertEqual(button.title, localized("app.setup.action.openTerminalSettings"))
+        controller.selectTerminalForTesting(.iterm)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(try failureBlock(fallback).actionButtons.contains { !$0.isHidden })
+
+        controller.selectTerminalForTesting(.wezterm)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertTrue(try failureBlock(fallback).actionButtons.contains { !$0.isHidden })
+    }
+
     func testSlackFailureActionsMatchEachReasonAndFocusTheirOwnField() throws {
         let savedFolder = Settings.slackThreadWorkDirectory
         defer { Settings.slackThreadWorkDirectory = savedFolder }
