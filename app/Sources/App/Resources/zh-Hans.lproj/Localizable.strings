@@ -100,6 +100,7 @@
 "app.setup.install.github.completeTitle" = "已收到第一条 GitHub 请求";
 "app.setup.install.github.pending" = "安装后，请在 GitHub 拉取请求页面点击 Pull Tab 按钮。请求到达应用后即可确认连接。";
 "app.setup.install.github.pendingTitle" = "在 GitHub 拉取请求页面点击一次按钮";
+"app.setup.install.step.done" = "已完成";
 "app.setup.install.nativeHost.complete" = "应用每次启动时都会检查并修复此注册。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host 尚未注册。应用会在启动时检查并修复，但这次未能完成。";
 "app.setup.install.nativeHost.problem.wrongExtensionID" = "Native Host 指向了不同的扩展程序 ID。应用会在启动时检查并修复，但这次未能完成。";

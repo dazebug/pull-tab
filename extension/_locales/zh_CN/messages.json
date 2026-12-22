@@ -254,7 +254,7 @@
     "message": "<code>!</code> 行会被键入 claude 的 shell 模式，因此它们真的作为命令运行 — 连续的几条会以 <code>;</code> 连成一行输入，每条前面带一个横幅。在 Warp 上，这种键入需要辅助功能权限。如果列表里只有一条纯文本输入而没有别的，就完全跳过键入，直接成为 claude 的开场消息 — 这还要求命令以单独的 <code>claude</code> 结尾。"
   },
   "ext_field_claudeInputs_warn": {
-    "message": "⚠ 命令没有启动 claude，因此这些输入不会被传送"
+    "message": "命令没有启动 claude，因此这些输入不会被传送"
   },
   "ext_field_command": {
     "message": "command"
@@ -356,7 +356,7 @@
     "message": "应用所选项"
   },
   "ext_migration_badge": {
-    "message": "● 你保存的按钮早于当前预设 — 去查看"
+    "message": "你保存的按钮早于当前预设 — 去查看"
   },
   "ext_d_editor_title": {
     "message": "编辑按钮"
@@ -714,7 +714,7 @@
     "message": "设置已保存。此后所做的更改尚未保存。"
   },
   "ext_status_unsaved": {
-    "message": "● 未保存的更改"
+    "message": "未保存的更改"
   },
   "ext_table_mainBranch": {
     "message": "main 分支"

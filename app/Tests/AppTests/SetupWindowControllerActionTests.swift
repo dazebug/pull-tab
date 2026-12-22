@@ -75,6 +75,34 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(effects.openedURLs.count, 2)
     }
 
+    func testCmuxSocketDeniedTerminalTestResultFitsInEveryLocale() throws {
+        for locale in ["en", "ko", "ja", "zh-Hans", "zh-Hant"] {
+            AppLocalization.tagOverrideForTesting = locale
+            let effects = SetupWindowControllerEffectsStub()
+            let runnerReturned = expectation(description: "cmux test returned in \(locale)")
+            effects.terminalRunner = { _, _, _ in
+                defer { runnerReturned.fulfill() }
+                throw TerminalError.cmuxSocketDenied
+            }
+            let controller = makeController(.cmux, effects: effects.dependencies)
+            let window = try XCTUnwrap(controller.window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+
+            sendAction(controller.generalPaneForTesting.terminalTestButton)
+            wait(for: [runnerReturned], timeout: 2)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+
+            let text = localized("app.test.failed", localizedErrorMessage(TerminalError.cmuxSocketDenied))
+            let label = try XCTUnwrap(controller.generalPaneForTesting.wrappingStatusLabelsForTesting
+                .first { $0.stringValue == text }, locale)
+            let reference = NSTextField(frame: label.bounds)
+            reference.cell = try XCTUnwrap(label.cell?.copy() as? NSTextFieldCell)
+            reference.maximumNumberOfLines = 0
+            let required = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(reference), locale)
+            XCTAssertGreaterThanOrEqual(label.frame.height + 0.75, required, locale)
+        }
+    }
+
     func testTerminalTestResultStaysWithTestedTerminalWhenSelectionChangesAndOldRunFinishesLate() throws {
         let effects = SetupWindowControllerEffectsStub()
         let wezTermStarted = DispatchSemaphore(value: 0)

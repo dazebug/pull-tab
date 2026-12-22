@@ -187,8 +187,8 @@ final class SetupWindowGeneralCompressionTests: XCTestCase {
                     )
                 }
                 for frame in pane.statusDotFramesForTesting {
-                    XCTAssertEqual(frame.width, 8, accuracy: 0.5)
-                    XCTAssertEqual(frame.height, 8, accuracy: 0.5)
+                    XCTAssertEqual(frame.width, 12, accuracy: 0.5)
+                    XCTAssertEqual(frame.height, 12, accuracy: 0.5)
                 }
                 XCTAssertTrue(pane.statusDotsAreAccessibilityElementsForTesting.allSatisfy { !$0 })
             }

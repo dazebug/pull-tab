@@ -28,7 +28,7 @@ The status says that an extension request reached the app and gives its relative
 
 **Rejected — a pipeline strip and “normal” status.** The strip was read as a claim that the command had succeeded, which the request record cannot support.
 
-## Problems appear first and use a status dot
+## Problems appear first and use color and shape
 
 **Type:** decision
 **Status:** active
@@ -36,9 +36,9 @@ The status says that an extension request reached the app and gives its relative
 **Source:** user decisions (2026-10-03); PR #108; `app/Sources/App/SetupWindowPresentation.swift`, `app/Sources/App/SetupWindowSharedPanel.swift`, and `app/Sources/App/SetupWindowController.swift`
 **Revisit when:** problem ordering, opening-reason lifetime, or the shared problem area's placement changes
 
-The common problem area sits below the toolbar and before every pane. It lists the reason that opened the window first, newest first, then errors and warnings; a status dot before each title conveys severity. Opening reasons are not saved across app restarts because they describe the event that opened this window and would look current if shown on a later launch. Slack request failure clears when a later Slack request succeeds; a claude-input rejection clears when the window closes or its cause is resolved.
+The common problem area sits below the toolbar and before every pane. It lists the reason that opened the window first, newest first, then errors and warnings; a filled warning triangle or error circle before each title conveys severity together with text. Status glyphs start inside the text column, and wrapped lines align with the first line of text after the glyph. Opening reasons are not saved across app restarts because they describe the event that opened this window and would look current if shown on a later launch. Slack request failure clears when a later Slack request succeeds; a claude-input rejection clears when the window closes or its cause is resolved.
 
-**Rejected — a colored strip along a block edge.** The user said that treatment looked “AI-like”; filled surfaces, brightness and a status dot carry state instead.
+**Rejected — a colored strip along a block edge.** The user said that treatment looked “AI-like”; neutral surfaces and filled status symbols carry state instead.
 
 ## The repository base folder speaks only when unusable
 
@@ -72,6 +72,24 @@ The selected pane is temporary navigation context for the current app run, not a
 **Source:** user decisions (2026-10-03, 2026-12-22); PR #108; `app/Sources/App/SetupWindowGeneralPane.swift`, `app/Sources/App/SetupWindowController.swift`, and `app/Sources/App/SetupWindowPreviewView.swift`
 **Revisit when:** the user changes the icon treatment in the settings window
 
-The General toolbar item and General header use the app icon so its identity appears in the settings window; GitHub and Slack use SF Symbols. The preview prompt is green because the app icon had a green prompt when the window was designed. The orange can replaced that icon in December 2026 and the prompt color stayed. The artwork, and why the extension no longer takes its icons from the app icon, are in [product-name.md](product-name.md).
+The General toolbar item and General header use the app icon so its identity appears in the settings window; GitHub and Slack use SF Symbols. Preview prompts are neutral. The preview window lights use macOS colors because they depict macOS controls. The artwork, and why the extension no longer takes its icons from the app icon, are in [product-name.md](product-name.md).
 
 **Rejected — use a gear for General.** The user asked for the app identity to be more visible, so the app icon is used in the toolbar and header.
+
+## A single app action uses orange
+
+**Type:** decision
+**Status:** active
+**Source:** `app/Sources/App/SetupWindowSharedPanel.swift` and offscreen AppKit design review
+**Revisit when:** AppKit can preserve the primary colors in both window states
+
+The first visible error action takes priority over the first visible installation step action, which takes priority over the first visible warning action. Only the installation action takes Return while primary. The native bezel tint drew white text with insufficient contrast on orange. An attributed ink title improved the active window, but the native bezel turned gray in an inactive window. Drawing the primary bezel and title in a button cell preserves that treatment across both window states and keeps native sizing and interaction.
+
+## Segment selection has a persistent mark
+
+**Type:** decision
+**Status:** active
+**Source:** `app/Sources/App/Theme.swift` and offscreen AppKit design review
+**Revisit when:** native segment selection remains visible across active and inactive windows without the checkmark
+
+The selected segment uses the border tint and a checkmark. The selected palette fill made the selected segment darker than its track, while the outline tint gave white text only 4.24 contrast. The checkmark still identifies selection when AppKit grays the bezel in an inactive window. AppKit supplies the keyboard and accessibility selection behavior.

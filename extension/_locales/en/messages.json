@@ -254,7 +254,7 @@
     "message": "<code>!</code> lines are typed into claude's shell mode so they really run as commands — consecutive ones go in as a single line joined with <code>;</code>, each behind a banner. On Warp that typing needs the Accessibility permission. A single plain-text input, with nothing else in the list, skips typing entirely and becomes claude's opening message — that additionally needs the command to end in a bare <code>claude</code>."
   },
   "ext_field_claudeInputs_warn": {
-    "message": "⚠ The command doesn't start claude, so these inputs won't be delivered"
+    "message": "The command doesn't start claude, so these inputs won't be delivered"
   },
   "ext_field_command": {
     "message": "command"
@@ -356,7 +356,7 @@
     "message": "Apply selected"
   },
   "ext_migration_badge": {
-    "message": "● Your saved buttons predate the current presets — review"
+    "message": "Your saved buttons predate the current presets — review"
   },
   "ext_d_editor_title": {
     "message": "Edit button"
@@ -714,7 +714,7 @@
     "message": "Settings saved. Changes made since then are not saved yet."
   },
   "ext_status_unsaved": {
-    "message": "● Unsaved changes"
+    "message": "Unsaved changes"
   },
   "ext_table_mainBranch": {
     "message": "main branch"

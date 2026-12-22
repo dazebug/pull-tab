@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit fd167fe. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit 2ae14d3. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <b>🇹🇼 繁體中文</b> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -60,7 +60,7 @@ cd pull-tab
 
 設定視窗分為「一般」、「GitHub」與「Slack」三個工具列項目。共用的首次安裝指南會帶你完成 Native Host 註冊、在 Chrome 安裝擴充功能，以及從 GitHub 傳出第一個要求；之後可在「一般」重新開啟指南。
 
-1. **首次安裝**：按下綠色的[在 Chrome 中安裝]。應用程式會複製擴充功能資料夾路徑、開啟 `chrome://extensions`，並展開指南中的四個步驟。請在 Chrome 開啟**開發人員模式**，點選**載入未封裝項目**，再依序按 **⇧⌘G → ⌘V → Enter → 選取**。請讓開發人員模式保持開啟 — 從 Chrome 133 起，關閉它會停用未封裝的擴充功能。
+1. **首次安裝**：按下[在 Chrome 中安裝]。應用程式會複製擴充功能資料夾路徑、開啟 `chrome://extensions`，並展開指南中的四個步驟。請在 Chrome 開啟**開發人員模式**，點選**載入未封裝項目**，再依序按 **⇧⌘G → ⌘V → Enter → 選取**。請讓開發人員模式保持開啟 — 從 Chrome 133 起，關閉它會停用未封裝的擴充功能。
 2. **一般**：從[支援的終端機](#支援的終端機)中選一個，再用[測試終端機]確認命令會在新分頁或 workspace 開啟。這項測試不會確認 Chrome 是否傳來要求，也不會確認 claude 輸入是否送達。
 3. **執行後顯示**：選擇按下按鈕後切換到新終端機，或讓目前畫面保持在前景。Warp 一律切換到新分頁，並停用這項選擇。 若要測試 Rex 的**切換至終端機**，請先開啟 Remote Control。若要使用**保留目前畫面**，請先開啟 Rex。
 4. **GitHub**：設定儲存庫基礎資料夾，讓命令在複製陌生儲存庫前先到該處尋找。只有設定無法使用時才會顯示提示。選用 Rex 時，清單執行預設會開啟一個新分頁，每列各用一個 pane，最多 25 列。在 GitHub 面板的 **清單執行的拆分單位** 中選擇 **分頁**，即可為每列各開一個分頁。

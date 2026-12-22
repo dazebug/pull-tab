@@ -429,6 +429,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window.title = localized("app.setup.toolbar.general")
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = Theme.bg
+        window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         self.init(window: window)
         self.slackHotKey = slackHotKey
@@ -552,7 +553,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let accessibility = hasFailure
             ? localized("app.setup.toolbar.slack.failure")
             : localized("app.setup.toolbar.slack")
-        // NSToolbarItem.badge is macOS 26-only; the app targets macOS 13, so draw the dot into this image.
+        // NSToolbarItem.badge is macOS 26-only; the app targets macOS 13, so draw the status symbol into this image.
         guard let symbol = NSImage(
             systemSymbolName: "bubble.left.and.bubble.right",
             accessibilityDescription: accessibility
@@ -560,9 +561,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         guard hasFailure else { return symbol }
         let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { rect in
             symbol.draw(in: rect.insetBy(dx: 2, dy: 2))
-            let dot = NSBezierPath(ovalIn: NSRect(x: rect.maxX - 8, y: rect.minY, width: 8, height: 8))
-            Theme.err.setFill()
-            dot.fill()
+            SetupWindowGeneralStatusTone.error.drawSymbol(
+                in: NSRect(x: rect.maxX - 10, y: rect.minY, width: 10, height: 10)
+            )
             return true
         }
         image.isTemplate = false

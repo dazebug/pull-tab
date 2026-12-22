@@ -614,8 +614,8 @@ test('a load result from an overtaken request is discarded', () => {
 // storage.sync has no compare-and-set, so the only honest thing to do with a settings object that
 // moved underneath us is to refuse and say so. Overwriting would be a silent, unrecoverable merge.
 
-const { saveConflict, planSave, SAVE_CONFLICT_MESSAGE } =
-  vm.runInThisContext('({ saveConflict, planSave, SAVE_CONFLICT_MESSAGE })');
+const { saveConflict, planSave, knownSaveRefusal, SAVE_CONFLICT_MESSAGE } =
+  vm.runInThisContext('({ saveConflict, planSave, knownSaveRefusal, SAVE_CONFLICT_MESSAGE })');
 
 test('an untouched settings object is not a conflict', () => {
   const snapshot = { buttons: [{ command: 'z {repo}' }], defaultMain: 'main', version: 0 };
@@ -1096,8 +1096,8 @@ test('settings written by a newer generation may be read but never written over'
   // namespace and leave this one alone. If one did not, this page must not answer by recording its
   // own older shape on top.
   const S0 = { buttons: [], version: SETTINGS_VERSION + 1 };
-  const outcome = planSave({
-    capturedSnapshot: S0, liveSnapshot: { ...S0 }, payload: S0, loadedVersion: SETTINGS_VERSION + 1,
+  const outcome = knownSaveRefusal({
+    payload: S0, loadedVersion: SETTINGS_VERSION + 1,
   });
   assert.equal(outcome.refused, true);
   assert.equal(outcome.message, STORED_FROM_FUTURE_MESSAGE());
@@ -1105,12 +1105,12 @@ test('settings written by a newer generation may be read but never written over'
   assert.match(STORED_FROM_FUTURE_MESSAGE(), /newer version of the extension/i);
   assert.match(STORED_FROM_FUTURE_MESSAGE(), /chrome:\/\/extensions/);
   // The current generation is not the future, and neither is one we have already caught up to
-  assert.equal(planSave({
-    capturedSnapshot: S0, liveSnapshot: { ...S0 }, payload: S0, loadedVersion: SETTINGS_VERSION,
-  }).refused, false);
-  assert.equal(planSave({
-    capturedSnapshot: S0, liveSnapshot: { ...S0 }, payload: S0, loadedVersion: 0,
-  }).refused, false);
+  assert.equal(knownSaveRefusal({
+    payload: S0, loadedVersion: SETTINGS_VERSION,
+  }), null);
+  assert.equal(knownSaveRefusal({
+    payload: S0, loadedVersion: 0,
+  }), null);
 });
 
 test('a key that lost entries is not refilled with our defaults', () => {
@@ -1245,7 +1245,7 @@ test('a payload too large for one sync item is refused, and says which key', () 
   const { MAX_STORED_ITEM_BYTES, SETTINGS_TOO_LARGE_MESSAGE } =
     vm.runInThisContext('({ MAX_STORED_ITEM_BYTES, SETTINGS_TOO_LARGE_MESSAGE })');
   const huge = { buttons: [{ face: 'x', label: 'b', command: 'e'.repeat(9000), claudeInputs: [] }] };
-  const outcome = planSave({ capturedSnapshot: {}, liveSnapshot: {}, payload: huge });
+  const outcome = knownSaveRefusal({ payload: huge });
   assert.equal(outcome.refused, true);
   assert.equal(outcome.write, undefined, 'nothing may be written');
   assert.match(outcome.message, /too large/i);
@@ -1253,7 +1253,7 @@ test('a payload too large for one sync item is refused, and says which key', () 
   assert.match(SETTINGS_TOO_LARGE_MESSAGE(), /shorten/i, 'and what to do about it');
 
   const fits = { buttons: [{ face: 'x', label: 'b', command: '{cd} && claude', claudeInputs: [] }] };
-  assert.equal(planSave({ capturedSnapshot: {}, liveSnapshot: {}, payload: fits }).refused, false);
+  assert.equal(knownSaveRefusal({ payload: fits }), null);
   assert.ok(MAX_STORED_ITEM_BYTES >= 4096, 'and it must not refuse a plausible set of buttons');
 });
 

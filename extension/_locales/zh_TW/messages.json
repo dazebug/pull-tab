@@ -254,7 +254,7 @@
     "message": "<code>!</code> 行會被鍵入 claude 的 shell 模式，因此它們真的作為指令執行 — 連續的幾條會以 <code>;</code> 連成一行輸入，每條前面帶一個橫幅。在 Warp 上，這種鍵入需要輔助使用權限。如果清單裡只有一條純文字輸入而沒有別的，就完全略過鍵入，直接成為 claude 的開場訊息 — 這還要求指令以單獨的 <code>claude</code> 結尾。"
   },
   "ext_field_claudeInputs_warn": {
-    "message": "⚠ 指令沒有啟動 claude，因此這些輸入不會被傳送"
+    "message": "指令沒有啟動 claude，因此這些輸入不會被傳送"
   },
   "ext_field_command": {
     "message": "command"
@@ -356,7 +356,7 @@
     "message": "套用所選項目"
   },
   "ext_migration_badge": {
-    "message": "● 你儲存的按鈕早於目前預設 — 去檢視"
+    "message": "你儲存的按鈕早於目前預設 — 去檢視"
   },
   "ext_d_editor_title": {
     "message": "編輯按鈕"
@@ -714,7 +714,7 @@
     "message": "設定已儲存。此後所做的變更尚未儲存。"
   },
   "ext_status_unsaved": {
-    "message": "● 未儲存的變更"
+    "message": "未儲存的變更"
   },
   "ext_table_mainBranch": {
     "message": "main 分支"

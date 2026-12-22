@@ -100,6 +100,7 @@
 "app.setup.install.github.completeTitle" = "GitHub から最初のリクエストを受信";
 "app.setup.install.github.pending" = "インストール後、GitHub のプルリクエストページで Pull Tab のボタンを押してください。アプリにリクエストが届くと接続を確認できます。";
 "app.setup.install.github.pendingTitle" = "GitHub のプルリクエストページでボタンを押す";
+"app.setup.install.step.done" = "完了";
 "app.setup.install.nativeHost.complete" = "アプリは起動するたびに登録を確認し、必要なら修復します。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host が登録されていません。アプリは起動時に確認して修復しますが、今回は修復できませんでした。";
 "app.setup.install.nativeHost.problem.wrongExtensionID" = "Native Host の拡張機能 ID が現在の設定と異なります。アプリは起動時に修復しますが、今回は修復できませんでした。";

@@ -565,7 +565,7 @@ function renderPresetDrawer(snapshot) {
     const limitId = `replica-drawer-limit-${group.kind}`;
     return `<section class="replica-preset-group" aria-labelledby="replica-preset-group-${group.kind}">
       <header class="replica-preset-group-heading"><div><h3 id="replica-preset-group-${group.kind}">${replicaEscape(group.label)}</h3><p>${replicaEscape(group.placement)}</p></div><span class="replica-preset-count">${group.buttonCount}/${MAX_BUTTONS}</span></header>
-      ${group.availability === 'limit' ? `<p class="replica-preset-limit" id="${limitId}">${replicaEscape(replicaText('drawer.limit'))}</p>` : ''}
+      ${group.availability === 'limit' ? `<p class="replica-preset-limit" id="${limitId}">${optionsStatusGlyph('warning')}${replicaEscape(replicaText('drawer.limit'))}</p>` : ''}
       <div class="replica-preset-cards">${group.cards.map(card => renderPresetCard(group, card, snapshot)).join('')}</div>
     </section>`;
   }).join('')}</div>`;
@@ -671,7 +671,7 @@ function renderReplica() {
             </div>
             ${renderPresetDrawer(snapshot)}
           </aside>
-          <p class="replica-action-status" role="status" aria-live="polite">${replicaEscape(mounted.status || '')}</p>
+          <p class="replica-action-status" role="status" aria-live="polite">${mounted.status ? optionsStatusGlyph(mounted.statusTone) + replicaEscape(mounted.status) : ''}</p>
         </section>
         <nav class="replica-filmstrip"><h2 class="replica-sr-only">${replicaEscape(replicaText('label'))}</h2>${filmstrip}</nav>
       </div>
@@ -694,6 +694,7 @@ function syncShownPage() {
   if (icon) icon.innerHTML = renderIconPreview(pageKind, snapshot);
   const frame = root.querySelector('.replica-page-frame');
   if (frame) frame.innerHTML = renderGitHubPage(pageKind, snapshot, mounted.showPlaceholders);
+  setReplicaEditTarget(mounted.editTarget);
   root.querySelectorAll('.replica-page-card').forEach(card => {
     card.classList.toggle('is-preset-target', card.dataset.pageKind === target?.pageCardKind);
     card.setAttribute('aria-current', card.dataset.pageKind === pageKind ? 'page' : 'false');
@@ -704,6 +705,15 @@ function syncShownPage() {
       card.dataset.presetKind === previewPreset?.kind && card.dataset.presetId === previewPreset?.presetId,
     );
   });
+}
+
+/** Keep the edit marker bound to the live button identity across replica redraws. */
+function setReplicaEditTarget(target) {
+  if (!mounted) return;
+  mounted.editTarget = target ? { kind: target.kind, uid: target.uid } : null;
+  for (const button of mounted.root.querySelectorAll('[data-replica-button]')) {
+    button.classList.toggle('is-editing', button.dataset.kind === target?.kind && button.dataset.uid === target?.uid);
+  }
 }
 
 /** Update only the page preview so hovering a card does not replace its drag source. */
@@ -780,6 +790,7 @@ async function sendReplicaAction(action, focusKey = null) {
   try {
     const result = await mounted.engine.dispatch(action);
     mounted.snapshot = result?.snapshot || mounted.engine.getSnapshot();
+    mounted.statusTone = 'error';
     mounted.status = result?.ok === false ? replicaText('action.failed') : '';
     renderReplica();
     if (focusKey) {
@@ -789,6 +800,7 @@ async function sendReplicaAction(action, focusKey = null) {
     return result;
   } catch {
     mounted.snapshot = mounted.engine.getSnapshot();
+    mounted.statusTone = 'error';
     mounted.status = replicaText('action.failed');
     renderReplica();
     return null;
@@ -816,6 +828,7 @@ async function addPreset(kind, presetId, beforeUid = null) {
       renderReplica();
       if (result.createdUid) openCreatedButtonEditor(kind, result.createdUid);
     } else {
+      mounted.statusTone = result?.reason === 'limit' ? 'warning' : 'error';
       mounted.status = result?.reason === 'limit'
         ? replicaText('drawer.limit')
         : replicaText('drawer.actionFailed');
@@ -824,6 +837,7 @@ async function addPreset(kind, presetId, beforeUid = null) {
     return result;
   } catch {
     mounted.snapshot = mounted.engine.getSnapshot();
+    mounted.statusTone = 'error';
     mounted.status = replicaText('drawer.actionFailed');
     renderReplica();
     return null;
@@ -1147,6 +1161,8 @@ function mountReplica(root, engine, editor) {
     pointerPreset: null,
     focusedPreset: null,
     status: '',
+    statusTone: 'error',
+    editTarget: null,
     dragClickCandidateUid: null,
     snapshot: engine.getSnapshot(),
     unsubscribe: null,
@@ -1213,6 +1229,7 @@ function isReplicaDrawerOpen() {
 window.optionsReplica = Object.freeze({
   /** @param {HTMLElement} root @param {OptionsEngine} engine @param {OptionsEditor} editor */
   mount: mountReplica,
+  setEditTarget: setReplicaEditTarget,
   /** @param {OptionsButtonKind} kind @param {string} uid */
   focusButton: focusReplicaButton,
   openDrawer: openReplicaDrawer,

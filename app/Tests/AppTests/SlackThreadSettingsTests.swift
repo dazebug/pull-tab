@@ -159,6 +159,7 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(button.title, localized("app.slack.hotKey.recording"))
 
         XCTAssertNil(controller.handleHotKeyRecordingEvent(keyDown(kVK_ANSI_C, [.shift])))
+        XCTAssertFalse(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
         XCTAssertTrue(status.stringValue.contains(localized("app.slack.hotKey.needsModifier")))
         XCTAssertEqual(hotKey.applied.count, 0)
 
@@ -171,7 +172,7 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.calls, ["suspend", "apply", "resume"])
         XCTAssertEqual(button.title, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
         XCTAssertFalse(clear.isHidden)
-        XCTAssertTrue(status.isHidden)
+        XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
 
         let unrelated = keyDown(kVK_ANSI_K, [.command])
         XCTAssertTrue(controller.handleHotKeyRecordingEvent(unrelated) === unrelated, "outside recording the window leaves keys alone")
@@ -218,13 +219,13 @@ final class SlackThreadSettingsTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let status = controller.slackPaneForTesting.hotKeyStatusLabel
-        XCTAssertFalse(status.isHidden)
+        XCTAssertFalse(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
         XCTAssertTrue(status.stringValue.contains("-9878"))
 
         hotKey.state = .active(combination)
         hotKey.onStateChange?(hotKey.state)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        XCTAssertTrue(status.isHidden)
+        XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
     }
 
     func testLoginItemCheckboxShowsTheServiceStateNotTheClick() {
@@ -234,7 +235,7 @@ final class SlackThreadSettingsTests: XCTestCase {
         let checkbox = controller.slackPaneForTesting.loginItemCheckbox
         let status = controller.slackPaneForTesting.loginItemStatusLabel
         XCTAssertEqual(checkbox.state, .off)
-        XCTAssertTrue(status.isHidden)
+        XCTAssertTrue(controller.slackPaneForTesting.loginItemStatusIsHiddenForTesting)
 
         checkbox.performClick(nil)
         XCTAssertEqual(loginItem.requests, [true])
@@ -243,12 +244,14 @@ final class SlackThreadSettingsTests: XCTestCase {
         loginItem.status = .requiresApproval
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
         XCTAssertEqual(checkbox.state, .on)
+        XCTAssertFalse(controller.slackPaneForTesting.loginItemStatusIsHiddenForTesting)
         XCTAssertTrue(status.stringValue.contains(slackLoginItemStatusMessage(.requiresApproval)))
 
         loginItem.failure = NSError(domain: "synthetic", code: 1, userInfo: [NSLocalizedDescriptionKey: "synthetic refusal"])
         checkbox.performClick(nil)
         XCTAssertEqual(loginItem.requests, [true, false])
         XCTAssertEqual(checkbox.state, .on, "a refused change leaves the box showing what the service reports")
+        XCTAssertFalse(controller.slackPaneForTesting.loginItemStatusIsHiddenForTesting)
         XCTAssertTrue(status.stringValue.contains("synthetic refusal"))
     }
 

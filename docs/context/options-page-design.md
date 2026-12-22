@@ -67,10 +67,24 @@ GitHub's labels describe the scenery being imitated, so one English table keeps 
 
 **Type:** decision
 **Status:** active
-**Evidence:** confirmed — the `--gh-` tokens represent GitHub's page colors; the extension-owned options surfaces retain their `Theme.swift` mirror relationship.
+**Evidence:** confirmed — the `--gh-` tokens represent GitHub's page colors; the extension-owned options surfaces retain their `Theme.swift` mirror relationship. `SetupWindowPaletteTests.testOptionsPaletteMatchesTheme` checks that both palettes declare the same names and values.
 **Revisit when:** the replica stops imitating GitHub's palette or the app and extension theme ownership changes
 
 The app palette describes the extension's own surfaces. The replica uses GitHub colors to make the example recognizable, so its `--gh-` tokens stay independent; making them mirror `Theme.swift` would couple two different surfaces and change the page being imitated when the app theme changes.
+
+## Orange identifies the available primary action and the button being edited
+
+**Type:** decision
+**Status:** active
+
+Save uses orange only while there are pending edits or review changes and the action is available. Save stays neutral while newer stored settings cause saves from this page to be rejected. A modal confirmation makes the underlying Save inert, so it also removes that emphasis. The editor's preset replacement prompt leaves Save available, and saving while it is open writes the current command without applying the selected preset. Confirmation controls and migration actions stay neutral because they stage or resolve work without taking over the page's save action. The edited button keeps its orange edge by runtime identity across replica redraws. Other selections combine a neutral outline and selected fill because the fill alone has too little contrast against the page and panel.
+
+## Status glyphs preserve severity without relying on color
+
+**Type:** decision
+**Status:** active
+
+Feedback pairs existing wording with a filled check, warning triangle, or cross so severity remains visible in grayscale. The inner mark is a cutout, which shows the local surface through the glyph. The glyph is hidden from assistive technology so the live region continues to announce the wording. Colored left edges were rejected because the same shape communicated every severity. Informational messages use dim text and browser controls keep their native focus indication so selection and keyboard focus can appear together.
 
 ## Discard reloads saved settings without writing
 
