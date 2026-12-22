@@ -431,7 +431,7 @@ function sameTarget(a, b) {
 // origin has exactly three parts and `URL.origin` is all three — there is no fourth to forget next
 // time. `:443` is normalized away by the parser, so writing out the default port still matches.
 //
-// Execution reads page data from the classified origin, including when a host match allows a non-default port.
+// The port matters because a match pattern without one matches every port: a page served from another port would otherwise be read for the branch a command runs against.
 const GITHUB_ORIGIN = 'https://github.com';
 
 function pageTargetOfUrl(url) {
