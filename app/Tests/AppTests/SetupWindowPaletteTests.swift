@@ -90,7 +90,6 @@ final class SetupWindowPaletteTests: XCTestCase {
 
         // Audit the declaration names separately so an added Swift role cannot escape the runtime comparison.
         let themeMatches = try captures(#"(?m)^ +static (?:let|var) (\w+)\b"#, in: swift)
-        XCTAssertEqual(themeMatches.count, colors.count)
         XCTAssertEqual(Set(themeMatches.map { $0[0] }), Set(colors.keys))
 
         let css = html.replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
@@ -144,11 +143,12 @@ final class SetupWindowPaletteTests: XCTestCase {
             let first = luminance(a), second = luminance(b)
             return (max(first, second) + 0.05) / (min(first, second) + 0.05)
         }
-        for background in [Theme.bg, Theme.panel, Theme.chip] {
+        for background in [Theme.bg, Theme.panel, Theme.chip, Theme.selected] {
             for color in [Theme.text, Theme.dim, Theme.faint, Theme.ok, Theme.warn, Theme.err] {
                 XCTAssertGreaterThanOrEqual(contrast(color, background), 4.5)
             }
             XCTAssertGreaterThanOrEqual(contrast(Theme.outline, background), 3)
+            XCTAssertGreaterThanOrEqual(contrast(Theme.accent, background), 3)
         }
         XCTAssertGreaterThanOrEqual(contrast(Theme.ink, Theme.accent), 4.5)
     }

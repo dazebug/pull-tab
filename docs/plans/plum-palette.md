@@ -4,7 +4,7 @@
 - Target — Pull Tab app and Chrome options page.
 - Starting commit — 5350bfc.
 - Baseline and work tree — `/Users/choongjaelee/Codes/pull-tab-plum-palette-work` on `plum-palette-work`, baseline identified by the starting commit.
-- Current — all items verified; test review and cold review pending
+- Current — all items verified; cold review pending
 - Latest verifier verdict — design approved for two strands.
 
 ## 배경 — 확인한 원천
@@ -87,6 +87,7 @@ The two strands share the palette table. Each owns its surface's tests and conte
 | R0-7 | Driver | Fallbacks duplicate palette declarations | Require Chrome 111 in manifest and check consumers. | `extension/manifest.json` | |
 | R0-8 | Driver | Toolbar scope and access to compatible APIs and copy | Limit controller changes to slackToolbarImage. Reuse existing strings, verify API availability, and ask if new wording is needed. | `app/Sources/App/SetupWindowController.swift:555` | No macOS 13 hardware |
 | R0-9 | Driver | Independent implementation strands | Separate clones and context documents, app contrast first and parity last. App strand owns plan. | Driver assignment | |
+| R1 test review | Driver | Duplicate palette assertions | Remove the Node palette snapshot and contrast test and the Swift declaration count. Swift palette parity and contrast, including selected surfaces and accent outlines, cover the contracts. | Test review decision | |
 
 ## 전수 소탕 표
 
