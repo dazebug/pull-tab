@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit fd167fe. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit 2ae14d3. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <b>🇯🇵 日本語</b></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
