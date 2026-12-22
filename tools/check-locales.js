@@ -27,11 +27,11 @@ const extension = path.join(__dirname, '..', 'extension');
 // the pin and this command keeps judging structure.
 const CATALOGUE_BASELINE_HASHES = {
   locales: {
-    en: '14035f48915484b54a79660821fd7fdcae0338915583fd5f5a1735ca932fa806',
-    ja: 'b1430e1789da3ad4ad4851ae566845ea968a1a0609187579da710799847f63cd',
-    ko: '4ec45b076701307f1661da1d7c9a1d570fab79252725fd14b48e8a6c2888fafe',
-    'zh-Hans': '5724345bca005f67e4490bc31333e612e6f0f609ee00b131ebf10381f39cbb14',
-    'zh-Hant': 'bb0ec166babb4554b366db68bb77db036e5006f6165a83593569de940c2f1265',
+    en: '681b809971b923d38350ea0e75d47ce7a8e8e57030c19aa85dd38bfbdc24a1e2',
+    ja: '5e1d909702e249c3e9cf3f8f3a26efb81e31bfc1896bf4679fa1a0c1eae65a1a',
+    ko: 'f022a3e59eee1f80dd4b19b454e6cd1481f15db96ea7ed8625adf57a979e4249',
+    'zh-Hans': '264d02d791c631e6265a7d12fb9a6f844b529d03d3012220ee8dd089948b952c',
+    'zh-Hant': 'cd8d31e0195eeb0348c6767ed5e881b3f77e04c241db3f46b1205231a0bb6ca1',
   },
 };
 
@@ -73,10 +73,8 @@ const CHROME_LOCALE_DIRECTORIES = {
   'zh-Hant': 'zh_TW',
 };
 
-// The two keys Chrome's namespace holds that are not messages a page draws: a manifest's `name` and
-// `description`. Losing one would leave the extension unnamed in that language, so their presence
-// is checked per locale.
-const MANIFEST_KEYS = ['extName', 'extDescription'];
+// Chrome resolves the manifest name, description, and toolbar title from these keys in each locale.
+const MANIFEST_KEYS = ['extName', 'extDescription', 'extActionTitle'];
 
 const CATALOGUE_PLACEHOLDER = /\$([A-Za-z0-9_@]+)\$/g;
 

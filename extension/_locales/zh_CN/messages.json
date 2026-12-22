@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "编辑 Pull Tab 按钮"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "这是产品名，不翻译。"
@@ -744,12 +747,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "仓库"
-  },
-  "ext_d_replica_iconAction": {
-    "message": "扩展程序图标将运行的按钮"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "未配置按钮"
   },
   "ext_d_replica_placeholders_show": {
     "message": "显示按钮位置"

@@ -82,7 +82,6 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Repository-page button → the new tab's working directory is that repo (`{repo}` `{owner}` `{main}` substituted)
 - [ ] PR button → new tab + `{repo}` `{branch}` `{base}` `{branch_underbar}` substituted
 - [ ] Issue button → new tab + `{number}` `{owner}` substituted
-- [ ] Extension-icon click → the first button on PR, issue, and repository pages respectively (three distinct branches)
 - [ ] `{main}` substitution via repository/issue buttons on a repo whose default branch is `master` (read from the page; on failure it silently falls back to the global default)
 - [ ] `{cd}` with **Repository folder** unset — renders as the zoxide jump alone (`{ tc_dir=$(zoxide query --list -- {repo} | …) && cd -- "$tc_dir"; }`). It has to land in the folder named exactly `{repo}` even when a `{repo}-<branch>` worktree was used more recently, and even when the tab opens inside `{repo}` itself; a pane whose shell cannot find `zoxide` dies at the first step with `command not found`
 - [ ] `{cd}` with **Repository folder** set and no folder named exactly `{repo}` in zoxide (a cold DB, or no zoxide at all) — the fallback lands in the repository and the chain runs to its end
@@ -120,7 +119,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Use UTF-8 commands at exactly 1023 bytes and at 1024 bytes or more → the 1023-byte layout leaf runs inline, while the larger command takes guarded `surface.send_text`; it is never silently truncated, and an expired raw-mode wait leaves a visible not-launched reason
 - [ ] Force a grouped batch past the response deadline during guarded sends → the already-created panes remain, each cut item is not launched, and its result/timeline records the not-launched reason
 - [ ] On a `/owner/repo/pulls` or `/owner/repo/issues` list, list batch buttons attach at the chosen spot per list generation — inline next to the visible page-title h1 on the new issue-list UI, and as a dedicated row right above the filter/search block on the legacy PR-list UI — remain separate from the existing repository header button, and hide an unsafe stored button (e.g. one using `{branch}`) while leaving a `{number}`-based button visible
-- [ ] On `/owner/repo/pulls` or `/owner/repo/issues`, clicking the extension icon runs the first repository button from that page's repository set, not a list-batch run (list batch actions require a list button click)
+- [ ] On each GitHub page kind, use the can and Chrome toolbar icon to open the matching editor. On other sites, verify that the toolbar opens the editor without requesting a command.
 - [ ] After an extension update, press a button on a GitHub tab that was already open, including a list button with no rows selected → the stale content script explains that the page needs reloading, sends no command, and applies no stale list result keys
 - [ ] Select zero rows and then more than twenty-five rows → clicking the list button sends no batch request, shows the localized reason in the list summary, and leaves the twenty-sixth checked until the user changes it
 - [ ] Exercise complete native coverage, partial native coverage, and zero native coverage → only complete coverage keeps GitHub's controls; partial/zero coverage switches every eligible row to owned controls, carries checks by row key, and reset restores native controls without leaving owned controls
@@ -193,7 +192,6 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] Success: the popover closes, the body shows ✅, and opening the caret again shows an empty box
 - [ ] Navigating to another PR, issue or repository removes the caret and an open popover along with the buttons; a late answer for the old page changes nothing on the new one
 - [ ] The note reaches Claude, once by each route, in the terminal the app is set to: a button with no stored inputs (`pr.checkoutClaude`) takes the note as its single plain-text input, so it rides in argv (the transcript's first user message); `pr.review` puts it after its `!` inputs, so every input is typed and the note arrives last (a plain user message after the `<bash-input>` entries)
-- [ ] The extension icon still runs the first button of the page with no note, on PR, issue and repository pages
 
 **Claude note on list pages — the same caret and popover on the list batch buttons**
 

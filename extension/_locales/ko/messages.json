@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Pull Tab 버튼 편집"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "제품명이라 번역하지 않는다."
@@ -744,12 +747,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "저장소"
-  },
-  "ext_d_replica_iconAction": {
-    "message": "확장 아이콘을 누르면 실행되는 버튼"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "설정된 버튼 없음"
   },
   "ext_d_replica_placeholders_show": {
     "message": "버튼 자리 표시"

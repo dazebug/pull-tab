@@ -102,7 +102,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 
 ## Usage
 
-<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with short text or an emoji. Clicking the extension icon runs the first button for the page you are on.
+<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with short text or an emoji. The orange can at the front of each group opens that group in the button editor. Pull Tab's icon in Chrome's toolbar does the same for the page you are on.
 
 | Page | Where the button appears | Default button |
 |:---|:---|:---|
@@ -112,7 +112,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 | PR list | Above the list | **Checkout + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
 | Issue list | Above the list | **Open in Claude** — one claude session per selected issue, with its comments |
 
-- **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. There the extension icon runs the first *repository* button, since it cannot see a selection. If only some rows open, check the result beside each row and the summary above the list. With an unchanged selection and known results for every row, Pull Tab leaves only confirmed unsent rows selected, and an unknown result leaves the selection intact.
+- **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. If only some rows open, check the result beside each row and the summary above the list. With an unchanged selection and known results for every row, Pull Tab leaves only confirmed unsent rows selected, and an unknown result leaves the selection intact.
 - **The default PR checkout** expects the branch on `origin`, so it doesn't handle fork PRs; the PR-list preset uses `gh pr checkout`, which does.
 - **Presets that call `gh`** — Review with Claude on PRs, Checkout + Claude on PR lists, Open in Claude and Start work on issues, and Open in Claude on issue lists — need it installed and logged in (`brew install gh`, then `gh auth login`); the shared problem area reports when it is missing.
 
@@ -208,7 +208,6 @@ Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ i
 - On detail and repository pages, a failed button press shows the reason and next step below the button. If you sent a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
 - On list pages the batch carries the rows selected when you press send.
 - The route it takes — typed into the session or handed over as the opening message — follows the [claude input](#claude-input) rules, and the app decides it after its own trimming, so it is not promised here. A typed note on Warp needs the Accessibility permission like any typed input.
-- The extension icon still runs the first button without a note.
 
 </details>
 
@@ -243,7 +242,7 @@ The shortcut works whichever app is in front, Slack included. The clipboard deci
 The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons] in GitHub, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
-- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
+- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub.
 - Settings live in Chrome's `storage.sync`, so Chromes signed into the same Google account with "Extensions" sync enabled share them.
 - The **backup** section contains [Reset to Defaults], [Export (JSON)] and [Import…]. Reset requires confirmation and updates the draft; export contains saved settings only, and import fills the draft for review before [Save].
 
@@ -441,7 +440,7 @@ Make sure zoxide is installed, your terminal uses a login shell that has it on i
 <details>
 <summary><b>Buttons don't appear</b></summary>
 
-GitHub UI updates can move button anchors. Clicking the extension icon is an alternative path that doesn't depend on those anchors — it reads the same page data, so it can fail too; failures land in the service-worker console.
+GitHub sometimes changes the parts of its pages that the buttons attach to. Reload the page first. If the buttons stay away, update Pull Tab as described in [Updating](#updating). The icon in Chrome's toolbar still opens the button editor.
 
 </details>
 

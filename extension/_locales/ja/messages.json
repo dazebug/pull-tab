@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Pull Tab のボタンを編集"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "製品名なので翻訳しない。"
@@ -744,12 +747,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "リポジトリ"
-  },
-  "ext_d_replica_iconAction": {
-    "message": "拡張機能アイコンで実行するボタン"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "設定されたボタンはありません"
   },
   "ext_d_replica_placeholders_show": {
     "message": "ボタンの配置を表示"

@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "編輯 Pull Tab 按鈕"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "這是產品名稱，不翻譯。"
@@ -744,12 +747,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "儲存庫"
-  },
-  "ext_d_replica_iconAction": {
-    "message": "擴充功能圖示將執行的按鈕"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "未設定按鈕"
   },
   "ext_d_replica_placeholders_show": {
     "message": "顯示按鈕位置"

@@ -785,7 +785,7 @@ function createOptionsCan(kind) {
     dismissFailureNotice();
     const generation = pageGeneration;
     try {
-      const result = await chrome.runtime.sendMessage({ action: 'open_options' });
+      const result = await chrome.runtime.sendMessage({ action: 'open_options', kind });
       if (result?.success === true) return;
     } catch {
       // A reloaded extension can throw before a request reaches its worker.

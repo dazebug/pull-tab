@@ -257,14 +257,40 @@ test('a batch the app ran in part arrives as the app\'s own result, keyed in the
   }
 });
 
-test('the extension icon still runs the first button of the page, with no note, on every page kind', async () => {
-  const firstOf = { pr: 'pr.review', issue: 'issue.read', repo: 'repo.openClaude' };
-  for (const page of Object.keys(PAGES)) {
-    const runKind = LIST_KINDS.has(page) ? 'repo' : page;
-    const button = stored(preset(firstOf[runKind]));
-    const worker = workerWith(runKind, button, page);
-    await worker.clickIcon();
-    assert.deepEqual(worker.native(), [expected(runKind, button.command, button.claudeInputs)], page);
+test('the can opens the requested options location for own kinds only', async () => {
+  for (const kind of [...Object.keys(PAGES), 'bogus', 'constructor', undefined]) {
+    const worker = loadWorker();
+    assert.deepEqual(await worker.dispatch({ action: 'open_options', kind }), { success: true });
+    assert.deepEqual(worker.calls.options, [{ optionsKind: Object.hasOwn(PAGES, kind) ? kind : null }]);
+  }
+});
+
+test('a failed session write still opens the editor from the can and toolbar', async () => {
+  const sessionWriteError = new Error('session unavailable');
+  const can = loadWorker({ sessionWriteError });
+  assert.deepEqual(await can.dispatch({ action: 'open_options', kind: 'pr' }), { success: true });
+  const toolbar = loadWorker({ sessionWriteError });
+  await toolbar.clickIcon();
+  for (const worker of [can, toolbar]) {
+    assert.deepEqual(worker.calls.options, [{}]);
+    assert.ok(worker.logs.some(args => args.includes(sessionWriteError)));
+    assert.deepEqual(worker.calls.native, []);
+  }
+});
+
+test('the toolbar opens options from the URL without native requests or script injection', async () => {
+  for (const [url, kind] of [
+    ...Object.entries(PAGES).map(([kind, page]) => [page.href, kind]),
+    ['https://github.com/o/r/blob/main/README.md', 'repo'],
+    ['https://github.com/settings/profile', null],
+    ['https://example.com/o/r', null],
+    [undefined, null],
+  ]) {
+    const worker = loadWorker();
+    await worker.clickIcon({ url });
+    assert.deepEqual(worker.calls.options, [{ optionsKind: kind }], url);
+    assert.deepEqual(worker.calls.native, [], url);
+    assert.deepEqual(worker.calls.scripting, [], url);
   }
 });
 

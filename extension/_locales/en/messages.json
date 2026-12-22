@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Edit Pull Tab buttons"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "The extension's name, as Chrome shows it. Not translated: it is the product name."
@@ -744,12 +747,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "Repository"
-  },
-  "ext_d_replica_iconAction": {
-    "message": "The extension icon will run"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "No button configured"
   },
   "ext_d_replica_placeholders_show": {
     "message": "Show button locations"

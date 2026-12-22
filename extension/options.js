@@ -263,6 +263,25 @@ const LOADING_MESSAGE = () => tr('ext.status.loading');
 
 const optionsPageInertReasons = new WeakMap();
 
+let pendingOptionsKind;
+let receivedOptionsKindChange = false;
+
+function applyPendingOptionsKind() {
+  if (pendingOptionsKind === undefined || document.getElementById('app').inert) return;
+  const kind = pendingOptionsKind;
+  pendingOptionsKind = undefined;
+  window.optionsReplica.showPage(kind);
+}
+
+function receiveOptionsKind(kind) {
+  if (kind === undefined) return;
+  if (kind === null || Object.hasOwn(BUTTON_KINDS, kind)) {
+    pendingOptionsKind = kind ?? undefined;
+    applyPendingOptionsKind();
+  }
+  chrome.storage.session.remove(OPTIONS_KIND_KEY).catch(console.error);
+}
+
 /** @param {OptionsInertReason} reason @param {ReadonlyArray<HTMLElement>} elements @param {boolean} active */
 function setOptionsPageInertReason(reason, elements, active) {
   for (const element of elements) {
@@ -277,6 +296,7 @@ function setOptionsPageInertReason(reason, elements, active) {
     element.inert = reasons.size > 0;
     if (reasons.size === 0) optionsPageInertReasons.delete(element);
   }
+  if (pendingOptionsKind !== undefined) queueMicrotask(applyPendingOptionsKind);
 }
 
 function requireLoaded() {
@@ -1189,6 +1209,11 @@ function showError(message) {
 // makes the notice disappear everywhere once anyone has dealt with it — but never at the cost of
 // what someone is typing right now.
 chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'session' && Object.hasOwn(changes, OPTIONS_KIND_KEY)) {
+    receivedOptionsKindChange = true;
+    receiveOptionsKind(changes[OPTIONS_KIND_KEY].newValue);
+    return;
+  }
   if (areaName !== 'sync') return;
 
   // One decision instead of a chain of early returns, because each of those returns had to remember
@@ -1592,4 +1617,7 @@ window.optionsEditor.mount(document.getElementById('options-editor-root'), windo
 // first load is even asked for, so the window where the controls are live but the state is empty
 // does not exist.
 updateLoadedGate();
+chrome.storage.session.get(OPTIONS_KIND_KEY).then(values => {
+  if (!receivedOptionsKindChange) receiveOptionsKind(values[OPTIONS_KIND_KEY]);
+}).catch(console.error);
 loadSettings();

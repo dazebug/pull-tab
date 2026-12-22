@@ -219,6 +219,9 @@ const DEFAULT_REPO_BUTTONS = [defaultFromPreset(REPO_PRESETS, 'repo.open')];
 // {cd} = the clause that moves into the repository — see the preset comment at the top of the file.
 const APP_VARIABLES = ['cd'];
 
+// The worker sets this session storage key, and the options page removes it after receipt.
+const OPTIONS_KIND_KEY = 'optionsKind';
+
 // Definitions per page type. If the storage keys were scattered across content.js (rendering),
 // background.js (execution), and options.js (editing), one of them drifting out of sync would be
 // enough to make saved settings silently ignored, so all three files read them from here.
@@ -291,13 +294,8 @@ const SETTINGS_KEYS = [
   'repoMainBranch',
 ];
 
-// GitHub path → page type. content.js (button insertion) and background.js (extension icon
-// routing) must reach the same verdict — an icon click never goes through the content script, so
-// if the two diverge a path like `/settings/profile` reads as a repository and `z profile` runs in
-// the terminal.
-// Reserved paths that can never appear in the owner position are filtered out. If GitHub adds a
-// reserved word that isn't listed here, the worst case is the same misreading as before, so only
-// the common ones are covered.
+// Shared URL classification for button placement, editing, and execution.
+// Filter reserved paths that cannot name an owner. Unlisted reserved words can still be read as repositories.
 const RESERVED_OWNERS = new Set([
   'settings', 'notifications', 'explore', 'marketplace', 'sponsors', 'topics', 'collections',
   'events', 'codespaces', 'organizations', 'orgs', 'account', 'apps', 'users', 'dashboard',
@@ -323,9 +321,7 @@ function pageTypeOf(pathname) {
 
 // The DOM half of the same verdict: a page GitHub drew as a repository carries the repository's
 // crumb in its banner — the lock icon when private, the link to the repository otherwise — and a 404
-// has neither (measured). content.js attaches the repository buttons to the first match, and the
-// worker lets an icon click run only where one exists, passing these into the page as an argument
-// because chrome.scripting injects a function without anything around it.
+// has neither (measured). content.js attaches the repository buttons to the first match.
 //
 // Find the banner as a landmark, declared or implicit — never by the attribute alone: the
 // redesigned header dropped `role="banner"` and left the role implicit (measured 2026-09-24), which
@@ -435,12 +431,7 @@ function sameTarget(a, b) {
 // origin has exactly three parts and `URL.origin` is all three — there is no fourth to forget next
 // time. `:443` is normalized away by the parser, so writing out the default port still matches.
 //
-// What passing wrongly costs: the manifest only injects the content script over https, but the icon
-// path never goes through the content script — `activeTab` grants executeScript on whatever tab was
-// clicked, and a match pattern with no port matches every port. So a look-alike origin could still
-// be read for the branch and the default branch. Its response is not a GitHub document, it is
-// whatever was on the wire, and those reads decide what the command runs *against*. The command
-// itself still comes from storage; its target would not have.
+// Execution reads page data from the classified origin, including when a host match allows a non-default port.
 const GITHUB_ORIGIN = 'https://github.com';
 
 function pageTargetOfUrl(url) {
@@ -970,10 +961,9 @@ function buttonFingerprint(button) {
 //
 // The comparison lives here, next to the fingerprint it compares, rather than inline at the one
 // call site — the two are one decision, and a caller holding half of it is a caller that can be
-// given the other half wrong. `shown` is absent only on the extension-icon path, which draws
-// nothing: there is no rendered button for it to disagree with.
+// given the other half wrong.
 function clickMatchesWhatWasShown(button, shown) {
-  return shown === undefined || buttonFingerprint(button) === shown;
+  return buttonFingerprint(button) === shown;
 }
 
 // The console's text for a mismatch, in English. Do not draw it on the page: the worker that

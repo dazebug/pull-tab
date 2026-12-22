@@ -149,23 +149,6 @@ body {
   gap: 7px;
 }
 
-.replica-icon-preview {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--chip);
-}
-
-.replica-icon-label {
-  max-width: 150px;
-  color: var(--dim);
-  font-size: 11px;
-}
-
 .replica-control,
 .replica-drawer-close {
   display: inline-flex;
@@ -647,7 +630,6 @@ body {
 .replica-slot-add:hover:not(:disabled) { border-color: var(--outline); color: var(--text); }
 .replica-slot-add:disabled { opacity: 0.45; cursor: not-allowed; }
 .replica-slot-count { flex: none; color: var(--dim); font: 9px var(--gh-mono); }
-.replica-icon-empty { color: var(--dim); font-size: 11px; white-space: nowrap; }
 
 .replica-filmstrip {
   display: flex;
@@ -753,8 +735,6 @@ body {
   .replica-example-banner { font-size: 12px; }
   .replica-editbar { padding: 10px; }
   .replica-editbar-controls { align-items: stretch; }
-  .replica-icon-preview { max-width: 100%; }
-  .replica-icon-label { max-width: 110px; }
   .replica-control { min-height: 34px; }
   .gh-global-bar { gap: 9px; padding: 8px 11px; }
   .gh-top-actions { font-size: 0; }

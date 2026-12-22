@@ -332,10 +332,7 @@ test('each page type has its own storage key', () => {
 });
 
 // --- Page type detection ---
-// content.js (button insertion) and background.js (extension icon routing) must reach the same
-// verdict. An icon click never goes through the content script, so if the two diverge, a path that
-// isn't a repository reads as one and a command runs against the wrong name.
-
+// Button placement, editor navigation, and execution share this URL classifier.
 test('pageTypeOf: PR, issue, repository, and list pages', () => {
   assert.equal(pageTypeOf('/dazebug/terminal-checkout/pull/14'), 'pr');
   assert.equal(pageTypeOf('/dazebug/terminal-checkout/issues/3'), 'issue');
@@ -349,7 +346,6 @@ test('pageTypeOf: PR, issue, repository, and list pages', () => {
 });
 
 test('pageTypeOf: reserved paths in the owner position are not repositories', () => {
-  // Reading /settings/profile as a repository would make an extension icon click run `z profile`
   assert.equal(pageTypeOf('/settings/profile'), null);
   assert.equal(pageTypeOf('/notifications'), null);
   assert.equal(pageTypeOf('/marketplace/actions/checkout'), null);
@@ -363,20 +359,15 @@ test('pageTypeOf: no verdict without a repository name', () => {
 });
 
 // Past the path, "GitHub drew this as a repository" is read from the crumb in its banner: content.js
-// attaches the repository buttons to it and background.js lets an icon click run only where it
-// exists. Both take the selectors from defaults.js — a spelling of their own lets the fix for
-// GitHub's next header change reach one file and not the other. The source half is a lint over
-// spellings; which element GitHub draws is settled in a real browser.
-test('the repository crumb selectors have one home, and both readers take them from it', () => {
+// attaches repository buttons using the shared selectors.
+test('repository button placement uses the shared crumb selectors', () => {
   const { repoCrumbSelectors } = vm.runInThisContext('({ repoCrumbSelectors })');
   const { crumb } = repoCrumbSelectors('dazebug', 'terminal-checkout');
   // Lock first: the buttons attach to the first match, and a private repository's crumb holds both
   assert.deepEqual(crumb, ['svg.octicon-lock', 'a[href="/dazebug/terminal-checkout"]']);
-  for (const file of ['content.js', 'background.js']) {
-    const source = readExtension(file);
-    assert.match(source, /repoCrumbSelectors\(/, `${file} does not read the shared selectors`);
-    assert.doesNotMatch(source, /octicon-lock|role="banner"/, `${file} spells a crumb selector of its own`);
-  }
+  const source = readExtension('content.js');
+  assert.match(source, /repoCrumbSelectors\(/, 'content.js does not read the shared selectors');
+  assert.doesNotMatch(source, /octicon-lock|role="banner"/, 'content.js spells a crumb selector of its own');
 });
 
 // A PR page's branches are read from the header's branch links: content.js draws the PR buttons after

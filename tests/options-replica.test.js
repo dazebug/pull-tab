@@ -92,7 +92,8 @@ test('page selection closes both transient surfaces before changing page and res
   const clickStart = source.indexOf('function handleReplicaClick(event) {');
   const clickEnd = source.indexOf('\nfunction ', clickStart + 1);
   const clickHandler = source.slice(clickStart, clickEnd);
-  assert.match(clickHandler, /selectReplicaPage\(pageCard\.dataset\.pageKind\)[\s\S]*?renderReplica\(\)[\s\S]*?selected\?\.focus\(\)/);
+  assert.match(clickHandler, /showReplicaPage\(pageCard\.dataset\.pageKind\)/);
+  assert.match(source.slice(selectEnd, clickStart), /selectReplicaPage\(kind\)[\s\S]*?renderReplica\(\)[\s\S]*?focusReplicaKey/);
   const focusStart = source.indexOf('function focusReplicaButton(kind, uid) {');
   const focusEnd = source.indexOf('\nfunction ', focusStart + 1);
   assert.match(source.slice(focusStart, focusEnd), /selectReplicaPage\(kind\)/,
@@ -109,13 +110,12 @@ test('a full redraw and the preset preview draw the shown page through one funct
   const shown = body('syncShownPage');
   for (const part of [
     /routeAddress\(pageKind\)/,
-    /renderIconPreview\(pageKind, snapshot\)/,
     /renderGitHubPage\(pageKind, snapshot, /,
     /'aria-current'/,
     /'is-preset-target'/,
     /'is-preview'/,
   ]) assert.match(shown, part);
-  const pageDependent = /routeAddress\(|iconKindAndButton\(|renderIconPreview\(|renderGitHubPage\(|aria-current|is-preset-target|is-preview/;
+  const pageDependent = /routeAddress\(|renderGitHubPage\(|aria-current|is-preset-target|is-preview/;
   for (const name of ['renderReplica', 'updatePresetPreview']) {
     const path = body(name);
     assert.match(path, /syncShownPage\(\);/, `${name} must draw the shown page through syncShownPage`);
@@ -257,32 +257,6 @@ test('list buttons unavailable on GitHub remain editable and explain the unavail
   assert.match(slotRenderer, /\$\{all\.length\}\/\$\{MAX_BUTTONS\}/);
   assert.match(source, /class="replica-button-hidden-note"/);
   assert.match(source, /replicaButtonsShownOnGitHub\(kind, buttons\)\[0\]/);
-});
-
-test('extension icon preview follows its routed kind instead of a hidden list button', () => {
-  const buttons = {
-    pr: [{ uid: 'pr-first' }, { uid: 'pr-next' }],
-    'pr-list': [{ uid: 'pr-list-first' }],
-    issue: [{ uid: 'issue-first' }],
-    'issue-list': [{ uid: 'issue-list-first' }],
-    repo: [{ uid: 'repo-first' }, { uid: 'repo-next' }],
-  };
-  const snapshot = { buttons };
-  assert.equal(model.iconRunKind('pr'), 'pr');
-  assert.equal(model.iconRunKind('issue'), 'issue');
-  assert.equal(model.iconRunKind('pr-list'), 'repo');
-  assert.equal(model.iconRunKind('issue-list'), 'repo');
-  assert.equal(model.iconRunKind('repo'), 'repo');
-  assert.equal(model.iconButtonForPage('pr', snapshot).uid, 'pr-first');
-  assert.equal(model.iconButtonForPage('issue', snapshot).uid, 'issue-first');
-  assert.equal(model.iconButtonForPage('pr-list', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('issue-list', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('repo', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('repo', { buttons: { repo: [] } }), null);
-  const unavailableListButton = { uid: 'hidden-list', command: '{cd} {branch}', claudeInputs: [] };
-  assert.equal(model.iconButtonForPage('pr-list', {
-    buttons: { 'pr-list': [unavailableListButton], repo: [{ uid: 'icon-runnable' }] },
-  }).uid, 'icon-runnable');
 });
 
 test('transient option surfaces clear state and redraw or hide the matching view', () => {
