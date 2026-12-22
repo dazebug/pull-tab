@@ -171,8 +171,12 @@
   color: var(--fgColor-muted, light-dark(#59636e, #9198a1));
 }
 
+.terminal-note-earlier span:nth-child(2) {
+  flex: 1 1 0;
+  min-width: 4em;
+}
+
 .terminal-note-popover .terminal-note-earlier button {
-  margin-left: auto;
   color: inherit;
   background: var(--button-default-bgColor-rest, light-dark(#f6f8fa, #212830));
   border-color: var(--button-default-borderColor-rest, light-dark(#d1d9e0, #3d444d));
