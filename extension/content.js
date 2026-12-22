@@ -851,9 +851,6 @@ function splitButton(body, config, index, { action, kind, face, phaseNode, delay
   return split;
 }
 
-// A drawing shows the run of the page on screen, whichever node it is and whichever page it was drawn
-// for. The body stays off through the outcome marker as it always has; the caret is off only while the
-// request is in flight.
 // Pending requests belong to a list, while results belong to the search that sent them.
 const pendingListRuns = new Set();
 
@@ -865,6 +862,9 @@ function listRunPending(view, target = pageTargetOfUrl(location.href)) {
   return view.list && pendingListRuns.has(listRunKey(target));
 }
 
+// A drawing shows the run of the page on screen, whichever node it is and whichever page it was drawn
+// for. The body stays off through the outcome marker as it always has; the caret is off only while the
+// request is in flight.
 function paintSplitButton(view) {
   const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));
   const phase = splitButtonRuns.phaseOf(onScreen);
@@ -920,7 +920,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   let batchRun;
   let settled = false;
   try {
-    if (notePopover && notePopover.view !== view && notePopover !== popover) {
+    if (notePopover && notePopover !== popover) {
       closeNotePopover({ restoreFocus: false, showPending: false });
     }
     let batch;

@@ -223,15 +223,14 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-test('another button failure waits until the note closes', async () => {
-  const { run, context, Element } = page(async () => ({ success: false, error: 'legacy' }));
-  context.document.removeEventListener = context.window.removeEventListener = () => {};
-  context.note = {
-    input: new Element('input'), send: new Element('button'), caret: new Element('button'),
-    root: new Element('div'), onSizeChange: { disconnect() {} },
-  };
-  run('note.view = view; notePopover = note;');
-  await press(run);
+test('a failure waits until a note opened during the run closes', async () => {
+  let reply;
+  const { run } = page(() => new Promise(resolve => { reply = resolve; }));
+  const pending = press(run);
+  const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
+  caret.events.click(trustedClick);
+  reply({ success: false, error: 'legacy' });
+  await pending;
   assert.equal(run('failureNotice'), null);
   run('closeNotePopover()');
   assert.ok(run('failureNotice'));
@@ -1390,17 +1389,19 @@ test('all stale-page press paths show the same reload notice before validation',
   }
 });
 
-test('keyboard execution closes another button note and preserves its draft', async () => {
-  const { run, context, summaryAnchor } = listPage();
-  context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
-  const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
-  const [a] = group.children[1].children;
-  const [, caret] = group.children[2].children;
-  caret.events.click(trustedClick);
-  run("notePopover.input.value = 'draft'");
-  await a.events.click({ ...trustedClick, detail: 0 });
-  assert.equal(run('notePopover'), null);
-  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
-  caret.events.click(trustedClick);
-  assert.equal(run('notePopover.input.value'), 'draft');
-});
+for (const [owner, slot] of [['another', 2], ['its own', 1]]) {
+  test(`keyboard execution closes ${owner} button note and preserves its draft`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
+    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+    const [a] = group.children[1].children;
+    const [, caret] = group.children[slot].children;
+    caret.events.click(trustedClick);
+    run("notePopover.input.value = 'draft'");
+    await a.events.click({ ...trustedClick, detail: 0 });
+    assert.equal(run('notePopover'), null);
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    caret.events.click(trustedClick);
+    assert.equal(run('notePopover.input.value'), 'draft');
+  });
+}
