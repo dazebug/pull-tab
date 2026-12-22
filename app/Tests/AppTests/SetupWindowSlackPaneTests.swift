@@ -166,9 +166,26 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withHotKey", "⌃⌘C"))
         XCTAssertFalse(pane.previewFolder.isHidden)
         XCTAssertTrue(pane.previewFolder.stringValue.contains("/saved/work"))
-        XCTAssertEqual(pane.previewLink.stringValue, "https://example.slack.com/archives/C01/p1766")
+        XCTAssertEqual(pane.previewLink.stringValue, "https://example.slack.com/archives/C0123456789/p1766000000000000")
         XCTAssertEqual(pane.previewInstruction.stringValue, "Read this thread")
         XCTAssertFalse(pane.previewInstruction.isHidden)
+    }
+
+    func testPreviewUsesAValidLinkAndTheRequestsTrimmedMessage() throws {
+        let pane = makePane(state: makeState()).pane
+        XCTAssertNoThrow(try slackThreadLink(fromClipboard: pane.previewLink.stringValue))
+        let link = "https://example.slack.com/archives/C0123456789/p1766000000000000"
+        for input in ["   ", "  Read this thread  "] {
+            pane.update(makeState(workDirectory: "/work", instruction: input))
+            let request = try resolveSlackThreadRequest(
+                clipboardText: link, workDirectory: "/work", instruction: input,
+                directoryIsValid: { _ in true }
+            )
+            let expected = input == "   " ? "" : "Read this thread"
+            XCTAssertEqual(pane.previewInstruction.stringValue, expected)
+            XCTAssertEqual(pane.previewInstruction.isHidden, expected.isEmpty)
+            XCTAssertEqual(request.claudeInputs, [expected.isEmpty ? link : link + " " + expected])
+        }
     }
 
     func testActionControlsUseTheirExistingSelectorsAndActionDerivedRoles() throws {

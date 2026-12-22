@@ -16,6 +16,11 @@ struct SetupWindowSlackPaneState {
     let registrationFailureStatus: Int32?
     let loginItemStatus: LoginItemStatus
     let loginItemFailureMessage: String?
+
+    var canRecordHotKey: Bool {
+        if case .workDirectory = validationNotice { return hotKeyDisplayString != nil }
+        return true
+    }
 }
 
 enum SetupWindowSlackAction: CaseIterable, Hashable {
@@ -45,7 +50,7 @@ final class SetupWindowSlackPane: NSView {
     let previewView = NSStackView()
     let previewFolder = makeSetupWindowWrappingLabel()
     let previewInstruction = makeSetupWindowWrappingLabel()
-    let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C01/p1766")
+    let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C0123456789/p1766000000000000")
     let shortcutBadge = NSTextField(labelWithString: "")
     private let shortcutCap = NSStackView()
     private let shortcutDisabledHint = makeSetupWindowWrappingLabel()
@@ -151,8 +156,9 @@ final class SetupWindowSlackPane: NSView {
             && state.loginItemFailureMessage?.isEmpty != false
         previewFolder.stringValue = localized("app.setup.preview.slack.folder", state.storedWorkDirectory)
         previewFolder.isHidden = state.storedWorkDirectory.isEmpty
-        previewInstruction.stringValue = state.storedInstruction
-        previewInstruction.isHidden = state.storedInstruction.isEmpty
+        let message = normalizedSlackThreadInstruction(state.storedInstruction)
+        previewInstruction.stringValue = message
+        previewInstruction.isHidden = message.isEmpty
 
         if let hotKeyDisplayString = state.hotKeyDisplayString {
             previewTitleLabel.stringValue = localized(
@@ -182,13 +188,10 @@ final class SetupWindowSlackPane: NSView {
 
     private func updateHotKey(_ state: SetupWindowSlackPaneState) {
         let hasShortcut = state.hotKeyDisplayString != nil
-        let folderHasError: Bool
-        if case .workDirectory = state.validationNotice { folderHasError = true }
-        else { folderHasError = false }
 
         hotKeyButton.title = state.isRecordingHotKey ? localized("app.slack.hotKey.recording")
             : hasShortcut ? localized("app.slack.hotKey.change") : localized("app.slack.hotKey.set")
-        hotKeyButton.isEnabled = state.isRecordingHotKey || hasShortcut || !folderHasError
+        hotKeyButton.isEnabled = state.isRecordingHotKey || state.canRecordHotKey
         shortcutDisabledHint.isHidden = hotKeyButton.isEnabled
         hotKeyButton.setAccessibilityHelp(shortcutDisabledHint.isHidden ? nil : shortcutDisabledHint.stringValue)
         shortcutBadge.stringValue = state.hotKeyDisplayString ?? ""

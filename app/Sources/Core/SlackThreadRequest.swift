@@ -54,8 +54,12 @@ public func validateSlackThreadSettings(
 
     return SlackThreadSettingsValidation(
         workDirectory: normalizedWorkDirectory,
-        instruction: instruction.trimmingCharacters(in: .whitespaces)
+        instruction: normalizedSlackThreadInstruction(instruction)
     )
+}
+
+public func normalizedSlackThreadInstruction(_ instruction: String) -> String {
+    instruction.trimmingCharacters(in: .whitespaces)
 }
 
 /// Reads the Slack message link the user copied. The whole clipboard text, without surrounding

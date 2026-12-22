@@ -538,6 +538,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
             activationSegment.selectedSegment = state.savedTabActivation == .background ? 1 : 0
             activationSegment.isEnabled = true
         }
+        activationSegment.setAccessibilityHelp(state.terminal == .warp ? hintLabel.stringValue : nil)
         styleSetupSegments(activationSegment)
         activationSegment.setAccessibilityValue(
             activationSegment.label(forSegment: activationSegment.selectedSegment)
@@ -554,7 +555,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         languageNoteLabel.stringValue = state.languageChange.message ?? ""
         let showRestart = state.languageChange != .unchanged
         let tone: SetupWindowGeneralStatusTone = switch state.languageChange {
-        case .restartBlocked: .warning
+        case .changed, .restartBlocked: .warning
         case .restartFailed: .error
         default: .neutral
         }

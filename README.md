@@ -399,7 +399,7 @@ If Help shows **Remote Control required for foreground tabs**, a foreground requ
 <details>
 <summary><b>Rex is not running</b></summary>
 
-If Help shows **Rex unavailable**, select [Open Rex], then [Check Rex status again] before requesting a background tab. Background tabs require Rex to be running. Foreground requests start Rex when needed.
+If Help shows **Rex unavailable**, select [Open Rex] in the problem block at the top of the settings window. Then, in Help, select [Check Rex status again] before requesting a background tab. Background tabs require Rex to be running. Foreground requests start Rex when needed.
 
 </details>
 

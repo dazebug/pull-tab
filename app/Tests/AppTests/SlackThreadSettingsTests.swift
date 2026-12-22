@@ -188,6 +188,26 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertTrue(clear.isHidden)
     }
 
+    func testLosingTheRequiredFolderCancelsNewShortcutRecording() throws {
+        let restore = preserveHotKeySetting()
+        let folder = Settings.slackThreadWorkDirectory
+        defer { restore(); Settings.slackThreadWorkDirectory = folder }
+        Settings.slackThreadHotKey = nil
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
+        let hotKey = StubSlackThreadHotKey()
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: StubLoginItem()))
+        let window = try XCTUnwrap(controller.window)
+        select("slack", in: window)
+        let pane = controller.slackPaneForTesting
+        pane.hotKeyButton.performClick(nil)
+        XCTAssertTrue(controller.isRecordingHotKeyForTesting)
+        pane.workDirectoryField.stringValue = ""
+        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.workDirectoryField))
+        XCTAssertFalse(controller.isRecordingHotKeyForTesting)
+        XCTAssertFalse(pane.hotKeyButton.isEnabled)
+        XCTAssertEqual(hotKey.calls, ["suspend", "resume"])
+    }
+
     func testEscapeCancelsRecordingAndKeepsThePreviousChoice() throws {
         AppLocalization.tagOverrideForTesting = "en"
         let restore = preserveHotKeySetting()

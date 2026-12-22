@@ -101,7 +101,7 @@ The selected segment uses the border tint and a checkmark. The selected palette 
 **Source:** user decision (2026-12-22)
 **Revisit when:** routine diagnostics become necessary to choose or complete the next action
 
-Diagnostics mixed with settings made it hard to tell what to do first. Each pane now leads with the current settings and the next available action. Help holds diagnostics and detailed status. The repository folder field says in one sentence what the folder is for, and a notice takes that place when the setting cannot be used. A preview shows what a press would do with the current settings and does not check terminal health.
+Diagnostics mixed with settings made it hard to tell what to do first. Each pane now leads with the current settings and the next available action. Help holds diagnostics and detailed status. The repository folder field says in one sentence what the folder is for, and a notice takes that place when the setting cannot be used. General's preview shows what comes to the front. For cmux, the GitHub preview shows the inside of the workspace receiving the selected rows. A named workspace is drawn as if it already exists, and the caption explains what happens when it is missing. The previews illustrate settings rather than checking terminal health.
 
 **Rejected — collapse diagnostics in place.** Even collapsed, diagnostics would occupy the settings pane and compete with its actions.
 

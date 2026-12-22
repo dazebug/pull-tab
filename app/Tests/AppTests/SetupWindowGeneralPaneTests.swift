@@ -81,6 +81,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
         XCTAssertFalse(fixture.pane.activationSegment.isEnabled)
+        XCTAssertEqual(fixture.pane.activationSegment.accessibilityHelp(), fixture.pane.hintTextForTesting)
         XCTAssertEqual(fixture.pane.activationSegment.selectedSegment, 0)
         XCTAssertEqual(fixture.pane.activationSegment.label(forSegment: 0), localized("app.setup.general.afterAction.terminal"))
         XCTAssertEqual(fixture.pane.savedTabActivationForTesting, .background)
@@ -94,6 +95,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         fixture.pane.update(makeState(terminal: .iterm, tabActivation: .background))
 
         XCTAssertTrue(fixture.pane.activationSegment.isEnabled)
+        XCTAssertNil(fixture.pane.activationSegment.accessibilityHelp())
         XCTAssertEqual(fixture.pane.activationSegment.selectedSegment, 1)
     }
 
@@ -121,6 +123,9 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         XCTAssertFalse(fixture.pane.languageNoteLabel.isHidden)
         XCTAssertFalse(fixture.pane.languageRestartButton.isHidden)
         XCTAssertEqual(fixture.pane.languageNoteLabel.stringValue, localized("app.language.note"))
+        let warning = fixture.pane.languageNoteLabel.superview?.subviews.compactMap { $0 as? SetupStatusGlyph }.first
+        XCTAssertEqual(warning?.tone, .warning)
+        XCTAssertEqual(warning?.isHidden, false)
 
         fixture.pane.update(makeState(languageChange: .restartBlocked))
         XCTAssertEqual(fixture.pane.languageNoteLabel.stringValue, localized("app.language.restartDeferred"))

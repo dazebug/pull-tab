@@ -377,6 +377,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var guideStepsExpanded = false
     private var installFeedbackShown = false
     private var appSocketRestartFeedback: SetupWindowActionFeedback?
+    private var feedbackTerminal = Settings.terminal
     private var cmuxFeedback: SetupWindowCmuxActionResult?
     private var effects = SetupWindowControllerEffects.live
     private var isRebuildingForLanguageChange = false
@@ -702,6 +703,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             environment = currentEnvironment()
         }
         if environment.snapshot.appSocket == .listening { appSocketRestartFeedback = nil }
+        let terminal = environment.snapshot.selectedTerminal
+        if terminal != feedbackTerminal {
+            cmuxFeedback = nil
+            terminalTestResult = .notRun
+            terminalTestAttempt += 1
+            feedbackTerminal = terminal
+        }
         let presentation = environment.presentation
         sharedPanel.update(
             presentation,
@@ -715,7 +723,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
         githubPane.update(makeGitHubState(environment))
-        slackPane.update(makeSlackState())
+        var slackState = makeSlackState()
+        if isRecordingHotKey, !slackState.canRecordHotKey {
+            endHotKeyRecording()
+            slackState = makeSlackState()
+        }
+        slackPane.update(slackState)
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
     }
@@ -1348,8 +1361,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             Settings.cmuxPlacementIdentityMode = "always-new"
             Settings.cmuxPlacementFixedName = ""
         case .fixedName(let name):
-            Settings.cmuxPlacementIdentityMode = "fixed-name"
             Settings.cmuxPlacementFixedName = name
+            Settings.cmuxPlacementIdentityMode = "fixed-name"
         }
         refresh()
     }
@@ -1374,6 +1387,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func recordSlackHotKey() {
         guard !isRecordingHotKey else { endHotKeyRecording(); refresh(); return }
+        guard makeSlackState().canRecordHotKey else { return }
         isRecordingHotKey = true
         hotKeyNeedsModifier = false
         slackHotKey.suspend()

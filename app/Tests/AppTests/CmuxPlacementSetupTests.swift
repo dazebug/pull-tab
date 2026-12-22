@@ -134,6 +134,37 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
         }
     }
 
+    func testWorkspaceNameNotificationsNeverExposeTheDormantName() throws {
+        Settings.cmuxPlacementIdentityMode = "always-new"
+        Settings.cmuxPlacementFixedName = "dormant"
+        let controller = try makeController(terminal: .cmux)
+        let field = controller.cmuxPlacementNameFieldForTesting
+        let action = try XCTUnwrap(field.action)
+        final class Samples: @unchecked Sendable {
+            var names: [CmuxPlacementIdentityMode] = []
+        }
+        let samples = Samples()
+        let observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: nil
+        ) { _ in
+            samples.names.append(CmuxPlacementPreset.parse(
+                rawIdentityMode: Settings.cmuxPlacementIdentityMode,
+                rawFixedName: Settings.cmuxPlacementFixedName,
+                rawArrangement: Settings.cmuxPlacementArrangement
+            ).identityMode)
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for edit in ["new", ""] {
+            samples.names.removeAll()
+            field.stringValue = edit
+            XCTAssertTrue(NSApp.sendAction(action, to: field.target, from: field))
+            XCTAssertGreaterThanOrEqual(samples.names.count, 2)
+            XCTAssertTrue(samples.names.allSatisfy { $0 == .alwaysNew || $0 == .fixedName("new") },
+                          "\(samples.names)")
+            XCTAssertEqual(samples.names.last, edit.isEmpty ? .alwaysNew : .fixedName("new"))
+        }
+    }
+
     func testPlacementControlsAppearOnlyForCmuxChannels() throws {
         let controller = try makeController(terminal: .iterm)
         let window = try XCTUnwrap(controller.window)
