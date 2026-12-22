@@ -1114,10 +1114,10 @@
     "message": "Update main"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "Switch to the PR branch in the repository folder, or enter the worktree that already has it."
+    "message": "Switch to the PR branch in the repository folder, or enter the PR's dedicated folder if that fails."
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "Switch to the PR branch or enter its worktree, then start Claude."
+    "message": "Switch to the PR branch, or enter the PR's dedicated folder if that fails, then start Claude."
   },
   "ext_preset_description_pr_worktree": {
     "message": "Open a dedicated folder for the PR, creating it if needed."

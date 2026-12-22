@@ -1114,10 +1114,10 @@
     "message": "main 갱신"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "저장소 폴더에서 PR 브랜치로 바꿉니다. 이미 워크트리에 있는 브랜치면 그 폴더로 갑니다."
+    "message": "저장소 폴더에서 PR 브랜치로 바꿉니다. 바꾸지 못하면 PR 전용 폴더로 갑니다."
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "PR 브랜치로 바꾸거나 그 브랜치의 워크트리로 간 뒤 Claude를 시작합니다."
+    "message": "PR 브랜치로 바꾸거나, 바꾸지 못하면 PR 전용 폴더로 간 뒤 Claude를 시작합니다."
   },
   "ext_preset_description_pr_worktree": {
     "message": "PR 전용 폴더를 만들거나 다시 써서 엽니다."

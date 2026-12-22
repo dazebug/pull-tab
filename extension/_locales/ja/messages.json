@@ -1114,10 +1114,10 @@
     "message": "main を更新"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "リポジトリのフォルダーで PR のブランチに切り替えます。ワークツリーで使用中なら、そのフォルダーに移動します。"
+    "message": "リポジトリのフォルダーで PR のブランチに切り替えます。切り替えられない場合は PR 専用のフォルダーに移動します。"
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "PR のブランチに切り替えるか、そのワークツリーに移動してから Claude を起動します。"
+    "message": "PR のブランチに切り替えるか、切り替えられない場合は PR 専用のフォルダーに移動して、Claude を起動します。"
   },
   "ext_preset_description_pr_worktree": {
     "message": "PR 専用のフォルダーを開きます。なければ作成します。"

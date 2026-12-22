@@ -1114,10 +1114,10 @@
     "message": "更新 main"
   },
   "ext_preset_description_pr_checkout": {
-    "message": "在仓库文件夹中切换到 PR 分支；该分支已在工作树中时，则进入那个工作树。"
+    "message": "在仓库文件夹中切换到 PR 分支；无法切换时，则进入 PR 专用文件夹。"
   },
   "ext_preset_description_pr_checkoutClaude": {
-    "message": "切换到 PR 分支或进入它的工作树，然后启动 Claude。"
+    "message": "切换到 PR 分支，无法切换时进入 PR 专用文件夹，然后启动 Claude。"
   },
   "ext_preset_description_pr_worktree": {
     "message": "打开 PR 专用文件夹，没有则新建。"
