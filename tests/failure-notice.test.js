@@ -2592,3 +2592,34 @@ test('an older send failing after a new draft does not become the newest orphan'
   await readDraft(harness, mount, 0, '');
   assert.equal(await readDraft(harness, mount, 0), 'older A');
 });
+
+test('an unseen list result survives a redraw of its buttons', async () => {
+  const harness = listPage();
+  const { run, context, summaryAnchor } = harness;
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('before')]);
+  const [original] = mount.views()[0].children;
+  const search = context.location.href;
+  let reply;
+  let requests = 0;
+  context.chrome.runtime.sendMessage = () => {
+    requests++;
+    return requests === 1 ? new Promise(resolve => { reply = resolve; })
+      : Promise.resolve({ success: false, failure_code: 'app_reply_lost' });
+  };
+  const pending = original.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await pending;
+  await mount.change([savedButton('after')]);
+  const [replacement] = mount.views()[0].children;
+  assert.notEqual(replacement, original);
+
+  context.location.href = search;
+  run('onUrlChange()');
+  assert.equal(summaryAnchor.summary, undefined);
+  await replacement.events.click(trustedClick);
+  assert.equal(requests, 1);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
