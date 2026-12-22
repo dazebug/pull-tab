@@ -515,18 +515,8 @@ function pageBusyMessage({ saving, importing, loading }) {
 
 const SAVE_BUSY_MESSAGE = () => tr('ext.error.saveBusy');
 
-// The save as a decision, kept apart from the act of writing so it can be reasoned about on its own.
-// A refusal carries the message and writes nothing; there is no repair attempted behind the user's
-// back, because any repair here would be a guess about which of two intentions to keep.
-//
-// Three questions, none of which the others can answer.
-//
-// `storeMovedSinceLoad` — a change event for one of our keys has arrived that this page has not
-// caught up with, whether it landed just before this save or during it. It is the only check here
-// that does not depend on a read, and that is why it exists: the live read can be answered from
-// before a remote write committed, so "the read agrees with my capture" is not proof that nothing
-// moved. An event is proof that something did.
-//
+// Save and its highlight share the refusals known before rereading storage: an unsupported
+// settings version, a payload over the item limit, or a change the page already observed.
 function knownSaveRefusal({ payload, loadedVersion, staleSinceLoad }) {
   // First, because no retry and no reload changes it: settings from a generation this extension does
   // not understand may be read, shown and exported, but never written over.
@@ -549,6 +539,8 @@ function knownSaveRefusal({ payload, loadedVersion, staleSinceLoad }) {
   return null;
 }
 
+// After the live read, refuse if the captured settings differ, a load applied during the save,
+// or an incoming change event proved the store moved even if the read still agrees.
 // `appliedGeneration` — did a load *apply* under this save? The counter that used to be compared
 // here counted load *requests*, which cannot answer that: a load requested before the save started
 // and applied halfway through never moved it, and the write went out describing a form that had

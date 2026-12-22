@@ -794,7 +794,6 @@ function prepareSave(validation = validateEditState()) {
     payload, loadedVersion: state.loadedVersion, staleSinceLoad: state.staleSinceLoad,
   });
   if (refusal) return { reason: 'failed', message: refusal.message };
-  if (!state.dirty && !state.reviewed) return {};
   return { payload, cleaned, defaultMain, overrides };
 }
 
@@ -815,7 +814,6 @@ async function saveSettings() {
     showError(prepared.message);
     return rejectedEdit(prepared.reason);
   }
-  if (!prepared.payload) return { ok: true };
   const { payload, cleaned, defaultMain, overrides } = prepared;
 
   // The world this save starts in, captured once. Everything below settles against these values and

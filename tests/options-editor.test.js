@@ -738,10 +738,10 @@ test('saving with a pending preset replacement writes the current command', asyn
   assert.equal(stored().buttons[0].command, command);
 });
 
-async function loadSaveAccentScenario(version) {
+async function loadSaveAccentScenario(version, extraButtons = []) {
   const scenario = await loadOptionsEngine({
     version,
-    buttons: [{ face: 'PR', label: 'Checkout', command: 'echo existing' }],
+    buttons: [{ face: 'PR', label: 'Checkout', command: 'echo existing' }, ...extraButtons],
     prListButtons: [{ face: 'PR', label: 'Checkout', command: 'gh pr checkout {pr}' }],
   });
   const { context, engine } = scenario;
@@ -795,7 +795,23 @@ test('Save accent follows remote conflicts and the adopted settings version', as
   assert.equal(scenario.accented(), true);
 });
 
-test('Save accent agrees with whether pressing Save writes to sync storage', async t => {
+test('Save accent reflects writable edits while unchanged settings can still be saved', async t => {
+  const unchanged = [
+    ['no edits', []],
+    ['unreadable stored button', [{ face: 'Broken', command: 42 }]],
+  ];
+  for (const [name, extraButtons] of unchanged) {
+    await t.test(name, async () => {
+      const scenario = await loadSaveAccentScenario(3, extraButtons);
+      assert.equal(scenario.stored().buttons.length, 1 + extraButtons.length);
+      assert.equal(scenario.accented(), false);
+      const result = await scenario.engine.dispatch({ type: 'save' });
+      assert.equal(scenario.writes(), 1);
+      assert.equal(result.ok, true);
+      assert.equal(result.snapshot.status.type, 'success');
+      assert.deepEqual(Array.from(scenario.stored().buttons, button => button.command), ['echo existing']);
+    });
+  }
   const patch = (scenario, patch) => scenario.act('button-patch', {
     kind: 'pr', uid: scenario.engine.getSnapshot().buttons.pr[0].uid, patch,
   });
@@ -804,7 +820,6 @@ test('Save accent agrees with whether pressing Save writes to sync storage', asy
     await scenario.act('override-patch', { index, patch });
   };
   const cases = [
-    ['no edits', 3, async () => {}],
     ['ordinary edit', 3, scenario => patch(scenario, { command: 'echo edited' })],
     ['blank command', 3, scenario => patch(scenario, { command: '' })],
     ['blank face', 3, scenario => patch(scenario, { face: '' })],
