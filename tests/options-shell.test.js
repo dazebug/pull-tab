@@ -168,7 +168,7 @@ test('shell confirmations isolate the whole page and reject background edits', (
   assert.match(targets, /settingsRoot/);
   assert.match(targets, /saveBar/);
   assert.match(targets, /stale, migrationBadge, migrationPanel, loadError, status/);
-  assert.match(source, /function setConfirmationBackgroundInert\(inert\)\s*\{\s*engine\.setInertReason\('confirmation', confirmationBackground, inert\);\s*\}/);
+  assert.match(source, /function setConfirmationBackgroundInert\(inert\)\s*\{\s*engine\.setInertReason\('confirmation', confirmationBackground, inert\);/);
   assert.doesNotMatch(source, /\.inert\s*=|setAttribute\('inert'|removeAttribute\('inert'/);
   assert.match(source, /document\.addEventListener\('focusin', event => \{\s*if \(!confirmation\.hidden && !confirmation\.contains\(event\.target\)\) keepEditing\.focus\(\);/);
 

@@ -1,3 +1,31 @@
+function optionsStatusGlyph(tone) {
+  const circle = 'M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Z';
+  let path;
+  switch (tone) {
+    case 'success':
+      path = circle + 'M4 8l1-1 2 2 4-4 1 1-5 5Z';
+      break;
+    case 'warning':
+      path = 'M7.1 2.5a1 1 0 0 1 1.8 0l6.3 10.3a1 1 0 0 1-.9 1.5H1.7a1 1 0 0 1-.9-1.5Z M7.25 5.5h1.5v4h-1.5Z M7.25 11h1.5v1.5h-1.5Z';
+      break;
+    case 'error':
+      path = circle + 'M5 6l1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2Z';
+      break;
+    default:
+      return '';
+  }
+  return `<svg class="options-status-glyph ${tone}" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="${path}"/></svg>`;
+}
+
+function setOptionsStatus(element, tone, message) {
+  element.textContent = message;
+  if (message) element.insertAdjacentHTML('afterbegin', optionsStatusGlyph(tone));
+}
+
+function updateOptionsSaveAccent(save, confirmationOpen, hasUnsavedWork) {
+  save.classList.toggle('is-primary', !save.disabled && !confirmationOpen && hasUnsavedWork);
+}
+
 /**
  * @typedef {Object} OptionsShellViewState
  * @property {'blocked'|'saved'|'dirty'|'saving'} saveState
@@ -91,7 +119,7 @@ window.optionsShell = Object.freeze({
     const saveState = optionsShellElement('span', 'options-shell-save-state');
     saveState.setAttribute('aria-live', 'polite');
     const discard = optionsShellButton('shell-discard', 'btn-secondary', tr('ext.d.shell.discard'));
-    const save = optionsShellButton('shell-save', 'btn-primary', tr('ext.button.save'));
+    const save = optionsShellButton('shell-save', 'btn-secondary', tr('ext.button.save'));
     saveBar.append(heading, saveState, discard, save);
 
     const confirmation = optionsShellElement('div', 'options-shell-confirm');
@@ -103,7 +131,7 @@ window.optionsShell = Object.freeze({
     confirmationMessage.id = 'shell-confirm-message';
     confirmation.setAttribute('aria-labelledby', 'shell-confirm-message');
     const keepEditing = optionsShellButton('shell-confirm-cancel', 'btn-secondary', tr('ext.d.shell.keepEditing'));
-    const confirmAction = optionsShellButton('shell-confirm-accept', 'btn-primary', '');
+    const confirmAction = optionsShellButton('shell-confirm-accept', 'btn-secondary', '');
     const confirmationActions = optionsShellElement('div', 'options-shell-confirm-actions');
     confirmationActions.append(keepEditing, confirmAction);
     confirmation.append(confirmationMessage, confirmationActions);
@@ -112,6 +140,7 @@ window.optionsShell = Object.freeze({
     stale.hidden = true;
     stale.setAttribute('aria-labelledby', 'shell-stale-title');
     const staleTitle = optionsShellElement('p', 'options-shell-notice-title', tr('ext.d.shell.stale'));
+    setOptionsStatus(staleTitle, 'error', staleTitle.textContent);
     staleTitle.id = 'shell-stale-title';
     const staleHelp = optionsShellElement('p', 'options-shell-stale-help', tr('ext.d.shell.staleHelp'));
     const staleActions = optionsShellElement('div', 'options-shell-actions');
@@ -210,6 +239,7 @@ window.optionsShell = Object.freeze({
     let pendingConfirmation = null;
     let confirmationReturnFocus = null;
     let localStaleMessage = '';
+    let localStaleTone = 'info';
     let migrationSignature = '';
     let migrationFocusUid = null;
     let overrideSignature = null;
@@ -220,6 +250,7 @@ window.optionsShell = Object.freeze({
 
     function setConfirmationBackgroundInert(inert) {
       engine.setInertReason('confirmation', confirmationBackground, inert);
+      updateOptionsSaveAccent(save, inert, saveState.dataset.state === 'dirty');
     }
 
     function canRestoreFocus(element) {
@@ -275,7 +306,7 @@ window.optionsShell = Object.freeze({
 
     function renderMigration(migration, viewState) {
       migrationBadge.hidden = !viewState.showMigration;
-      migrationBadge.textContent = tr('ext.migration.badge');
+      setOptionsStatus(migrationBadge, 'warning', tr('ext.migration.badge'));
       migrationBadge.setAttribute('aria-expanded', String(viewState.migrationPanelOpen));
       migrationPanel.hidden = !viewState.migrationPanelOpen;
 
@@ -311,7 +342,9 @@ window.optionsShell = Object.freeze({
           : tr('ext.d.shell.sourceVerbatim'));
         heading.append(label, position, source);
         if (item.effect === 'behavior-change') {
-          heading.appendChild(optionsShellElement('span', 'options-shell-migration-effect', tr('ext.migration.effect.behaviorChange')));
+          const effect = optionsShellElement('span', 'options-shell-migration-effect');
+          setOptionsStatus(effect, 'warning', tr('ext.migration.effect.behaviorChange'));
+          heading.appendChild(effect);
         }
         row.appendChild(heading);
 
@@ -341,7 +374,7 @@ window.optionsShell = Object.freeze({
       if (informational.childNodes.length) migrationPanel.appendChild(informational);
 
       const actions = optionsShellElement('div', 'options-shell-actions');
-      const apply = optionsShellButton('shell-migration-apply', 'btn-primary', tr('ext.migration.apply'));
+      const apply = optionsShellButton('shell-migration-apply', 'btn-secondary', tr('ext.migration.apply'));
       apply.disabled = migration.summary.nothingToApply;
       apply.hidden = migration.summary.reviewOnly;
       const keep = optionsShellButton('shell-migration-keep', 'btn-secondary', migration.summary.reviewOnly
@@ -423,10 +456,11 @@ window.optionsShell = Object.freeze({
         if (branchInput.value !== row.branch) branchInput.value = row.branch;
         const error = rowElement.querySelector('.options-shell-override-error');
         error.hidden = !row.validationMessage;
-        error.textContent = !row.validationMessage ? ''
+        const errorMessage = !row.validationMessage ? ''
           : row.validationMessage.key === 'ext.validate.override.duplicate'
             ? tr('ext.validate.override.duplicate', row.validationMessage.args[0], row.validationMessage.args[1])
             : tr('ext.validate.override.incomplete', row.validationMessage.args[0]);
+        setOptionsStatus(error, 'error', errorMessage);
       }
     }
 
@@ -438,20 +472,23 @@ window.optionsShell = Object.freeze({
         dirty: tr('ext.status.unsaved'),
         saving: tr('ext.d.shell.saving'),
       };
-      saveState.textContent = saveLabels[viewState.saveState];
+      const saveTone = viewState.saveState === 'saved' ? 'success'
+        : viewState.saveState === 'dirty' ? 'warning' : 'info';
+      setOptionsStatus(saveState, saveTone, saveLabels[viewState.saveState]);
       saveState.dataset.state = viewState.saveState;
       save.disabled = viewState.saveDisabled;
+      updateOptionsSaveAccent(save, !confirmation.hidden, viewState.saveState === 'dirty');
       discard.disabled = viewState.discardDisabled;
 
       stale.hidden = !viewState.showStaleBanner;
       staleMessage.hidden = !localStaleMessage || !viewState.showStaleBanner;
-      staleMessage.textContent = localStaleMessage;
+      setOptionsStatus(staleMessage, localStaleTone, localStaleMessage);
       loadError.hidden = !viewState.showLoadError;
-      loadErrorMessage.textContent = snapshot.load.errorMessage || tr('ext.error.loadFailed');
+      setOptionsStatus(loadErrorMessage, 'error', snapshot.load.errorMessage || tr('ext.error.loadFailed'));
       retry.disabled = viewState.retryDisabled;
       status.hidden = !viewState.showStatus;
       status.className = `options-shell-status ${snapshot.status.type}`;
-      status.textContent = snapshot.status.message;
+      setOptionsStatus(status, snapshot.status.type, snapshot.status.message);
       renderMigration(snapshot.migration, viewState);
       renderSettings(snapshot);
       if (!viewState.showStaleBanner) localStaleMessage = '';
@@ -508,6 +545,7 @@ window.optionsShell = Object.freeze({
       const result = await runAction({ type: 'reload-latest' });
       if (!result.ok) {
         localStaleMessage = tr('ext.d.shell.reloadFailed');
+        localStaleTone = 'error';
         render(result.snapshot);
       }
     });
@@ -515,6 +553,7 @@ window.optionsShell = Object.freeze({
     staleLater.addEventListener('click', async () => {
       await runAction({ type: 'defer-latest' });
       localStaleMessage = tr('ext.d.shell.deferred');
+      localStaleTone = 'info';
       render(engine.getSnapshot());
     });
     retry.addEventListener('click', () => { void runAction({ type: 'retry-load' }); });

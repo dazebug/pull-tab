@@ -254,7 +254,7 @@
     "message": "<code>!</code> 줄은 claude의 셸 모드로 입력되므로 실제 명령으로 실행됩니다 — 연속된 것들은 <code>;</code>로 이어 붙인 한 줄로 들어가고, 각각 배너 뒤에 놓입니다. Warp에서는 이 입력에 손쉬운 사용 권한이 필요합니다. 목록에 다른 것이 없는 평문 입력 하나뿐이면 입력을 아예 건너뛰고 claude의 첫 메시지가 됩니다 — 이 경우에는 명령이 <code>claude</code>로 끝나야 합니다."
   },
   "ext_field_claudeInputs_warn": {
-    "message": "⚠ 명령이 claude를 실행하지 않으므로 이 입력들은 전달되지 않습니다"
+    "message": "명령이 claude를 실행하지 않으므로 이 입력들은 전달되지 않습니다"
   },
   "ext_field_command": {
     "message": "command"
@@ -356,7 +356,7 @@
     "message": "선택 항목 적용"
   },
   "ext_migration_badge": {
-    "message": "● 저장된 버튼이 현재 프리셋보다 오래되었습니다 — 확인하기"
+    "message": "저장된 버튼이 현재 프리셋보다 오래되었습니다 — 확인하기"
   },
   "ext_d_editor_title": {
     "message": "버튼 편집"
@@ -714,7 +714,7 @@
     "message": "설정을 저장했습니다. 그 뒤의 변경은 아직 저장되지 않았습니다."
   },
   "ext_status_unsaved": {
-    "message": "● 저장하지 않은 변경"
+    "message": "저장하지 않은 변경"
   },
   "ext_table_mainBranch": {
     "message": "main 브랜치"

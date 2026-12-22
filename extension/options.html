@@ -6,18 +6,20 @@
   <style>
     /* These app palette tokens mirror app/Sources/App/Theme.swift. GitHub replica colors use the separate --gh-* palette in options-replica.css. */
     :root {
-      --bg: #14161C;
-      --panel: #1B1E26;
-      --chip: #0E1014;
-      --border: #2A2F3A;
-      --text: #DEE3EC;
-      --dim: #8B93A3;
-      --faint: #6B7484;
-      --ok: #4EC97B;
-      --warn: #E0B14E;
-      --err: #E06C75;
-      --accent: #56C2DC;
-      --action: #238636;
+      --bg: #17121C;
+      --panel: #241B2A;
+      --chip: #100C14;
+      --border: #3B2F43;
+      --outline: #857591;
+      --text: #F3EEF6;
+      --dim: #B7ABC0;
+      --faint: #9688A0;
+      --ok: #7FC581;
+      --warn: #F7C243;
+      --err: #F6558A;
+      --accent: #FF703C;
+      --ink: #2E1E33;
+      --selected: #2E1E33;
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
       --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     }
@@ -42,9 +44,7 @@
       border-radius: 6px;
       color: var(--text);
       padding: 6px 9px;
-      outline: none;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
     label { color: var(--faint); }
     .section { margin-bottom: 18px; }
     .section-prompt { margin-bottom: 8px; font: 600 14px var(--mono); }
@@ -55,17 +55,22 @@
     .override-table td:first-child { padding-left: 0; }
     .override-table input { width: 100%; }
     .override-empty { padding: 8px 0; color: var(--faint); font-size: 12px; }
-    .btn-primary, .btn-secondary {
+    .btn-secondary {
       padding: 7px 13px;
       border-radius: 6px;
       font: 11px var(--mono);
       transition: all 0.15s;
     }
-    .btn-primary { border: 1px solid var(--action); background: var(--action); color: #fff; }
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.12); }
     .btn-secondary { border: 1px solid var(--border); background: transparent; color: var(--dim); }
     .btn-secondary:hover:not(:disabled) { border-color: var(--dim); color: var(--text); }
-    .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; }
+    .btn-secondary:disabled { opacity: 0.5; }
+    #shell-save { transition: none; }
+    #shell-save.is-primary:not(:disabled) { border-color: var(--accent); background: var(--accent); color: var(--ink); }
+    #shell-save.is-primary:hover:not(:disabled) { filter: brightness(1.12); }
+    .options-status-glyph { width: 1em; height: 1em; margin-inline-end: 0.35em; vertical-align: -0.125em; fill: currentColor; }
+    .options-status-glyph.success { color: var(--ok); }
+    .options-status-glyph.warning { color: var(--warn); }
+    .options-status-glyph.error { color: var(--err); }
   </style>
   <link rel="stylesheet" href="options-shell.css">
   <link rel="stylesheet" href="options-replica.css">

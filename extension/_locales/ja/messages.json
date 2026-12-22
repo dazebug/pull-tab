@@ -254,7 +254,7 @@
     "message": "<code>!</code> 行は claude のシェルモードに入力されるので、実際にコマンドとして実行されます — 連続するものは <code>;</code> でつないだ 1 行として入力され、それぞれの前にバナーが付きます。Warp ではこの入力にアクセシビリティ権限が必要です。リストに他が何もないプレーンな入力 1 つだけの場合は入力を完全に省略し、claude の最初のメッセージになります — その場合はコマンドが <code>claude</code> で終わっている必要もあります。"
   },
   "ext_field_claudeInputs_warn": {
-    "message": "⚠ コマンドが claude を起動しないため、これらの入力は配信されません"
+    "message": "コマンドが claude を起動しないため、これらの入力は配信されません"
   },
   "ext_field_command": {
     "message": "command"
@@ -356,7 +356,7 @@
     "message": "選択項目を適用"
   },
   "ext_migration_badge": {
-    "message": "● 保存されたボタンが現在のプリセットより古いです — 確認する"
+    "message": "保存されたボタンが現在のプリセットより古いです — 確認する"
   },
   "ext_d_editor_title": {
     "message": "ボタンを編集"
@@ -714,7 +714,7 @@
     "message": "設定を保存しました。そのあとの変更はまだ保存されていません。"
   },
   "ext_status_unsaved": {
-    "message": "● 保存していない変更"
+    "message": "保存していない変更"
   },
   "ext_table_mainBranch": {
     "message": "main ブランチ"

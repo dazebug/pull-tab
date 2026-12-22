@@ -483,13 +483,15 @@ function buildClaudeInputSection() {
   hint.innerHTML = tHTML('ext.field.claudeInputs.hint');
   hint.hidden = true;
   const warning = makeElement('p', 'options-editor-claude-warning', tr('ext.field.claudeInputs.warn'));
+  setOptionsStatus(warning, 'warning', warning.textContent);
   warning.hidden = true;
   warning.setAttribute('role', 'status');
   const rows = makeElement('div', 'options-editor-input-rows');
   const reorderHint = makeElement('p', 'options-editor-reorder-hint', tr('ext.reorder.tooltip'));
   reorderHint.id = `options-editor-reorder-hint-${++instanceCounter}`;
   reorderHint.hidden = true;
-  const limit = makeElement('p', 'options-editor-input-limit', editorMessage('inputLimit', MAX_CLAUDE_INPUTS));
+  const limit = makeElement('p', 'options-editor-input-limit');
+  setOptionsStatus(limit, 'warning', editorMessage('inputLimit', MAX_CLAUDE_INPUTS));
   limit.hidden = true;
   const add = makeButton(tr('ext.button.addInput'), 'btn-secondary options-editor-input-add', 'input-add');
   section.append(heading, help, hint, warning, rows, reorderHint, limit, add);
@@ -575,6 +577,7 @@ function closePopover({ restoreFocus = true } = {}) {
   popoverPositionFrame = null;
   cancelPopoverPositionFrame = null;
   active = null;
+  window.optionsReplica?.setEditTarget?.(null);
   pendingPresetId = null;
   failureMessage = '';
   root?.replaceChildren();
@@ -662,7 +665,11 @@ function renderValidation(button) {
   list.replaceChildren();
   const messages = validationFor(snapshot, active.kind, button, { includeWarnings: false });
   list.hidden = messages.length === 0;
-  for (const text of messages) list.appendChild(makeElement('p', 'options-editor-diagnostic', text));
+  for (const text of messages) {
+    const diagnostic = makeElement('p', 'options-editor-diagnostic');
+    setOptionsStatus(diagnostic, 'error', text);
+    list.appendChild(diagnostic);
+  }
 }
 
 function renderClaudeInputs(button) {
@@ -786,16 +793,16 @@ function renderExampleDock(button) {
   const kindsAllowVariables = buttonUsesAllowedVariables(active.kind, button);
   const shouldWarn = !kindsAllowVariables || allUnresolved.size > 0;
   warning.hidden = !shouldWarn;
-  warning.textContent = shouldWarn
+  setOptionsStatus(warning, 'warning', shouldWarn
     ? editorMessage('exampleUnsupported', [...allUnresolved].map(name => `{${name}}`).join(', '))
-    : '';
+    : '');
   positionPopover();
 }
 
 function renderFailure() {
   const status = currentPanel()?.querySelector('.options-editor-status');
   if (!status) return;
-  status.textContent = failureMessage;
+  setOptionsStatus(status, 'error', failureMessage);
   status.hidden = !failureMessage;
 }
 
@@ -831,7 +838,7 @@ function renderPresetConfirmation(button) {
   confirmation.appendChild(note);
   const actions = makeElement('div', 'options-editor-confirm-actions');
   const cancel = makeButton(editorMessage('cancel'), 'btn-secondary', 'cancel-preset');
-  const confirm = makeButton(editorMessage('confirm'), 'btn-primary', 'confirm-preset');
+  const confirm = makeButton(editorMessage('confirm'), 'btn-secondary', 'confirm-preset');
   confirm.dataset.presetId = selected.id;
   actions.append(cancel, confirm);
   confirmation.appendChild(actions);
@@ -1009,6 +1016,7 @@ function buildPopover(button) {
   const duplicate = makeButton(tr('ext.card.duplicate'), 'btn-secondary', 'duplicate');
   const remove = makeButton(tr('ext.card.delete'), 'btn-secondary options-editor-delete', 'remove');
   const deleteHint = makeElement('span', 'options-editor-delete-hint', editorMessage('deleteUnavailable'));
+  setOptionsStatus(deleteHint, 'warning', deleteHint.textContent);
   deleteHint.id = `options-editor-delete-hint-${++instanceCounter}`;
   deleteHint.hidden = true;
   remove.setAttribute('aria-describedby', deleteHint.id);
@@ -1089,7 +1097,7 @@ function updateAddPanel() {
   const status = panel.querySelector('.options-editor-status');
   const message = full ? editorMessage('limitReached') : failureMessage;
   if (status) {
-    status.textContent = message;
+    setOptionsStatus(status, full ? 'warning' : 'error', message);
     status.hidden = !message;
   }
   positionPopover();
@@ -1603,6 +1611,7 @@ window.optionsEditor = Object.freeze({
     root = editorRoot;
     engine = optionsEngine;
     active = null;
+    window.optionsReplica?.setEditTarget?.(null);
     snapshot = engine.getSnapshot();
     root.replaceChildren();
     setUpListeners();
@@ -1625,6 +1634,7 @@ window.optionsEditor = Object.freeze({
     pendingPresetId = null;
     failureMessage = '';
     buildPopover(currentButton());
+    window.optionsReplica?.setEditTarget?.(active);
     if (typeof options.presetId === 'string') choosePreset(options.presetId);
   },
   /** @param {OptionsEditorAddOptions} options */
@@ -1638,6 +1648,7 @@ window.optionsEditor = Object.freeze({
     pendingPresetId = null;
     failureMessage = '';
     buildAddPopover(options.kind);
+    window.optionsReplica?.setEditTarget?.(null);
   },
   close() {
     closePopover();
