@@ -11,7 +11,7 @@ public func extensionOrigin(_ extensionID: String) -> String {
 public func nativeHostManifestJSON(relayPath: String, extensionIDs: [String]) -> Data {
     let manifest: [String: Any] = [
         "name": nativeHostName,
-        "description": "Terminal Checkout Native Host",
+        "description": "\(appDisplayName) Native Host",
         "path": relayPath,
         "type": "stdio",
         "allowed_origins": extensionIDs.map(extensionOrigin),

@@ -53,9 +53,9 @@
 "app.slack.hotKey.clear" = "消去";
 "app.slack.hotKey.needsModifier" = "⌘、⌃、⌥ のいずれかを含めてください。⇧ だけのキーは文字入力を奪います。";
 "app.slack.hotKey.registerFailed" = "macOS がこのショートカットを登録しませんでした（OSStatus %d）。別の組み合わせを設定してください。";
-"app.slack.loginItem.title" = "ログイン時に Terminal Checkout を開く";
+"app.slack.loginItem.title" = "ログイン時に Pull Tab を開く";
 "app.slack.loginItem.help" = "ショートカットはアプリの実行中だけ使えます。オンにするとログイン時にアプリが開きます。";
-"app.slack.loginItem.requiresApproval" = "システム設定のログイン項目で Terminal Checkout を許可してください。";
+"app.slack.loginItem.requiresApproval" = "システム設定のログイン項目で Pull Tab を許可してください。";
 "app.slack.loginItem.failed" = "ログイン項目を変更できませんでした: %@";
 "app.slack.error.clipboardEmpty" = "クリップボードにテキストがありません。先に Slack でメッセージのリンクをコピーしてください。";
 "app.slack.error.invalidSlackLink" = "クリップボードに対応している Slack メッセージリンクがありません。";
@@ -98,7 +98,7 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "初回インストール案内を閉じる操作：%@。";
 "app.setup.install.github.complete" = "接続を確認しました。";
 "app.setup.install.github.completeTitle" = "GitHub から最初のリクエストを受信";
-"app.setup.install.github.pending" = "インストール後、GitHub のプルリクエストページで Terminal Checkout のボタンを押してください。アプリにリクエストが届くと接続を確認できます。";
+"app.setup.install.github.pending" = "インストール後、GitHub のプルリクエストページで Pull Tab のボタンを押してください。アプリにリクエストが届くと接続を確認できます。";
 "app.setup.install.github.pendingTitle" = "GitHub のプルリクエストページでボタンを押す";
 "app.setup.install.nativeHost.complete" = "アプリは起動するたびに登録を確認し、必要なら修復します。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host が登録されていません。アプリは起動時に確認して修復しますが、今回は修復できませんでした。";
@@ -126,7 +126,7 @@
 "app.setup.problem.gh.cause" = "gh を使う Issue プリセットと、基本フォルダにないリポジトリの clone が失敗します。";
 "app.setup.problem.gh.effect" = "brew install gh で gh をインストールし、gh auth login を実行してください。";
 "app.setup.problem.gh.title" = "gh が見つかりません";
-"app.setup.problem.iterm.denied.cause" = "システム設定 → プライバシーとセキュリティ → オートメーションで、Terminal Checkout の iTerm2 を許可してください。この権限は Chrome ではなくこのアプリに付与されます。";
+"app.setup.problem.iterm.denied.cause" = "システム設定 → プライバシーとセキュリティ → オートメーションで、Pull Tab の iTerm2 を許可してください。この権限は Chrome ではなくこのアプリに付与されます。";
 "app.setup.problem.iterm.denied.title" = "iTerm2 のオートメーションアクセスが拒否されました";
 "app.setup.problem.iterm.notDetermined.cause" = "権限を要求すると、macOS が許可するか確認します。この権限は Chrome ではなくこのアプリに付与されます。";
 "app.setup.problem.iterm.notDetermined.title" = "iTerm2 のオートメーション権限が必要です";

@@ -2,7 +2,7 @@ import Foundation
 
 /// The app bundle ID. A separate namespace from the Native host name (com.dazebug.terminal_checkout).
 public let appBundleID = "com.dazebug.terminal-checkout"
-public let appDisplayName = "Terminal Checkout"
+public let appDisplayName = "Pull Tab"
 
 public func appSupportDirectory() -> String {
     (NSHomeDirectory() as NSString).appendingPathComponent("Library/Application Support/TerminalCheckout")

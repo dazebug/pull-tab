@@ -314,7 +314,7 @@ final class SetupWindowGeneralPane: NSView {
             identityIcon.heightAnchor.constraint(equalToConstant: 34),
         ])
 
-        let name = NSTextField(labelWithString: "Terminal Checkout")
+        let name = NSTextField(labelWithString: appDisplayName)
         name.font = Theme.ui(15, .semibold)
         name.textColor = Theme.text
         versionLabel.font = Theme.ui(11)

@@ -92,7 +92,7 @@ test('the engine snapshot projects its global settings and status', () => {
 
 test('the shell puts the localized page heading in the save bar', () => {
   const shell = read('options-shell.js');
-  assert.match(shell, /optionsShellElement\('h1', 'options-shell-title', `Terminal Checkout — \$\{tr\('ext\.header\.options'\)\}`\)/);
+  assert.match(shell, /optionsShellElement\('h1', 'options-shell-title', `Pull Tab — \$\{tr\('ext\.header\.options'\)\}`\)/);
   assert.match(shell, /saveBar\.append\(heading, saveState, discard, save\)/);
 });
 

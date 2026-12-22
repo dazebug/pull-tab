@@ -3,7 +3,7 @@ import Foundation
 
 // The Chrome Native Messaging relay: forwarding between stdio and the app's socket.
 //
-// The crux: this process is a child of Chrome, so running osascript here would attribute the TCC permission to **Chrome**. That is why it runs nothing itself and only delegates to the Terminal Checkout app, which is launched through LaunchServices (`open`) and thereby becomes its own responsible process.
+// The crux: this process is a child of Chrome, so running osascript here would attribute the TCC permission to **Chrome**. That is why it runs nothing itself and only delegates to the Pull Tab app, which is launched through LaunchServices (`open`) and thereby becomes its own responsible process.
 
 func replyError(_ message: String) {
     let json = (try? JSONSerialization.data(withJSONObject: ["success": false, "error": message]))
@@ -33,7 +33,7 @@ func connectWithLaunch() -> Int32? {
 // Forwards the messages Chrome sends on stdin, in order (exiting at EOF)
 while let message = readFramedMessage(fromFD: 0) {
     guard let fd = connectWithLaunch() else {
-        replyError("Could not launch the Terminal Checkout app. Check that Terminal Checkout.app is installed.")
+        replyError("Could not launch the \(appDisplayName) app. Check that \(appDisplayName).app is installed.")
         continue
     }
     defer { close(fd) }
@@ -43,7 +43,7 @@ while let message = readFramedMessage(fromFD: 0) {
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
     guard writeFramedMessage(message, toFD: fd), let response = readFramedMessage(fromFD: fd) else {
-        replyError("Communication with the Terminal Checkout app failed. Try relaunching the app.")
+        replyError("Communication with the \(appDisplayName) app failed. Try relaunching the app.")
         continue
     }
     writeFramedMessage(response, toFD: 1)

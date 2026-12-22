@@ -430,7 +430,7 @@ async function executeCommand(tab, buttonIndex, shown, clicked, note) {
 
   const main = await resolveMainBranch(target.repo, domResult.detectedMain);
 
-  // Which terminal to run in is decided by the Terminal Checkout app's settings
+  // Which terminal to run in is decided by the Pull Tab app's settings
   console.log(`Executing command: repo=${target.repo}, branch=${domResult.branch}, main=${main}`);
   const variables = {
     repo: target.repo,

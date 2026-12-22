@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "Terminal Checkout",
+    "message": "Pull Tab",
     "description": "這是產品名稱，不翻譯。"
   },
   "extDescription": {
@@ -559,7 +559,7 @@
     "message": "這條指令被編輯過，所以原樣保留 — z {repo} 不是它的第一個子句，要安全地重寫就得解析 shell。如果你想要同樣的回退，請自行把開頭的跳轉換成 {cd}。"
   },
   "ext_migration_v1_describe": {
-    "message": "指令以 {cd} 而不是 z {repo} 開頭。{cd} 用 zoxide 只跳轉到與儲存庫名稱完全相同的資料夾 — z 還可能跳進名稱中僅僅包含儲存庫名的工作樹。如果你在 Terminal Checkout 應用程式中設定了儲存庫基準資料夾，跳轉失敗時會回退到該資料夾，並在儲存庫不存在時複製它。"
+    "message": "指令以 {cd} 而不是 z {repo} 開頭。{cd} 用 zoxide 只跳轉到與儲存庫名稱完全相同的資料夾 — z 還可能跳進名稱中僅僅包含儲存庫名的工作樹。如果你在 Pull Tab 應用程式中設定了儲存庫基準資料夾，跳轉失敗時會回退到該資料夾，並在儲存庫不存在時複製它。"
   },
   "ext_migration_v1_prefixDescribe": {
     "message": "你的指令在跳轉之後還有內容。跳轉現在只會落到與儲存庫名稱完全相同的資料夾；設定了基準資料夾時，失敗的跳轉會落到它下面的儲存庫資料夾，或者一個新複製的位置 — 接受之前請確認這條指令的其餘部分在那裡執行是安全的。"

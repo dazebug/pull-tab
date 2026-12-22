@@ -41,7 +41,7 @@ final class HostServer {
         case socketFailed(String)
         var description: String {
             switch self {
-            case .alreadyRunning: return "another Terminal Checkout instance is already running"
+            case .alreadyRunning: return "another \(appDisplayName) instance is already running"
             case .socketFailed(let reason): return "creating the socket failed: \(reason)"
             }
         }

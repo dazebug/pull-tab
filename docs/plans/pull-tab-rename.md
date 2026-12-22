@@ -4,7 +4,7 @@
 - 대상: `dazebug/terminal-checkout` · macOS 앱과 Chrome 확장
 - 시작 커밋: `2b19cd8`
 - 기준 트리: `/Users/choongjaelee/Codes/terminal-checkout/.claude/worktrees/pull-tab-review` (`worktree-pull-tab-review`) · 작업 트리: `/Users/choongjaelee/Codes/terminal-checkout-pull-tab-work` (`pull-tab-rename`)
-- 현재: R1 · 마지막 승격 없음 · 리뷰 중 없음 · 게이트 기준선 green
+- 현재: R1 · 마지막 승격 51ca152 · 리뷰 중 없음 · 게이트 green
 - 최근 검증자 판정: 이 계획으로 시작하는 데 합의한다. 확인하지 못한 것은 로그인 항목 승계 하나다. · 원문 사용자 설계 리뷰 판정
 
 ## 배경 — 확인한 원천
@@ -68,7 +68,7 @@
 
 | # | 항목 | 부류 | 확정 결함 | 파일 집합 | 의존 | 상태 | 근거 | 승격 |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| 1 | 앱·확장 이름을 Pull Tab으로 정렬 | 표시 이름 | — | `app/Sources/**` · `app/Info.plist` · `extension/**` 의 문자열 · `tools/check-locales.js` 의 기준 해시 · `tests/i18n.test.js` · 관련 Swift 테스트 · `tests/product-name.test.js` (스크립트 제외) | — | todo | | |
+| 1 | 앱·확장 이름을 Pull Tab으로 정렬 | 표시 이름 | — | `app/Sources/**` · `app/Info.plist` · `extension/**` 의 문자열 · `tools/check-locales.js` 의 기준 해시 · `tests/i18n.test.js` · 관련 Swift 테스트 · `tests/product-name.test.js` (스크립트 제외) | — | verified | 드라이버 재실행: `swift test` 860개 통과(건너뜀 1) · `node --test` 429개 통과 · `node tools/check-locales.js` 통과 · red: `node --test tests/product-name.test.js` → tests 2, pass 0, fail 2 · `node --test` → tests 429, pass 429, fail 0 · `node tools/check-locales.js` → all 5 live catalogues carry the same names and argument bindings as en · `swift build --build-tests` → Build complete! (13.84초), swift exit 0 (컴파일만) | |
 | 2 | 설치·제거·빌드 경로를 이행 | 설치 이행 | (a) 옛 번들 cdhash 누락 (b) 교체 실패 시 옛 앱 손실 (c) 성공 후 동일 ID 번들 잔존 (d) 제거 누락 (e) 옛 이름 앱만 있을 때 교체 실패 문구가 없는 `.previous` 경로를 안내. 새 이름의 이전 번들 복원 성공·실패는 기존 안내를 유지하고, 옮겨 둔 번들이 없으면 이전 앱이나 `.previous` 경로를 언급하지 않으며 옛 이름 앱이 있으면 그대로 남았다고 안내 | `install.sh` · `uninstall.sh` · `app/build.sh` · `app/verify-bundle.sh` · `app/e2e.sh` · `app/Tests/AppTests/ExtensionCopyTests.swift` · `app/Tests/CoreTests/CoreTests.swift` · `tests/product-name.test.js` (스크립트 범위 추가) | 1의 이름 및 회귀 테스트 | todo | | |
 | 3 | 드라이버가 렌더링한 아이콘으로 교체 | 배포 자산 | — | `/tmp/tc-pull-tab/assets/AppIcon.icns` → `app/AppIcon.icns` · `/tmp/tc-pull-tab/assets/extension/icon{16,32,48,128}.png` → `extension/icons/` · `/tmp/tc-pull-tab/assets/icon.png` → `docs/assets/icon.png` · `/tmp/tc-pull-tab/assets/app-icon.svg` → `docs/assets/app-icon.svg` · `/tmp/tc-pull-tab/assets/extension-icon.svg` → `docs/assets/extension-icon.svg` | — | todo | | |
 | 4 | 영어 문서 이름과 링크 갱신 | 문서 | — | 문서 구현자 · `README.md` · `CONTRIBUTING.md` · `SECURITY.md` · `CLAUDE.md` · `docs/` 의 해당 문서 | 1∼3의 배포 계약 | todo | | |
@@ -97,6 +97,9 @@
 | plist·Swift 화면·로그·오류·Native Host 설명 | 변경 | `app/Info.plist:8` · `app/Info.plist:18` · `app/Sources/App/SetupWindowGeneralPane.swift:317` · `app/Sources/App/HostServer.swift:44` · `app/Sources/Core/NativeHostManifest.swift:14` · `app/Sources/Core/TerminalRunner.swift:50` · `app/Sources/Relay/main.swift:36` |
 | Swift 카탈로그 5개·연결 테스트 출력 | 변경 | `app/Sources/App/Resources/en.lproj/Localizable.strings:64` · `app/Sources/App/SetupWindowController.swift:411` |
 | Warp 제목·생성 문구·옛 머리말 | 제목과 새 생성 문구 갱신, 옛 머리말은 정확한 예외 | `app/Sources/Core/WarpControl.swift:37` · `app/Sources/Core/WarpControl.swift:113` · `app/Tests/CoreTests/CoreTests.swift:4020` |
+| 종료 메뉴와 Warp 탭 제목 | `appDisplayName` 이 메뉴의 지역화 인수와 TOML 인용 문자열로 전달된다. 한 칸 공백이 있는 새 이름을 Warp 테스트 기대값에 반영 | `app/Sources/App/AppDelegate.swift:112` · `app/Sources/Core/WarpControl.swift:114` · `app/Tests/CoreTests/CoreTests.swift:4020` |
+| 내보내기 파일명 | `pull-tab-settings-…` 으로 변경. 가져오기는 파일 크기와 JSON 내용을 검사하며 파일명은 읽지 않는다 | `extension/options.js:1080` · `extension/options.js:1111` · `extension/options.js:1138` |
+| 접근성 라벨·알림·로그 | 옵션의 제품명이 들어가는 제목은 i18n 탐침에서 확인. 설정 창의 제품명은 텍스트 필드로 전달된다. NotificationCenter 이름과 로그 subsystem은 내부 식별자. 표시되는 오류 및 콘솔 접두사는 변경 | `tests/i18n.test.js:1686` · `app/Sources/App/SetupWindowGeneralPane.swift:317` · `app/Sources/App/Settings.swift:197` · `app/Sources/Core/Logging.swift:8` · `extension/defaults.js:410` |
 | 확장 옵션 제목·헤더·콘솔·5개 카탈로그 | 변경 | `extension/options.html:5` · `extension/options.js:165` · `extension/options-shell.js:88` · `extension/defaults.js:410` · `extension/_locales/en/messages.json:3` · `extension/_locales/en/messages.json:562` |
 | i18n 소스 탐침·예외·카탈로그 기준 해시 | 갱신 | `tests/i18n.test.js:1477` · `tests/i18n.test.js:2011` · `tools/check-locales.js:204` |
 | 설치·복원·제거 | 이행 대상. 옛 설치 경로와 Warp 제거 패턴은 정확한 예외 | `install.sh:131` · `install.sh:160` · `uninstall.sh:82` · `uninstall.sh:86` · `app/Tests/AppTests/ExtensionCopyTests.swift:200` · `app/Tests/CoreTests/CoreTests.swift:5248` · `app/Tests/CoreTests/CoreTests.swift:5287` |
