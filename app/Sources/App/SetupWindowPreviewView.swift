@@ -141,7 +141,7 @@ final class SetupWindowPreviewView: NSView {
 
         let barHeight: CGFloat = 23
         let bar = NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: barHeight), xRadius: 7, yRadius: 7)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         bar.fill()
         drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
 
@@ -150,7 +150,7 @@ final class SetupWindowPreviewView: NSView {
             in: NSRect(x: rect.minX + 45, y: rect.minY + 5, width: rect.width - 56, height: 14),
             withAttributes: [
                 .font: Theme.ui(9, .medium),
-                .foregroundColor: Theme.textFaint,
+                .foregroundColor: Theme.faint,
             ]
         )
 
@@ -163,13 +163,27 @@ final class SetupWindowPreviewView: NSView {
         drawTerminalPrompt(in: content)
     }
 
+    // These depict native window chrome and do not represent Pull Tab status.
+    private static let windowLightColors = [
+        NSColor(srgbRed: 255 / 255, green: 95 / 255, blue: 87 / 255, alpha: 1),
+        NSColor(srgbRed: 254 / 255, green: 188 / 255, blue: 46 / 255, alpha: 1),
+        NSColor(srgbRed: 40 / 255, green: 200 / 255, blue: 64 / 255, alpha: 1),
+    ]
+
     private func drawWindowLights(at point: NSPoint) {
-        let colors = [Theme.err, Theme.warn, Theme.ok]
-        for (index, color) in colors.enumerated() {
+        for (index, color) in Self.windowLightColors.enumerated() {
             let circle = NSBezierPath(ovalIn: NSRect(x: point.x + CGFloat(index) * 8, y: point.y, width: 5, height: 5))
             color.setFill()
             circle.fill()
         }
+    }
+
+    private func drawSelectedTab(in rect: NSRect) {
+        let tab = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
+        Theme.selected.setFill()
+        tab.fill()
+        Theme.outline.setStroke()
+        tab.stroke()
     }
 
     private func drawTabStrip(in content: inout NSRect) {
@@ -177,10 +191,14 @@ final class SetupWindowPreviewView: NSView {
         let tabBar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: content.width, height: height), xRadius: 4, yRadius: 4)
         Theme.panel.setFill()
         tabBar.fill()
+        drawSelectedTab(in: NSRect(
+            x: content.minX + content.width * 0.4, y: content.minY + 1,
+            width: content.width * 0.48, height: height - 2
+        ))
         drawText(
             localized("app.setup.preview.general.originalTab"),
             in: NSRect(x: content.minX + 7, y: content.minY + 2, width: content.width * 0.38, height: 12),
-            color: Theme.textFaint
+            color: Theme.faint
         )
         drawText(
             localized("app.setup.preview.general.newTab"),
@@ -199,12 +217,14 @@ final class SetupWindowPreviewView: NSView {
         for row in 0..<2 {
             let y = content.minY + 10 + CGFloat(row) * 15
             let bar = NSBezierPath(roundedRect: NSRect(x: content.minX + 8, y: y, width: width - 16, height: 4), xRadius: 2, yRadius: 2)
-            Theme.textFaint.withAlphaComponent(0.6).setFill()
+            Theme.faint.withAlphaComponent(0.6).setFill()
             bar.fill()
         }
         let selected = NSBezierPath(roundedRect: NSRect(x: content.minX + 4, y: content.minY + 39, width: width - 8, height: 17), xRadius: 3, yRadius: 3)
-        Theme.border.setFill()
+        Theme.selected.setFill()
         selected.fill()
+        Theme.outline.setStroke()
+        selected.stroke()
         drawText(
             localized("app.cmux.placement.identity.alwaysNew"),
             in: NSRect(x: content.minX + 6, y: content.minY + 42, width: width - 12, height: 12),
@@ -216,18 +236,18 @@ final class SetupWindowPreviewView: NSView {
 
     private func drawTerminalPrompt(in rect: NSRect) {
         let terminal = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         terminal.fill()
         drawText(
             ">_",
             in: NSRect(x: rect.minX + 9, y: rect.minY + 8, width: 22, height: 19),
-            color: Theme.ok,
+            color: Theme.dim,
             font: Theme.mono(13, .semibold)
         )
         for index in 0..<3 {
             let width = max(24, rect.width * (index == 1 ? 0.47 : 0.65))
             let line = NSBezierPath(roundedRect: NSRect(x: rect.minX + 10, y: rect.minY + 35 + CGFloat(index) * 9, width: width, height: 2), xRadius: 1, yRadius: 1)
-            Theme.textFaint.withAlphaComponent(index == 0 ? 0.65 : 0.35).setFill()
+            Theme.faint.withAlphaComponent(index == 0 ? 0.65 : 0.35).setFill()
             line.fill()
         }
     }
@@ -244,13 +264,13 @@ final class SetupWindowPreviewView: NSView {
             in: NSRect(x: rect.minX + 12, y: rect.minY + 11, width: rect.width - 24, height: 16),
             withAttributes: [
                 .font: Theme.ui(10, .medium),
-                .foregroundColor: Theme.textDim,
+                .foregroundColor: Theme.dim,
             ]
         )
         for index in 0..<3 {
             let width = rect.width * (index == 1 ? 0.49 : 0.72)
             let line = NSBezierPath(roundedRect: NSRect(x: rect.minX + 12, y: rect.minY + 39 + CGFloat(index) * 10, width: width, height: 2), xRadius: 1, yRadius: 1)
-            Theme.textFaint.withAlphaComponent(0.5).setFill()
+            Theme.faint.withAlphaComponent(0.5).setFill()
             line.fill()
         }
     }
@@ -301,13 +321,13 @@ final class SetupWindowPreviewView: NSView {
         let bar = NSBezierPath(roundedRect: NSRect(
             x: rect.minX, y: rect.minY, width: rect.width, height: barHeight
         ), xRadius: 7, yRadius: 7)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         bar.fill()
         drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
         drawText(
             model.terminal.displayName,
             in: NSRect(x: rect.minX + 42, y: rect.minY + 4, width: rect.width - 50, height: 14),
-            color: Theme.textFaint,
+            color: Theme.faint,
             font: Theme.ui(8, .medium)
         )
 
@@ -322,18 +342,18 @@ final class SetupWindowPreviewView: NSView {
         }
 
         let prompt = NSBezierPath(roundedRect: content, xRadius: 4, yRadius: 4)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         prompt.fill()
         drawText(
             localized("app.setup.slack.workDirectory.label"),
             in: NSRect(x: content.minX + 8, y: content.minY + 5, width: content.width - 16, height: 13),
-            color: Theme.textFaint,
+            color: Theme.faint,
             font: Theme.ui(8)
         )
         drawText(
             ">_",
             in: NSRect(x: content.minX + 8, y: content.minY + 22, width: 22, height: 16),
-            color: Theme.ok,
+            color: Theme.dim,
             font: Theme.mono(10, .semibold)
         )
         let commandStyle = NSMutableParagraphStyle()
@@ -353,7 +373,7 @@ final class SetupWindowPreviewView: NSView {
                 width: content.width * (index == 0 ? 0.68 : 0.44),
                 height: 2
             ), xRadius: 1, yRadius: 1)
-            Theme.textFaint.withAlphaComponent(0.42).setFill()
+            Theme.faint.withAlphaComponent(0.42).setFill()
             line.fill()
         }
     }
@@ -371,13 +391,13 @@ final class SetupWindowPreviewView: NSView {
         let bar = NSBezierPath(roundedRect: NSRect(
             x: rect.minX, y: rect.minY, width: rect.width, height: barHeight
         ), xRadius: 7, yRadius: 7)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         bar.fill()
         drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
         drawText(
             model.terminal.displayName,
             in: NSRect(x: rect.minX + 42, y: rect.minY + 4, width: rect.width - 50, height: 14),
-            color: Theme.textFaint,
+            color: Theme.faint,
             font: Theme.ui(8, .medium)
         )
 
@@ -444,12 +464,12 @@ final class SetupWindowPreviewView: NSView {
         let oldWorkspace = NSBezierPath(roundedRect: NSRect(
             x: content.minX + 6, y: content.minY + 8, width: width - 12, height: 14
         ), xRadius: 3, yRadius: 3)
-        Theme.textFaint.withAlphaComponent(0.22).setFill()
+        Theme.faint.withAlphaComponent(0.22).setFill()
         oldWorkspace.fill()
         drawText(
             "…",
             in: NSRect(x: content.minX + 10, y: content.minY + 8, width: width - 20, height: 12),
-            color: Theme.textFaint
+            color: Theme.faint
         )
 
         if arrangement == .workspacePerItem {
@@ -479,16 +499,18 @@ final class SetupWindowPreviewView: NSView {
     private func drawWorkspaceRow(number: Int?, name: String?, selected: Bool, in rect: NSRect) {
         if selected {
             let row = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
-            Theme.border.setFill()
+            Theme.selected.setFill()
             row.fill()
+            Theme.outline.setStroke()
+            row.stroke()
         } else {
             let row = NSBezierPath(roundedRect: rect.insetBy(dx: 3, dy: 6), xRadius: 2, yRadius: 2)
-            Theme.textFaint.withAlphaComponent(0.4).setFill()
+            Theme.faint.withAlphaComponent(0.4).setFill()
             row.fill()
         }
         let title = name ?? number.map { "\($0)" }
             ?? localized("app.cmux.placement.identity.alwaysNew")
-        drawText(title, in: rect.insetBy(dx: 4, dy: 2), color: selected ? Theme.text : Theme.textFaint)
+        drawText(title, in: rect.insetBy(dx: 4, dy: 2), color: selected ? Theme.text : Theme.faint)
     }
 
     private func drawGitHubTabs(in content: inout NSRect, includesOriginalTab: Bool, titles: [String]) {
@@ -503,7 +525,7 @@ final class SetupWindowPreviewView: NSView {
             drawText(
                 localized("app.setup.preview.general.originalTab"),
                 in: NSRect(x: x, y: content.minY + 3, width: 42, height: 11),
-                color: Theme.textFaint
+                color: Theme.faint
             )
             x += 44
         }
@@ -511,16 +533,14 @@ final class SetupWindowPreviewView: NSView {
         for (index, title) in titles.enumerated() {
             let isSelected = index == 0
             if isSelected {
-                let selected = NSBezierPath(roundedRect: NSRect(
+                drawSelectedTab(in: NSRect(
                     x: x, y: content.minY + 1, width: availableWidth, height: height - 2
-                ), xRadius: 3, yRadius: 3)
-                Theme.border.setFill()
-                selected.fill()
+                ))
             }
             drawText(
                 title,
                 in: NSRect(x: x + 4, y: content.minY + 3, width: max(12, availableWidth - 7), height: 11),
-                color: isSelected ? Theme.text : Theme.textFaint
+                color: isSelected ? Theme.text : Theme.faint
             )
             x += availableWidth
         }
@@ -565,7 +585,7 @@ final class SetupWindowPreviewView: NSView {
 
     private func drawGitHubPaneCell(in cellRect: NSRect, row: Int) {
         let cell = NSBezierPath(roundedRect: cellRect, xRadius: 4, yRadius: 4)
-        (row == 0 ? Theme.panel : Theme.chipBg).setFill()
+        (row == 0 ? Theme.panel : Theme.chip).setFill()
         Theme.border.setStroke()
         cell.lineWidth = 1
         cell.fill()
@@ -576,13 +596,13 @@ final class SetupWindowPreviewView: NSView {
         drawText(
             label,
             in: NSRect(x: cellRect.minX + 6, y: cellRect.minY + 5, width: cellRect.width - 12, height: 12),
-            color: row == 0 ? Theme.textFaint : Theme.text
+            color: row == 0 ? Theme.faint : Theme.text
         )
         if row == 0 {
             drawText(
                 localized("app.setup.preview.github.kept"),
                 in: NSRect(x: cellRect.minX + 6, y: cellRect.minY + 18, width: cellRect.width - 12, height: 12),
-                color: Theme.textFaint
+                color: Theme.faint
             )
         } else {
             drawPrompt(in: NSRect(
@@ -593,7 +613,7 @@ final class SetupWindowPreviewView: NSView {
 
     private func drawGitHubRowPane(in rect: NSRect, row: Int) {
         let pane = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        Theme.chipBg.setFill()
+        Theme.chip.setFill()
         pane.fill()
         drawText(
             "\(row)",
@@ -607,12 +627,12 @@ final class SetupWindowPreviewView: NSView {
                 x: rect.minX + 9, y: rect.minY + 48 + CGFloat(index) * 9,
                 width: rect.width * (index == 0 ? 0.7 : 0.47), height: 2
             ), xRadius: 1, yRadius: 1)
-            Theme.textFaint.withAlphaComponent(0.4).setFill()
+            Theme.faint.withAlphaComponent(0.4).setFill()
             line.fill()
         }
     }
 
     private func drawPrompt(in rect: NSRect) {
-        drawText(">_", in: rect, color: Theme.ok, font: Theme.mono(11, .semibold))
+        drawText(">_", in: rect, color: Theme.dim, font: Theme.mono(11, .semibold))
     }
 }

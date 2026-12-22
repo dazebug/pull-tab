@@ -4,7 +4,7 @@
 - Target — Pull Tab app and Chrome options page.
 - Starting commit — 5350bfc.
 - Baseline and work tree — `/Users/choongjaelee/Codes/pull-tab-plum-palette-work` on `plum-palette-work`, baseline identified by the starting commit.
-- Current — R0 design approved. Implementation gates pending.
+- Current — R1. App, options page and app contrast verified. Cross-surface parity pending.
 - Latest verifier verdict — design approved for two strands.
 
 ## 배경 — 확인한 원천
@@ -67,9 +67,9 @@ Keep existing geometry, interactions, persisted data and GitHub colors.
 
 | # | Item | Class | Confirmed defects | File set | Dependency | State | Evidence | Promotion |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| 1 | App palette, status renderer, primary problem action, native segments and preview | App appearance | (a) Old palette and guide green (b) status dots and color-only treatments (c) decorative status colors | `app/Sources/App/Theme.swift`, `app/Sources/App/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,PreviewView}.swift`, `app/Sources/App/SetupWindowController.swift` (slackToolbarImage only), and `app/Tests/AppTests/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,Layout,Redraw}Tests.swift` as applicable | None | todo | | |
-| 2 | Options palette, SVG renderer, confirmation styling, strip and focus removal | Options appearance | (a) Old color copies (b) several primary actions (c) focus overrides (d) status communicated by color and side strips | `extension/manifest.json`, `docs/context/options-page-design.md`, `extension/options-{shell,editor,replica}.{js,css}`, `tests/options-{shell,editor,replica,page-source}.test.js` as applicable | None | todo | | |
-| 3 | App contrast gate and app design decisions | App contract | Contrast can regress | New `app/Tests/AppTests/ThemeContrastTests.swift`, `docs/context/setup-window-design.md` | 1 only, app strand | todo | | |
+| 1 | App palette, status renderer, primary problem action, native segments and preview | App appearance | (a) Old palette and guide green (b) status dots and color-only treatments (c) decorative status colors | `app/Sources/App/Theme.swift`, `app/Sources/App/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,PreviewView}.swift`, `app/Sources/App/SetupWindowController.swift` (slackToolbarImage only), and `app/Tests/AppTests/SetupWindow{GeneralPane,GitHubPane,SlackPane,SharedPanel,Layout,Redraw}Tests.swift` as applicable, plus `app/Tests/AppTests/SetupWindowPaletteTests.swift` and `docs/context/setup-window-design.md` | None | verified | Workspace-local `swift build --package-path app --build-tests --disable-sandbox` with the prescribed `.git/` caches exited 0 (0 tests executed). `git apply --cached --check .git/red-tests.patch` exited 0. Follow-up offscreen raster probe reproduced identical solid shapes with the old palette and verified distinct marks at 10, 12 and 14pt with the two-layer palette. Red patch applicability checked against 8a5b5cc. Driver re-run: swift test → exit 0, CoreTests 603 (1 skipped), AppTests 271; five fault injections each failed the matching test. | |
+| 2 | Options palette, SVG renderer, confirmation styling, strip and focus removal | Options appearance | (a) Old color copies (b) several primary actions (c) focus overrides (d) status communicated by color and side strips | `extension/manifest.json`, `docs/context/options-page-design.md`, `extension/options-{shell,editor,replica}.{js,css}`, `tests/options-{shell,editor,replica,page-source}.test.js` as applicable | None | verified | Driver re-run: node --test → exit 0, 436; captures in five locales, no page errors, no horizontal overflow, one orange action at a time. | |
+| 3 | App contrast gate and app design decisions | App contract | Contrast can regress | `app/Tests/AppTests/SetupWindowPaletteTests.swift`, `docs/context/setup-window-design.md` | 1 only, app strand | verified | Covered by SetupWindowPaletteTests.testPaletteContrast; darkening one text color fails it. | |
 | 4 | Cross-surface name/value parity | Shared contract | Independent definitions can drift | New `app/Tests/AppTests/ThemeParityTests.swift`, `app/Sources/TestSupport/SourceAudit.swift` if needed | 1–3, app strand, promote last | todo | | |
 
 The two strands share the palette table. Each owns its surface's tests and context document. The app contrast test can pass independently. The parity test waits until both strands have promoted.
@@ -119,6 +119,8 @@ The two strands share the palette table. Each owns its surface's tests and conte
 | General request, popover request, terminal and detail dots | Shared renderer for request and terminal states and native-host/socket/terminal/tool detail rows. Verify popover header can be understood with its accompanying status text. | `app/Sources/App/SetupWindowGeneralPane.swift:136`–`:138`, `:476`, `:642`, `:706`–`:757` |
 | Feedback tones | Add the shared status glyph for success/warning/error, and use neutral text for information. Trace the feedback switch through both call sites. | `app/Sources/App/SetupWindowSharedPanel.swift:20`, `:690`–`:695`, `app/Sources/App/SetupWindowGeneralPane.swift:43`, `:619` |
 | Manifest, socket, terminal, tool and request tones | Follow each producer through the common status renderer; render semantic glyphs and leave neutral/unknown information unmarked. | `app/Sources/App/SetupWindowController.swift:728`–`:815`, `app/Sources/App/SetupWindowGeneralPane.swift:545`–`:573`, `:628`–`:642`, `:724`, `:757` |
+| Preview selection surfaces | Use selected fill plus outline for terminal workspace and tab selection. This is selection, separate from semantic status. | `app/Sources/App/SetupWindowPreviewView.swift` (workspace sidebar, workspace row and GitHub tabs) |
+| Slack status rows and field validation | Attach glyphs to hotkey, login-item, folder and instruction labels. Preserve existing text and hide inactive labels. | `app/Sources/App/SetupWindowSlackPane.swift` (status branches and field validation) |
 | General terminal test result | Success or error glyph alongside existing result text | `app/Sources/App/SetupWindowGeneralPane.swift:668`–`:672` |
 | GitHub base-folder notice | Warning/error glyph with the current notice | `app/Sources/App/SetupWindowGitHubPane.swift:370`–`:373` and `:440` |
 | Slack validation, hotkey, login item and toolbar badge | Map warning/error labels to glyphs, leave idle explanatory labels neutral. Replace the toolbar dot with the filled cross only in slackToolbarImage, retaining localized failure wording through AX. | `app/Sources/App/SetupWindowSlackPane.swift:188`–`:271`, `app/Sources/App/SetupWindowController.swift:555`–`:576` |
@@ -137,6 +139,11 @@ The two strands share the palette table. Each owns its surface's tests and conte
 ### R0
 
 - Driver design review: 9 objections, all incorporated. Implementation may start on two strands (app, options page).
+
+### R1
+
+- App — corrected the inner status marks, wrapped-line alignment, preview tab selection and title bar. Driver checked 12 captures and ran swift test → exit 0, CoreTests 603 (1 skipped), AppTests 271. Five fault injections each failed the matching test.
+- Options page — corrected glyphs overlapping the start of text. Driver ran node --test → exit 0, 436. Captures in five locales showed no page errors, no horizontal overflow and one orange action at a time.
 
 ## 열린 질문
 

@@ -370,7 +370,29 @@ final class SetupWindowSharedPanelTests: XCTestCase {
             : upperFrame.minY >= lowerFrame.maxY
     }
 
-    func testChromeChecklistButtonIsTheGreenReturnActionAndStepCopyWraps() throws {
+    func testPrimaryActionMovesBetweenGuideAndProblemOnRefresh() throws {
+        let guideOnly = presentation(showsFirstInstallChecklist: true)
+        let panel = try makePanel(presentation: guideOnly)
+        let guide = try XCTUnwrap(panel.installChecklistView?.steps[1].actionButton)
+        XCTAssertTrue(guide.isPrimary)
+        let error = SetupWindowProblem(severity: .error, copy: .iTermAutomation(.denied))
+        let withError = presentation(problems: [error], showsFirstInstallChecklist: true)
+        panel.update(withError, manifest: .registered, extensionFolder: .present,
+                     installStepsExpanded: false, installFeedback: nil)
+        XCTAssertFalse(guide.isPrimary)
+        XCTAssertEqual(guide.keyEquivalent, "")
+        let buttons = panel.problemBlockViews.flatMap(\.actionButtons)
+        let primary = try XCTUnwrap(buttons.first(where: \.isPrimary))
+        XCTAssertEqual(buttons.filter(\.isPrimary).count, 1)
+        XCTAssertEqual(primary.keyEquivalent, "")
+        panel.update(guideOnly, manifest: .registered, extensionFolder: .present,
+                     installStepsExpanded: false, installFeedback: nil)
+        XCTAssertTrue(guide.isPrimary)
+        XCTAssertEqual(guide.keyEquivalent, "\r")
+        XCTAssertFalse(primary.isPrimary)
+    }
+
+    func testChromeChecklistButtonIsThePrimaryReturnActionAndStepCopyWraps() throws {
         let panel = try makePanel(
             presentation: presentation(showsFirstInstallChecklist: true),
             manifest: .wrongRelayPath,
@@ -382,7 +404,7 @@ final class SetupWindowSharedPanelTests: XCTestCase {
 
         XCTAssertEqual(chromeStep.titleLabel.stringValue, localized("app.setup.install.chrome.title"))
         XCTAssertEqual(button.title, localized("app.button.installInChrome"))
-        XCTAssertEqual(button.bezelColor, Theme.actionGreen)
+        XCTAssertTrue(button.isPrimary)
         XCTAssertEqual(button.keyEquivalent, "\r")
 
         let status = checklist.steps[0].statusLabel

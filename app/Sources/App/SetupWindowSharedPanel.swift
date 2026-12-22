@@ -234,6 +234,18 @@ final class SetupWindowSharedPanel: NSView {
         for block in blocksByRole.values where !ordered.contains(where: { $0 === block }) {
             block.isHidden = true
         }
+        let install = installChecklistView?.steps[1].actionButton
+        let guide = presentation.showsFirstInstallChecklist && install?.isHidden == false ? install : nil
+        func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
+            ordered.filter { $0.problem.severity == severity }
+                .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
+        }
+        let primary = setupPrimaryAction(errors: actions(for: .error), guide: guide, warnings: actions(for: .warning))
+        install?.setPrimary(false)
+        for block in blocksByRole.values {
+            for button in block.actionButtons { button.setPrimary(false) }
+        }
+        primary?.setPrimary(true, acceptsReturn: primary === guide)
         problemBlockViews = ordered
         let opening = ordered.filter { $0.problem.isOpeningReason }
         let remaining = ordered.filter { !$0.problem.isOpeningReason }
@@ -568,20 +580,21 @@ final class SetupWindowProblemBlockView: NSView {
     let titleLabel: NSTextField
     let paragraphLabels: [NSTextField]
     let effectLabels: [NSTextField]
-    let actionButtons: [NSButton]
+    let actionButtons: [SetupPrimaryButton]
     var voiceOverLabelForTesting: String { accessibilityLabelText }
 
     private let contentStack = NSStackView()
-    private let severityDot = makeStatusDot(for: .warning)
+    private let severityDot = SetupStatusGlyph(frame: .zero)
     private let actionsStack = NSStackView()
-    private let actionFeedbackLabel = makeSetupWindowWrappingLabel()
+    private let actionFeedbackStatusRow = SetupStatusRow()
+    private var actionFeedbackLabel: SetupWindowWrappingLabel { actionFeedbackStatusRow.label }
     private let roleQualifier: String
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowSharedPanelAction: Selector]
     private var accessibilityLabelText = ""
     var actionFeedbackLabelForTesting: NSTextField { actionFeedbackLabel }
     var actionFeedbackTextForTesting: String { actionFeedbackLabel.stringValue }
-    var actionFeedbackIsHiddenForTesting: Bool { actionFeedbackLabel.isHidden }
+    var actionFeedbackIsHiddenForTesting: Bool { actionFeedbackStatusRow.isHidden }
 
     init(
         problem: SetupWindowProblem,
@@ -596,9 +609,9 @@ final class SetupWindowProblemBlockView: NSView {
         self.selectors = selectors
         titleLabel = makeSetupPanelLabel(copy.title, font: Theme.ui(13, .semibold), color: Theme.text)
         paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.text) }
-        effectLabels = (0..<1).map { _ in makeSetupPanelLabel("", font: Theme.ui(11), color: Theme.textDim) }
+        effectLabels = (0..<1).map { _ in makeSetupPanelLabel("", font: Theme.ui(11), color: Theme.dim) }
         actionButtons = (0..<2).map { _ in
-            let button = NSButton(title: "", target: nil, action: nil)
+            let button = SetupPrimaryButton(title: "", target: nil, action: nil)
             button.bezelStyle = .rounded
             return button
         }
@@ -627,6 +640,7 @@ final class SetupWindowProblemBlockView: NSView {
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
         ])
 
+        severityDot.size = 14
         let heading = NSStackView(views: [severityDot, titleLabel])
         heading.orientation = .horizontal
         heading.alignment = .centerY
@@ -647,9 +661,9 @@ final class SetupWindowProblemBlockView: NSView {
         contentStack.addArrangedSubview(actionsStack)
         actionFeedbackLabel.font = Theme.ui(11)
         actionFeedbackLabel.maximumNumberOfLines = 0
-        actionFeedbackLabel.isHidden = true
-        contentStack.addArrangedSubview(actionFeedbackLabel)
-        actionFeedbackLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
+        actionFeedbackStatusRow.isHidden = true
+        contentStack.addArrangedSubview(actionFeedbackStatusRow)
+        actionFeedbackStatusRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         update(problem: problem, copy: copy)
     }
 
@@ -662,7 +676,7 @@ final class SetupWindowProblemBlockView: NSView {
     ) {
         self.problem = problem
         titleLabel.stringValue = copy.title
-        severityDot.layer?.backgroundColor = (problem.severity == .error ? Theme.err : Theme.warn).cgColor
+        severityDot.update(severity: problem.severity)
         for (index, label) in paragraphLabels.enumerated() {
             label.stringValue = index < copy.paragraphs.count ? copy.paragraphs[index] : ""
             label.isHidden = index >= copy.paragraphs.count
@@ -689,10 +703,11 @@ final class SetupWindowProblemBlockView: NSView {
         if let actionFeedback {
             actionFeedbackLabel.stringValue = actionFeedback.message
             actionFeedbackLabel.textColor = actionFeedback.tone.color
-            actionFeedbackLabel.isHidden = false
+            actionFeedbackStatusRow.showStatus(actionFeedback.tone)
+            actionFeedbackStatusRow.isHidden = false
         } else {
             actionFeedbackLabel.stringValue = ""
-            actionFeedbackLabel.isHidden = true
+            actionFeedbackStatusRow.isHidden = true
         }
         accessibilityLabelText = localized(
             "app.setup.problem.accessibilityLabel",
@@ -706,10 +721,11 @@ final class SetupWindowProblemBlockView: NSView {
 final class SetupWindowInstallStepView: NSView {
     let titleLabel: NSTextField
     let statusLabel: NSTextField
-    let actionButton: NSButton?
+    let actionButton: SetupPrimaryButton?
     private(set) var isComplete: Bool
 
     private let marker: NSTextField
+    private let markerGlyph = SetupStatusGlyph(frame: .zero)
     private let number: Int
     private let textStack = NSStackView()
 
@@ -726,12 +742,12 @@ final class SetupWindowInstallStepView: NSView {
         self.number = number
         self.isComplete = isComplete
         marker = makeSetupPanelLabel(
-            isComplete ? "✓" : (isProblem ? "!" : String(number)),
+            isComplete || isProblem ? "" : String(number),
             font: Theme.ui(12, .semibold),
-            color: isComplete ? Theme.ok : (isProblem ? Theme.err : Theme.textDim)
+            color: Theme.dim
         )
         titleLabel = makeSetupPanelLabel(title, font: Theme.ui(12, .semibold), color: Theme.text)
-        statusLabel = makeSetupPanelLabel(status, font: Theme.ui(11), color: Theme.textDim)
+        statusLabel = makeSetupPanelLabel(status, font: Theme.ui(11), color: Theme.dim)
         if let button {
             actionButton = makeSetupPanelButton(
                 title: button.0,
@@ -747,9 +763,16 @@ final class SetupWindowInstallStepView: NSView {
 
         translatesAutoresizingMaskIntoConstraints = false
         marker.alignment = .center
+        markerGlyph.size = 14
+        marker.addSubview(markerGlyph)
+        NSLayoutConstraint.activate([
+            markerGlyph.centerXAnchor.constraint(equalTo: marker.centerXAnchor),
+            markerGlyph.centerYAnchor.constraint(equalTo: marker.centerYAnchor),
+        ])
+        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
         marker.wantsLayer = true
         marker.layer?.cornerRadius = 10
-        marker.layer?.backgroundColor = (isComplete ? Theme.ok : (isProblem ? Theme.err : Theme.border)).withAlphaComponent(0.17).cgColor
+        marker.layer?.backgroundColor = Theme.border.withAlphaComponent(0.17).cgColor
         marker.widthAnchor.constraint(equalToConstant: 22).isActive = true
         marker.heightAnchor.constraint(equalToConstant: 22).isActive = true
 
@@ -792,21 +815,15 @@ final class SetupWindowInstallStepView: NSView {
 
     func update(
         title: String, status: String, isComplete: Bool, isProblem: Bool,
-        buttonTitle: String? = nil, buttonVisible: Bool = false, isPrimary: Bool = false
+        buttonTitle: String? = nil, buttonVisible: Bool = false
     ) {
         self.isComplete = isComplete
         titleLabel.stringValue = title
         statusLabel.stringValue = status
-        marker.stringValue = isComplete ? "✓" : (isProblem ? "!" : String(number))
-        let color = isComplete ? Theme.ok : (isProblem ? Theme.err : Theme.textDim)
-        marker.textColor = color
-        marker.layer?.backgroundColor = (isComplete ? Theme.ok : (isProblem ? Theme.err : Theme.border))
-            .withAlphaComponent(0.17).cgColor
+        marker.stringValue = isComplete || isProblem ? "" : String(number)
+        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
         actionButton?.title = buttonTitle ?? ""
         actionButton?.isHidden = !buttonVisible
-        actionButton?.bezelColor = isPrimary ? Theme.actionGreen : nil
-        actionButton?.contentTintColor = isPrimary ? .white : nil
-        actionButton?.keyEquivalent = isPrimary ? "\r" : ""
     }
 }
 
@@ -902,21 +919,21 @@ final class SetupWindowInstallChecklistView: NSView {
         steps = [step0, step1, step2]
         chromeInstallButton = step1.actionButton!
         let guideStepNumberLabels = (1...4).map {
-            let label = makeSetupPanelLabel("\($0).", font: Theme.ui(11, .medium), color: Theme.textDim)
+            let label = makeSetupPanelLabel("\($0).", font: Theme.ui(11, .medium), color: Theme.dim)
             label.alignment = .right
             return label
         }
         guideStepLabels = [
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.developerMode"), font: Theme.ui(11), color: Theme.textDim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.loadUnpacked"), font: Theme.ui(11), color: Theme.textDim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.filePicker"), font: Theme.ui(11), color: Theme.textDim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.keepMode"), font: Theme.ui(11), color: Theme.textDim),
+            makeSetupPanelLabel(localized("app.setup.install.chrome.step.developerMode"), font: Theme.ui(11), color: Theme.dim),
+            makeSetupPanelLabel(localized("app.setup.install.chrome.step.loadUnpacked"), font: Theme.ui(11), color: Theme.dim),
+            makeSetupPanelLabel(localized("app.setup.install.chrome.step.filePicker"), font: Theme.ui(11), color: Theme.dim),
+            makeSetupPanelLabel(localized("app.setup.install.chrome.step.keepMode"), font: Theme.ui(11), color: Theme.dim),
         ]
         guideStepsContainer = NSStackView()
         feedbackLabel = makeSetupPanelLabel(
             installFeedback ?? (guideStepsExpanded ? localized("app.setup.install.chrome.feedback") : ""),
             font: Theme.ui(11),
-            color: Theme.accent
+            color: Theme.dim
         )
         closeGuideButton = makeSetupPanelButton(
             title: localized("app.setup.action.dismissSetupGuide"),
@@ -1037,8 +1054,7 @@ final class SetupWindowInstallChecklistView: NSView {
             title: localized("app.setup.install.chrome.title"), status: chromeStatus,
             isComplete: requestRecorded && !folderMissing, isProblem: folderMissing,
             buttonTitle: localized("app.button.installInChrome"),
-            buttonVisible: !requestRecorded || folderMissing,
-            isPrimary: !requestRecorded || folderMissing
+            buttonVisible: !requestRecorded || folderMissing
         )
         steps[2].update(
             title: localized(requestRecorded ? "app.setup.install.github.completeTitle" : "app.setup.install.github.pendingTitle"),
@@ -1058,27 +1074,14 @@ private func makeSetupPanelButton(
     qualifier: String,
     target: AnyObject?,
     selectors: [SetupWindowSharedPanelAction: Selector]
-) -> NSButton {
+) -> SetupPrimaryButton {
     guard let selector = selectors[action] else {
         preconditionFailure("missing selector for shared panel action \(action.rawValue)")
     }
-    let button = NSButton(title: title, target: target, action: selector)
+    let button = SetupPrimaryButton(title: title, target: target, action: selector)
     button.bezelStyle = .rounded
     button.identifier = setupWindowControlRole(selector, qualifier)
     return button
-}
-
-private func makeStatusDot(for severity: SetupWindowProblemSeverity) -> NSView {
-    let dot = NSView(frame: .zero)
-    dot.wantsLayer = true
-    dot.layer?.backgroundColor = (severity == .error ? Theme.err : Theme.warn).cgColor
-    dot.layer?.cornerRadius = 4
-    dot.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-        dot.widthAnchor.constraint(equalToConstant: 8),
-        dot.heightAnchor.constraint(equalToConstant: 8),
-    ])
-    return dot
 }
 
 private func makeSetupPanelLabel(

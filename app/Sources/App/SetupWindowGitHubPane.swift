@@ -57,7 +57,7 @@ private func setupWindowBaseDirectoryReason(_ problem: BaseDirectoryProblem) -> 
 final class SetupWindowGitHubPane: NSView {
     let baseDirectoryField: NSTextField
     let chooseBaseDirectoryButton: NSButton
-    let baseDirectoryNoticeLabel = makeSetupWindowWrappingLabel()
+    var baseDirectoryNoticeLabel: SetupWindowWrappingLabel { baseDirectoryNoticeRow.label }
     let arrangementSegment: NSSegmentedControl
     let identitySegment: NSSegmentedControl
     let workspaceNameField: NSTextField
@@ -67,8 +67,7 @@ final class SetupWindowGitHubPane: NSView {
 
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowGitHubAction: Selector]
-    private let baseDirectoryNoticeDot = SetupWindowGitHubStatusDot()
-    private let baseDirectoryNoticeRow = NSStackView()
+    private let baseDirectoryNoticeRow = SetupStatusRow()
     private let placementSection = NSStackView()
     private let contentStack = NSStackView()
     private let leftColumn = NSStackView()
@@ -188,19 +187,9 @@ final class SetupWindowGitHubPane: NSView {
         row.alignment = .centerY
         row.spacing = 8
 
-        baseDirectoryNoticeDot.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            baseDirectoryNoticeDot.widthAnchor.constraint(equalToConstant: 8),
-            baseDirectoryNoticeDot.heightAnchor.constraint(equalToConstant: 8),
-        ])
         baseDirectoryNoticeLabel.font = Theme.ui(11)
-        baseDirectoryNoticeLabel.textColor = Theme.textDim
+        baseDirectoryNoticeLabel.textColor = Theme.dim
         baseDirectoryNoticeLabel.maximumNumberOfLines = 2
-        baseDirectoryNoticeRow.orientation = .horizontal
-        baseDirectoryNoticeRow.alignment = .firstBaseline
-        baseDirectoryNoticeRow.spacing = 6
-        baseDirectoryNoticeRow.addArrangedSubview(baseDirectoryNoticeDot)
-        baseDirectoryNoticeRow.addArrangedSubview(baseDirectoryNoticeLabel)
         baseDirectoryNoticeRow.isHidden = true
 
         folderSection.orientation = .vertical
@@ -229,7 +218,7 @@ final class SetupWindowGitHubPane: NSView {
 
         let arrangementTitle = NSTextField(labelWithString: localized("app.setup.github.batch.arrangement"))
         arrangementTitle.font = Theme.ui(11, .medium)
-        arrangementTitle.textColor = Theme.textDim
+        arrangementTitle.textColor = Theme.dim
         configureArrangementSegments(includesWorkspace: true)
         arrangementSegment.segmentStyle = .rounded
         arrangementSegment.target = actionTarget
@@ -246,7 +235,7 @@ final class SetupWindowGitHubPane: NSView {
 
         let identityTitle = NSTextField(labelWithString: localized("app.setup.github.batch.workspace"))
         identityTitle.font = Theme.ui(11, .medium)
-        identityTitle.textColor = Theme.textDim
+        identityTitle.textColor = Theme.dim
         identitySegment.setLabel(localized("app.cmux.placement.identity.alwaysNew"), forSegment: 0)
         identitySegment.setLabel(localized("app.cmux.placement.identity.fixedName"), forSegment: 1)
         identitySegment.segmentStyle = .rounded
@@ -268,7 +257,7 @@ final class SetupWindowGitHubPane: NSView {
         workspaceNameField.widthAnchor.constraint(equalToConstant: 156).isActive = true
 
         emptyWorkspaceNameHint.font = Theme.ui(10)
-        emptyWorkspaceNameHint.textColor = Theme.textDim
+        emptyWorkspaceNameHint.textColor = Theme.dim
         let identityChoiceRow = NSStackView(views: [identityTitle, identitySegment])
         identityChoiceRow.orientation = .horizontal
         identityChoiceRow.alignment = .centerY
@@ -290,11 +279,11 @@ final class SetupWindowGitHubPane: NSView {
 
     private func buildPreviewColumn() {
         previewTitleLabel.font = Theme.ui(11, .semibold)
-        previewTitleLabel.textColor = Theme.textDim
+        previewTitleLabel.textColor = Theme.dim
         previewTitleLabel.maximumNumberOfLines = 2
         previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
         previewCaption.font = Theme.ui(10)
-        previewCaption.textColor = Theme.textDim
+        previewCaption.textColor = Theme.dim
         previewCaption.maximumNumberOfLines = 4
         previewColumn.orientation = .vertical
         previewColumn.alignment = .leading
@@ -370,7 +359,12 @@ final class SetupWindowGitHubPane: NSView {
         }
         baseDirectoryNoticeLabel.stringValue = notice.0
         baseDirectoryNoticeLabel.textColor = notice.1 == .error ? Theme.err : Theme.warn
-        baseDirectoryNoticeDot.update(severity: notice.1)
+        baseDirectoryNoticeRow.showStatus(
+            notice.1 == .error ? .error : .warning,
+            accessibilityLabel: localized(
+                notice.1 == .error ? "app.setup.severity.error" : "app.setup.severity.warning"
+            )
+        )
         baseDirectoryNoticeRow.isHidden = false
     }
 
@@ -380,6 +374,7 @@ final class SetupWindowGitHubPane: NSView {
             placementSection.isHidden = false
             configureArrangementSegments(includesWorkspace: false)
             arrangementSegment.selectedSegment = preview.destination == .panesInNewTab ? 0 : 1
+            styleSetupSegments(arrangementSegment)
             identityRow.isHidden = true
             workspaceNameField.isHidden = true
             emptyWorkspaceNameHint.isHidden = true
@@ -404,6 +399,8 @@ final class SetupWindowGitHubPane: NSView {
         workspaceNameField.isHidden = !showsName
         emptyWorkspaceNameHint.stringValue = localized("app.setup.github.identity.emptyName")
         emptyWorkspaceNameHint.isHidden = !showsName || !workspaceNameField.stringValue.isEmpty
+        styleSetupSegments(arrangementSegment)
+        styleSetupSegments(identitySegment)
         identitySegment.setAccessibilityValue(
             identitySegment.label(forSegment: identitySegment.selectedSegment)
         )
@@ -434,22 +431,5 @@ final class SetupWindowGitHubPane: NSView {
         case .tabPerItem: return 1
         case .workspacePerItem: return 2
         }
-    }
-}
-
-private final class SetupWindowGitHubStatusDot: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 4
-        setAccessibilityElement(true)
-        setAccessibilityRole(.image)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func update(severity: SetupWindowProblemSeverity) {
-        layer?.backgroundColor = (severity == .error ? Theme.err : Theme.warn).cgColor
-        setAccessibilityLabel(severity == .error ? localized("app.setup.severity.error") : localized("app.setup.severity.warning"))
     }
 }

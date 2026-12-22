@@ -39,14 +39,18 @@ func setupWindowSlackPreviewCaption(_ sentence: SetupWindowEffectSentence) -> St
 final class SetupWindowSlackPane: NSView {
     let workDirectoryField = NSTextField(string: "")
     let chooseWorkDirectoryButton = NSButton(title: "", target: nil, action: nil)
-    let workDirectoryValidationLabel = makeSetupWindowWrappingLabel()
+    let workDirectoryValidationStatusRow = SetupStatusRow()
+    var workDirectoryValidationLabel: SetupWindowWrappingLabel { workDirectoryValidationStatusRow.label }
     let instructionField = NSTextField(string: "")
-    let instructionValidationLabel = makeSetupWindowWrappingLabel()
+    let instructionValidationStatusRow = SetupStatusRow()
+    var instructionValidationLabel: SetupWindowWrappingLabel { instructionValidationStatusRow.label }
     let hotKeyButton = NSButton(title: "", target: nil, action: nil)
     let clearHotKeyButton = NSButton(title: "", target: nil, action: nil)
-    let hotKeyStatusLabel = makeSetupWindowWrappingLabel()
+    let hotKeyFeedbackRow = SetupStatusRow()
+    var hotKeyStatusLabel: SetupWindowWrappingLabel { hotKeyFeedbackRow.label }
     let loginItemCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    let loginItemStatusLabel = makeSetupWindowWrappingLabel()
+    let loginItemFeedbackRow = SetupStatusRow()
+    var loginItemStatusLabel: SetupWindowWrappingLabel { loginItemFeedbackRow.label }
     let previewTitleLabel = makeSetupWindowWrappingLabel()
     let previewView: SetupWindowPreviewView
     let previewCaptionLabel = makeSetupWindowWrappingLabel()
@@ -63,10 +67,10 @@ final class SetupWindowSlackPane: NSView {
     private var drawnWorkDirectory: String?
     private var drawnInstruction: String?
 
-    var workDirectoryValidationIsHiddenForTesting: Bool { workDirectoryValidationLabel.isHidden }
-    var instructionValidationIsHiddenForTesting: Bool { instructionValidationLabel.isHidden }
-    var hotKeyStatusIsHiddenForTesting: Bool { hotKeyStatusLabel.isHidden }
-    var loginItemStatusIsHiddenForTesting: Bool { loginItemStatusLabel.isHidden }
+    var workDirectoryValidationIsHiddenForTesting: Bool { workDirectoryValidationStatusRow.isHidden }
+    var instructionValidationIsHiddenForTesting: Bool { instructionValidationStatusRow.isHidden }
+    var hotKeyStatusIsHiddenForTesting: Bool { hotKeyFeedbackRow.isHidden }
+    var loginItemStatusIsHiddenForTesting: Bool { loginItemFeedbackRow.isHidden }
     var hotKeyStatusTextForTesting: String { hotKeyStatusLabel.stringValue }
     var loginItemStatusTextForTesting: String { loginItemStatusLabel.stringValue }
     var previewTitleForTesting: String { previewTitleLabel.stringValue }
@@ -129,15 +133,15 @@ final class SetupWindowSlackPane: NSView {
 
         workDirectoryValidationLabel.stringValue = ""
         instructionValidationLabel.stringValue = ""
-        workDirectoryValidationLabel.isHidden = true
-        instructionValidationLabel.isHidden = true
+        workDirectoryValidationStatusRow.isHidden = true
+        instructionValidationStatusRow.isHidden = true
         switch state.validationNotice {
         case .workDirectory(let message):
             workDirectoryValidationLabel.stringValue = message
-            workDirectoryValidationLabel.isHidden = message.isEmpty
+            workDirectoryValidationStatusRow.isHidden = message.isEmpty
         case .instruction(let message):
             instructionValidationLabel.stringValue = message
-            instructionValidationLabel.isHidden = message.isEmpty
+            instructionValidationStatusRow.isHidden = message.isEmpty
         case nil:
             break
         }
@@ -186,14 +190,16 @@ final class SetupWindowSlackPane: NSView {
         if state.isRecordingHotKey, state.needsModifierWarning {
             hotKeyStatusLabel.stringValue = localized("app.slack.hotKey.needsModifier")
             hotKeyStatusLabel.textColor = Theme.warn
-            hotKeyStatusLabel.isHidden = false
+            hotKeyFeedbackRow.showStatus(.warning)
+            hotKeyFeedbackRow.isHidden = false
         } else if !state.isRecordingHotKey, let status = state.registrationFailureStatus {
             hotKeyStatusLabel.stringValue = localized("app.slack.hotKey.registerFailed", status)
             hotKeyStatusLabel.textColor = Theme.err
-            hotKeyStatusLabel.isHidden = false
+            hotKeyFeedbackRow.showStatus(.error)
+            hotKeyFeedbackRow.isHidden = false
         } else {
             hotKeyStatusLabel.stringValue = ""
-            hotKeyStatusLabel.isHidden = true
+            hotKeyFeedbackRow.isHidden = true
         }
     }
 
@@ -202,14 +208,16 @@ final class SetupWindowSlackPane: NSView {
         if let failure = state.loginItemFailureMessage, !failure.isEmpty {
             loginItemStatusLabel.stringValue = failure
             loginItemStatusLabel.textColor = Theme.err
-            loginItemStatusLabel.isHidden = false
+            loginItemFeedbackRow.showStatus(.error)
+            loginItemFeedbackRow.isHidden = false
         } else if state.loginItemStatus == .requiresApproval {
             loginItemStatusLabel.stringValue = slackLoginItemStatusMessage(state.loginItemStatus)
             loginItemStatusLabel.textColor = Theme.warn
-            loginItemStatusLabel.isHidden = false
+            loginItemFeedbackRow.showStatus(.warning)
+            loginItemFeedbackRow.isHidden = false
         } else {
             loginItemStatusLabel.stringValue = ""
-            loginItemStatusLabel.isHidden = true
+            loginItemFeedbackRow.isHidden = true
         }
     }
 
@@ -243,14 +251,16 @@ final class SetupWindowSlackPane: NSView {
 
         workDirectoryValidationLabel.font = Theme.ui(11)
         workDirectoryValidationLabel.textColor = Theme.err
+        workDirectoryValidationStatusRow.showStatus(.error)
         workDirectoryValidationLabel.maximumNumberOfLines = 2
-        workDirectoryValidationLabel.isHidden = true
+        workDirectoryValidationStatusRow.isHidden = true
         workDirectorySection.orientation = .vertical
         workDirectorySection.alignment = .leading
         workDirectorySection.spacing = 6
         workDirectorySection.addArrangedSubview(title)
         workDirectorySection.addArrangedSubview(row)
-        workDirectorySection.addArrangedSubview(workDirectoryValidationLabel)
+        workDirectorySection.addArrangedSubview(workDirectoryValidationStatusRow)
+        workDirectoryValidationStatusRow.widthAnchor.constraint(lessThanOrEqualTo: workDirectorySection.widthAnchor).isActive = true
     }
 
     private func buildInstructionSection() {
@@ -269,14 +279,16 @@ final class SetupWindowSlackPane: NSView {
         instructionField.widthAnchor.constraint(equalToConstant: 374).isActive = true
         instructionValidationLabel.font = Theme.ui(11)
         instructionValidationLabel.textColor = Theme.err
+        instructionValidationStatusRow.showStatus(.error)
         instructionValidationLabel.maximumNumberOfLines = 2
-        instructionValidationLabel.isHidden = true
+        instructionValidationStatusRow.isHidden = true
         instructionSection.orientation = .vertical
         instructionSection.alignment = .leading
         instructionSection.spacing = 6
         instructionSection.addArrangedSubview(title)
         instructionSection.addArrangedSubview(instructionField)
-        instructionSection.addArrangedSubview(instructionValidationLabel)
+        instructionSection.addArrangedSubview(instructionValidationStatusRow)
+        instructionValidationStatusRow.widthAnchor.constraint(lessThanOrEqualTo: instructionSection.widthAnchor).isActive = true
     }
 
     private func buildHotKeySection() {
@@ -301,12 +313,13 @@ final class SetupWindowSlackPane: NSView {
         row.spacing = 8
         hotKeyStatusLabel.font = Theme.ui(11)
         hotKeyStatusLabel.maximumNumberOfLines = 2
-        hotKeyStatusLabel.isHidden = true
+        hotKeyFeedbackRow.isHidden = true
         hotKeySection.orientation = .vertical
         hotKeySection.alignment = .leading
         hotKeySection.spacing = 6
         hotKeySection.addArrangedSubview(row)
-        hotKeySection.addArrangedSubview(hotKeyStatusLabel)
+        hotKeySection.addArrangedSubview(hotKeyFeedbackRow)
+        hotKeyFeedbackRow.widthAnchor.constraint(lessThanOrEqualTo: hotKeySection.widthAnchor).isActive = true
     }
 
     private func buildLoginItemSection() {
@@ -317,25 +330,26 @@ final class SetupWindowSlackPane: NSView {
 
         let hint = makeSetupWindowWrappingLabel(localized("app.slack.loginItem.help"))
         hint.font = Theme.ui(10.5)
-        hint.textColor = Theme.textDim
+        hint.textColor = Theme.dim
         loginItemStatusLabel.font = Theme.ui(11)
         loginItemStatusLabel.maximumNumberOfLines = 2
-        loginItemStatusLabel.isHidden = true
+        loginItemFeedbackRow.isHidden = true
         loginItemSection.orientation = .vertical
         loginItemSection.alignment = .leading
         loginItemSection.spacing = 6
         loginItemSection.addArrangedSubview(loginItemCheckbox)
-        loginItemSection.addArrangedSubview(loginItemStatusLabel)
+        loginItemSection.addArrangedSubview(loginItemFeedbackRow)
+        loginItemFeedbackRow.widthAnchor.constraint(lessThanOrEqualTo: loginItemSection.widthAnchor).isActive = true
         loginItemSection.addArrangedSubview(hint)
     }
 
     private func buildPreviewColumn() {
         previewTitleLabel.font = Theme.ui(11, .semibold)
-        previewTitleLabel.textColor = Theme.textDim
+        previewTitleLabel.textColor = Theme.dim
         previewTitleLabel.maximumNumberOfLines = 2
         previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
         previewCaptionLabel.font = Theme.ui(10)
-        previewCaptionLabel.textColor = Theme.textDim
+        previewCaptionLabel.textColor = Theme.dim
         previewCaptionLabel.maximumNumberOfLines = 4
         previewColumn.orientation = .vertical
         previewColumn.alignment = .leading

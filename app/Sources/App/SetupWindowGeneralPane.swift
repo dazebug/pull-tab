@@ -13,7 +13,7 @@ enum SetupWindowGeneralStatusTone {
         case .success: return Theme.ok
         case .warning: return Theme.warn
         case .error: return Theme.err
-        case .neutral: return Theme.textFaint
+        case .neutral: return Theme.faint
         }
     }
 }
@@ -133,13 +133,15 @@ final class SetupWindowGeneralPane: NSView {
 
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowGeneralAction: Selector]
-    private let requestDot = SetupWindowGeneralStatusDot()
-    private let popoverRequestDot = SetupWindowGeneralStatusDot()
-    private let terminalDot = SetupWindowGeneralStatusDot()
+    private let requestDot = SetupStatusGlyph(frame: .zero)
+    private let popoverRequestDot = SetupStatusGlyph(frame: .zero)
+    private let terminalDot = SetupStatusGlyph(frame: .zero)
     private let terminalStatusLabel = NSTextField(labelWithString: "")
-    private let terminalTestResultLabel = makeSetupWindowWrappingLabel()
+    private let terminalTestResultStatusRow = SetupStatusRow()
+    private var terminalTestResultLabel: SetupWindowWrappingLabel { terminalTestResultStatusRow.label }
     private let extensionStatusExplanation = makeSetupWindowWrappingLabel()
-    private let cmuxFeedbackLabel = makeSetupWindowWrappingLabel()
+    private let cmuxFeedbackStatusRow = SetupStatusRow()
+    private var cmuxFeedbackLabel: SetupWindowWrappingLabel { cmuxFeedbackStatusRow.label }
     private let nativeHostDetailRow: SetupWindowGeneralPopoverRow
     private let appSocketDetailRow: SetupWindowGeneralPopoverRow
     private let terminalDetailRow: SetupWindowGeneralPopoverRow
@@ -157,9 +159,9 @@ final class SetupWindowGeneralPane: NSView {
 
     var requestStatusTextForTesting: String { requestStatusLabel.stringValue }
     var terminalStatusTextForTesting: String { terminalStatusLabel.stringValue }
-    var terminalStatusColorForTesting: CGColor? { terminalDot.layer?.backgroundColor }
+    var terminalStatusColorForTesting: CGColor? { terminalDot.tone.color.cgColor }
     var terminalTestResultTextForTesting: String { terminalTestResultLabel.stringValue }
-    var terminalTestResultIsHiddenForTesting: Bool { terminalTestResultLabel.isHidden }
+    var terminalTestResultIsHiddenForTesting: Bool { terminalTestResultStatusRow.isHidden }
     var hintTextForTesting: String { hintLabel.stringValue }
     var previewCaptionForTesting: String { previewCaption.stringValue }
     var terminalDetailTitleForTesting: String { terminalDetailRow.titleLabel.stringValue }
@@ -170,7 +172,7 @@ final class SetupWindowGeneralPane: NSView {
          languageNoteLabel, hintLabel, previewCaption]
     }
     var cmuxFeedbackTextForTesting: String { cmuxFeedbackLabel.stringValue }
-    var cmuxFeedbackIsHiddenForTesting: Bool { cmuxFeedbackLabel.isHidden }
+    var cmuxFeedbackIsHiddenForTesting: Bool { cmuxFeedbackStatusRow.isHidden }
     var cmuxActionButtonRolesForTesting: [NSUserInterfaceItemIdentifier] {
         cmuxActionsRow.arrangedSubviews.compactMap { ($0 as? NSButton)?.identifier }
     }
@@ -245,7 +247,7 @@ final class SetupWindowGeneralPane: NSView {
             identityRow,
             requestStatusRow,
             terminalRow,
-            terminalTestResultLabel,
+            terminalTestResultStatusRow,
             activationRow,
             hintLabel,
             languageSection,
@@ -259,6 +261,7 @@ final class SetupWindowGeneralPane: NSView {
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
         leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        terminalTestResultStatusRow.widthAnchor.constraint(lessThanOrEqualTo: leftColumn.widthAnchor).isActive = true
         previewColumn.orientation = .vertical
         previewColumn.alignment = .leading
         previewColumn.spacing = 9
@@ -318,7 +321,7 @@ final class SetupWindowGeneralPane: NSView {
         name.font = Theme.ui(15, .semibold)
         name.textColor = Theme.text
         versionLabel.font = Theme.ui(11)
-        versionLabel.textColor = Theme.textDim
+        versionLabel.textColor = Theme.dim
         let titles = NSStackView(views: [name, versionLabel])
         titles.orientation = .vertical
         titles.alignment = .leading
@@ -369,9 +372,9 @@ final class SetupWindowGeneralPane: NSView {
         terminalTestButton.bezelStyle = .rounded
         terminalTestButton.identifier = setupWindowControlRole(selectors[.testTerminal]!)
         terminalTestResultLabel.font = Theme.ui(11)
-        terminalTestResultLabel.textColor = Theme.textDim
+        terminalTestResultLabel.textColor = Theme.dim
         terminalTestResultLabel.maximumNumberOfLines = 3
-        terminalTestResultLabel.isHidden = true
+        terminalTestResultStatusRow.isHidden = true
 
         let indent = NSView()
         indent.translatesAutoresizingMaskIntoConstraints = false
@@ -408,7 +411,7 @@ final class SetupWindowGeneralPane: NSView {
         activationRow.addArrangedSubview(title)
         activationRow.addArrangedSubview(activationSegment)
         hintLabel.font = Theme.ui(11)
-        hintLabel.textColor = Theme.textDim
+        hintLabel.textColor = Theme.dim
         hintLabel.maximumNumberOfLines = 2
     }
 
@@ -427,7 +430,7 @@ final class SetupWindowGeneralPane: NSView {
         languageRestartButton.bezelStyle = .rounded
         languageRestartButton.identifier = setupWindowControlRole(selectors[.restartForLanguage]!)
         languageNoteLabel.font = Theme.ui(11)
-        languageNoteLabel.textColor = Theme.textDim
+        languageNoteLabel.textColor = Theme.dim
         languageNoteLabel.maximumNumberOfLines = 2
         previewCaption.maximumNumberOfLines = 4
 
@@ -478,7 +481,7 @@ final class SetupWindowGeneralPane: NSView {
         chromeHeader.alignment = .centerY
         chromeHeader.spacing = 7
         extensionStatusExplanation.font = Theme.ui(11)
-        extensionStatusExplanation.textColor = Theme.textDim
+        extensionStatusExplanation.textColor = Theme.dim
         extensionStatusExplanation.maximumNumberOfLines = 0
         cmuxFeedbackLabel.font = Theme.ui(11)
         cmuxFeedbackLabel.maximumNumberOfLines = 0
@@ -510,7 +513,8 @@ final class SetupWindowGeneralPane: NSView {
         for tool in ["zoxide", "gh", "claude"] {
             content.addArrangedSubview(toolDetailRows[tool]!)
         }
-        content.addArrangedSubview(cmuxFeedbackLabel)
+        content.addArrangedSubview(cmuxFeedbackStatusRow)
+        cmuxFeedbackStatusRow.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor).isActive = true
         content.addArrangedSubview(cmuxActionsRow)
         content.addArrangedSubview(rexRefreshButton)
 
@@ -589,6 +593,7 @@ final class SetupWindowGeneralPane: NSView {
             activationSegment.selectedSegment = state.savedTabActivation == .background ? 1 : 0
             activationSegment.isEnabled = true
         }
+        styleSetupSegments(activationSegment)
         activationSegment.setAccessibilityValue(
             activationSegment.label(forSegment: activationSegment.selectedSegment)
         )
@@ -617,10 +622,11 @@ final class SetupWindowGeneralPane: NSView {
         if let feedback = state.cmuxFeedback {
             cmuxFeedbackLabel.stringValue = feedback.message
             cmuxFeedbackLabel.textColor = feedback.tone.color
-            cmuxFeedbackLabel.isHidden = false
+            cmuxFeedbackStatusRow.showStatus(feedback.tone)
+            cmuxFeedbackStatusRow.isHidden = false
         } else {
             cmuxFeedbackLabel.stringValue = ""
-            cmuxFeedbackLabel.isHidden = true
+            cmuxFeedbackStatusRow.isHidden = true
         }
         for name in ["zoxide", "gh", "claude"] {
             let status: SetupWindowGeneralIndicator
@@ -648,17 +654,18 @@ final class SetupWindowGeneralPane: NSView {
         guard state.terminalTestResult.testedTerminal == nil
                 || state.terminalTestResult.testedTerminal == state.terminal else {
             terminalTestResultLabel.stringValue = ""
-            terminalTestResultLabel.isHidden = true
+            terminalTestResultStatusRow.isHidden = true
             return
         }
         switch state.terminalTestResult {
         case .notRun:
-            terminalTestResultLabel.isHidden = true
+            terminalTestResultStatusRow.isHidden = true
             terminalTestResultLabel.stringValue = ""
         case .running(_):
             terminalTestResultLabel.stringValue = localized("app.test.running")
-            terminalTestResultLabel.textColor = Theme.textDim
-            terminalTestResultLabel.isHidden = false
+            terminalTestResultLabel.textColor = Theme.dim
+            terminalTestResultStatusRow.showStatus(.neutral)
+            terminalTestResultStatusRow.isHidden = false
         case .succeeded(let terminal):
             if terminal.cmuxChannel == nil {
                 terminalTestResultLabel.stringValue = localized("app.setup.general.terminalTest.success.tab")
@@ -666,11 +673,13 @@ final class SetupWindowGeneralPane: NSView {
                 terminalTestResultLabel.stringValue = localized("app.setup.general.terminalTest.success.workspace")
             }
             terminalTestResultLabel.textColor = Theme.ok
-            terminalTestResultLabel.isHidden = false
+            terminalTestResultStatusRow.showStatus(.success)
+            terminalTestResultStatusRow.isHidden = false
         case .failed(_, let error):
             terminalTestResultLabel.stringValue = localized("app.test.failed", localizedErrorMessage(error))
             terminalTestResultLabel.textColor = Theme.err
-            terminalTestResultLabel.isHidden = false
+            terminalTestResultStatusRow.showStatus(.error)
+            terminalTestResultStatusRow.isHidden = false
         }
     }
 
@@ -703,32 +712,9 @@ final class SetupWindowGeneralPane: NSView {
     ]
 }
 
-private final class SetupWindowGeneralStatusDot: NSView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true
-        layer?.cornerRadius = 4
-        setAccessibilityElement(false)
-        for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
-            setContentHuggingPriority(.required, for: axis)
-            setContentCompressionResistancePriority(.required, for: axis)
-        }
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: 8, height: 8) }
-    var isAccessibilityElementForTesting: Bool { isAccessibilityElement() }
-
-    func update(tone: SetupWindowGeneralStatusTone) {
-        layer?.backgroundColor = tone.color.cgColor
-    }
-}
-
 private final class SetupWindowGeneralPopoverRow: NSStackView {
     let titleLabel: NSTextField
-    private let dot = SetupWindowGeneralStatusDot()
+    private let dot = SetupStatusGlyph(frame: .zero)
     private let valueLabel = makeSetupWindowWrappingLabel()
     var valueTextForTesting: String { valueLabel.stringValue }
     var statusDotForTesting: NSView { dot }
@@ -744,7 +730,7 @@ private final class SetupWindowGeneralPopoverRow: NSStackView {
         titleLabel.textColor = Theme.text
         titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         valueLabel.font = Theme.ui(11)
-        valueLabel.textColor = Theme.textDim
+        valueLabel.textColor = Theme.dim
         valueLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addArrangedSubview(dot)
         addArrangedSubview(titleLabel)
