@@ -124,21 +124,15 @@
 
 .editor-example-steps code { white-space: pre-wrap; }
 .editor-reorder-hint {
-  display: none;
+  visibility: hidden;
   position: sticky;
   bottom: 0;
-  --hint-height: calc(1.2em + 1em);
-  box-sizing: border-box;
-  block-size: var(--hint-height);
-  margin-block-end: calc(-1 * var(--hint-height));
-  padding-block: .5em;
+  padding-block: .25em;
   line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   pointer-events: none;
   background: var(--panel);
   z-index: 1;
 }
 .options-editor-panel:has(.editor-handle:focus-visible) { scroll-padding-bottom: 4em; }
-.editor-input-rows:has(.editor-handle:focus-visible) + .editor-reorder-hint { display: block; }
+.editor-input-rows:not(:has(.editor-input-row + .editor-input-row)) + .editor-reorder-hint { display: none; }
+.editor-input-rows:has(.editor-handle:focus-visible) + .editor-reorder-hint { visibility: visible; }
