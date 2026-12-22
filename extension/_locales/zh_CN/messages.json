@@ -125,16 +125,16 @@
     }
   },
   "ext_claudeNote_before": {
-    "message": "先发送给 claude 的输入"
+    "message": "先发送给 Claude 的输入"
   },
   "ext_claudeNote_caret": {
-    "message": "给 claude 的一句话"
+    "message": "添加备注"
   },
   "ext_claudeNote_failed": {
     "message": "发送失败。已保留你输入的内容，请重试。"
   },
   "ext_claudeNote_input": {
-    "message": "要告诉 claude 的一句话"
+    "message": "发送给 Claude 的备注"
   },
   "ext_claudeNote_placeholder": {
     "message": "例如：先看不稳定的测试"
@@ -146,13 +146,13 @@
     "message": "请写成一行，不要包含换行或控制字符。"
   },
   "ext_claudeNote_refused_empty": {
-    "message": "请先写一句话。"
+    "message": "请先填写备注。"
   },
   "ext_claudeNote_refused_leadingCharacter": {
     "message": "请以文字开头，不要以空格或 !、/、# 开头。"
   },
   "ext_claudeNote_refused_notString": {
-    "message": "这句话必须是文本。"
+    "message": "备注必须是文本。"
   },
   "ext_claudeNote_refused_tooLong": {
     "message": "太长了，请控制在 $ARG1$ 字节以内。",
@@ -1163,5 +1163,13 @@
   },
   "ext_can_repo": {
     "message": "编辑仓库按钮"
+  },
+  "ext_list_selectedCount": {
+    "message": "已选择 $ARG1$ 项",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   }
 }

@@ -41,7 +41,7 @@ function page(sendMessage) {
   const windowEvents = {};
   const bind = events => (type, listener) => (events[type] ??= []).push(listener);
   const context = vm.createContext({
-    document: { body, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
+    document: { body, querySelector: () => null, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
     window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
@@ -985,7 +985,7 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     anchor.compareDocumentPosition = () => 4;
     context.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
     context.getComputedStyle = () => ({ overflowX: 'hidden' });
-    context.row = { element: new Element('div') };
+    context.row = { element: new Element('div'), ownedCheckbox: Object.assign(new Element('input'), { checked: false }) };
     run("loadButtonConfigs = async () => [{ face: 'Open', label: 'Description', command: 'echo hi' }]; readListRows = () => [row];");
     const insertion = {
       pr: 'tryInsertPRButtons(pageGeneration)',
@@ -1214,4 +1214,67 @@ test('repository crumb flex alignment is restored when its group is removed', as
   assert.equal(crumb.style.getPropertyValue('display'), 'block');
   assert.equal(crumb.style.getPropertyValue('align-items'), 'start');
   assert.equal(crumb.style.getPropertyPriority('align-items'), 'important');
+});
+
+test('list selection count follows delegated clicks, redraw, and the execution snapshot', async () => {
+  for (const native of [false, true]) {
+    const { run, context, documentEvents, row } = listPage({ native });
+    const tasks = [];
+    context.setTimeout = callback => { tasks.push(callback); };
+    context.rows.forEach(entry => { entry.control.checked = false; });
+    let group = run("createButtonGroup('pr-list', [{config:{face:'Open',command:'echo ok'},index:0}])");
+    context.document.querySelector = selector => selector.includes('terminal-button-group') ? group : null;
+    const count = () => group.children.at(-1);
+    assert.equal(count().attributes.role, 'status');
+    assert.equal(count().attributes['aria-live'], 'polite');
+    assert.equal(count().textContent, '');
+    const click = update => {
+      const control = context.rows[0].control;
+      control.matches = () => true;
+      for (const listener of documentEvents.click) listener({ target: control });
+      update();
+      while (tasks.length) tasks.shift()();
+    };
+    click(() => { context.rows[0].control.checked = true; });
+    assert.equal(count().textContent, '1 selected');
+    context.rows[1].control.checked = true;
+    await run("tryInsertListButtons('pr-list', pageGeneration)");
+    assert.equal(count().textContent, '2 selected');
+    click(() => { context.rows.forEach(entry => { entry.control.checked = false; }); });
+    assert.equal(count().textContent, '');
+    context.rows = Array.from({ length: 26 }, (_, index) => row(`o/r/pr/${index + 1}`, String(index + 1)));
+    click(() => {});
+    assert.equal(count().textContent, '26 selected');
+    const unchangedNode = count();
+    let writes = 0;
+    Object.defineProperty(unchangedNode, 'textContent', { get: () => '26 selected', set: () => { writes++; } });
+    await run("tryInsertListButtons('pr-list', pageGeneration)");
+    assert.equal(writes, 0);
+    context.rows.slice(1).forEach(entry => { entry.control.checked = false; });
+    group.remove();
+    group = run("createButtonGroup('pr-list', [{config:{face:'Open',command:'echo ok'},index:0}])");
+    assert.equal(count().textContent, '1 selected');
+    click(() => { context.rows[1].control.checked = true; });
+    assert.equal(count().textContent, '2 selected');
+    let dispatch;
+    context.chrome.runtime.sendMessage = async message => {
+      dispatch = [count().textContent, message.selected.length];
+      return {
+        success: true,
+        itemKeys: Array.from(message.selected, entry => entry.key),
+        batch: { success: false, items: [
+          { success: true },
+          { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' },
+        ] },
+      };
+    };
+    group.children[1].events.click(trustedPress);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(dispatch, ['2 selected', 2]);
+    assert.equal(count().textContent, '1 selected');
+    context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? [group] : [];
+    context.location.href = 'https://github.com/o/r/issues';
+    run('onUrlChange()');
+    assert.equal(group.isConnected, false);
+  }
 });

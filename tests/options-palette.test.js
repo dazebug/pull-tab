@@ -97,8 +97,10 @@ function checkDropTargetRing(selector) {
       return sum + linear * [0.2126, 0.7152, 0.0722][index];
     }, 0);
   }
-  const [light, dark] = [luminance(ring.token), luminance(separator.token)].sort((a, b) => b - a);
-  assert.ok((light + 0.05) / (dark + 0.05) >= 3, 'ring contrasts with the separator');
+  for (const background of [separator.token, '--gh-button', '--gh-button-hover']) {
+    const [light, dark] = [luminance(ring.token), luminance(background)].sort((a, b) => b - a);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 3, `ring contrasts with ${background}`);
+  }
 }
 
 for (const selector of ['.replica-edit-button.is-drop-target', '.replica-edit-button.is-editing.is-drop-target']) {

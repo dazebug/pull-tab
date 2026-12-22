@@ -597,6 +597,7 @@ async function finishListRun(run, kind, selected, items, refusal) {
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
   run.copy = listSummaryText(run);
   paintListResults(readListSelection(document, expectedKind).rows);
+  refreshListSelectionCount(kind);
   announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
 }
 
@@ -609,8 +610,37 @@ function listSelectionNoticeText(notice) {
   return tr('ext.list.batch.selection.empty');
 }
 
+const listSelectionCounts = new WeakMap();
+
+function refreshListSelectionCount(kind, group = findButtonGroup(kind), selected) {
+  const status = listSelectionCounts.get(group);
+  if (!status) return;
+  const rowKind = kind === 'pr-list' ? 'pr' : 'issue';
+  const count = (selected ?? readSelectedListRows(document, rowKind)).length;
+  const text = count ? tr('ext.list.selectedCount', count) : '';
+  if (status.textContent !== text) status.textContent = text;
+}
+
+function scheduleListSelectionCount(event) {
+  if (!event.target?.matches?.('input[type="checkbox"], [role="checkbox"]')) return;
+  const kind = pageTargetOfUrl(location.href)?.kind;
+  if (kind !== 'pr-list' && kind !== 'issue-list') return;
+  const href = location.href;
+  // GitHub's select-all click can change other controls later in the same event.
+  setTimeout(() => {
+    if (location.href === href) refreshListSelectionCount(kind);
+  }, 0);
+}
+
+// Capture also sees the extension checkboxes, whose click does not bubble to the row.
+document.addEventListener('click', scheduleListSelectionCount, true);
+
 async function tryInsertListButtons(kind, generation) {
-  if (findButtonGroup(kind)) return true;
+  const existing = findButtonGroup(kind);
+  if (existing) {
+    refreshListSelectionCount(kind, existing);
+    return true;
+  }
 
   const target = pageTargetOfUrl(location.href);
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
@@ -716,6 +746,15 @@ function createButtonGroup(kind, buttons) {
   group.setAttribute('aria-label', 'Pull Tab');
   group.append(createOptionsCan(kind));
   for (const { config, index } of buttons) group.append(createCommandButton(config, index, kind));
+  if (kind === 'pr-list' || kind === 'issue-list') {
+    const count = document.createElement('span');
+    count.className = 'terminal-list-selection-count';
+    count.setAttribute('role', 'status');
+    count.setAttribute('aria-live', 'polite');
+    group.append(count);
+    listSelectionCounts.set(group, count);
+    refreshListSelectionCount(kind, group);
+  }
   return group;
 }
 
@@ -872,6 +911,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard }) 
   let batchRun;
   let batch;
   if (view.list) {
+    refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
     clearListBatchResult();
     batchRun = listRun = { href };
   }

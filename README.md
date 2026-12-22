@@ -190,13 +190,13 @@ If a button's command runs `claude`, select it on the example page to edit up to
 
 </details>
 
-### A note for claude
+### A note for Claude
 
-A button whose command has the word `claude` in it gets a ▾ caret, on page headers and list batch buttons — even one that stores all 10 inputs, because your note takes a slot of its own. It opens a one-line box with the inputs the button already sends listed above it. Your note is sent after them, so claude reads it with any fetched context already there; it belongs to that one click and is never saved, and on a list page every session in the batch gets it.
+A button whose command has the word `claude` in it gets a ▾ caret, on page headers and list batch buttons — even one that stores all 10 inputs, because your note takes a slot of its own. It opens a one-line box with the inputs the button already sends listed above it. Your note is sent after them, so Claude reads it with any fetched context already there; it belongs to that one click and is never saved, and on a list page every session in the batch gets it.
 
 The note is one line of plain text, at most 4096 bytes of UTF-8. It may not start with `!`, `/`, `#` or another kind of space or invisible character, contain a `{…}` span, or hold line breaks, tabs or other control characters.
 
-Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means the app accepted the command and opened the terminal; delivery to claude is reported in the app's log. If the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box shows the outcome and the summary above the list gives any row-specific next steps.
+Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. If the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box shows the outcome and the summary above the list gives any row-specific next steps.
 
 <details>
 <summary>More on notes</summary>

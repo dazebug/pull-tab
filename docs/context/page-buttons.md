@@ -19,3 +19,5 @@ When space runs out, the extension group and the PR ancestors that contain it sh
 **Rejected alternative — grow GitHub's group.** It pushes the timestamp to the far edge.
 
 **Rejected alternative — contain the extension group's inline size.** It collapses the group to the width of the branch link.
+
+The count uses the same row reader as execution so the number beside a button describes the rows it will send. The controls and documentation call the optional input a note so the caret, input and validation messages name the same thing.

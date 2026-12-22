@@ -125,16 +125,16 @@
     }
   },
   "ext_claudeNote_before": {
-    "message": "Sent to claude before your note"
+    "message": "Sent to Claude first"
   },
   "ext_claudeNote_caret": {
-    "message": "Add a note for claude"
+    "message": "Add a note"
   },
   "ext_claudeNote_failed": {
     "message": "Couldn't send — your note is still here. Try again."
   },
   "ext_claudeNote_input": {
-    "message": "Note for claude"
+    "message": "Note for Claude"
   },
   "ext_claudeNote_placeholder": {
     "message": "e.g. start with the flaky test"
@@ -1163,5 +1163,13 @@
   },
   "ext_can_repo": {
     "message": "Edit repository buttons"
+  },
+  "ext_list_selectedCount": {
+    "message": "$ARG1$ selected",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   }
 }
