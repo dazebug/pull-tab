@@ -1,0 +1,63 @@
+# Actionable failures
+
+## The app identifies the cause and the page chooses the words
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by the shared failure contract and the app and extension tests.
+**Source:** commits `3a7c3c9` and `5b21c2a`; [failure contract](../../tests/fixtures/failure-contract.json); [localization](localization.md).
+**Revisit when:** the page and app share a locale or the response contract changes.
+
+Chrome and the app choose their languages independently. App and macOS diagnostics can also be translated, so matching their prose on the page can silently misidentify the cause. The shared fixture pins the codes on both sides, and the page uses its own catalogue. The original `error` stays intact for diagnostics and older extensions. The fields are additive and optional for readers, so a newer extension can display an older app's failure as an unknown outcome.
+
+**Rejected alternatives:** send localized page copy from the app, or classify an app error by matching its text.
+
+## A non-send claim needs evidence at the submission boundary
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by terminal and Chrome measurements and by fault injection around the submission boundary.
+**Source:** commit `3a7c3c9`; [cmux integration](cmux-integration.md); `app/Tests/CoreTests/FailureContractTests.swift` and the Chrome transport tests.
+**Revisit when:** a terminal changes what its reply proves about submission.
+
+`command_not_sent: true` requires evidence that the submitting bytes never crossed the boundary or that the terminal rejected the request before doing anything. Without it, the outcome is unknown. The page asks the user to check the terminal first and offers neither a retry instruction nor a settings action. A command can already be running when its acknowledgement is lost, and repeating the press could run it twice.
+
+Measured: iTerm2 control denial ends in an `execution error` with `(-1743)` and creates no tab. The script's first authorization check counts iTerm2 windows before writing text. Chromium emits fixed diagnostics for an unregistered host and a forbidden extension ID before starting the host. Other native-host errors can occur after the app received the request.
+
+**Rejected alternatives:** infer submission from exit status or elapsed time, and automatically resend after failure.
+
+## A failure notice stays at the pressed control until dismissed
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by the approved interaction and extension tests.
+**Source:** commit `5b21c2a`; `extension/content.js` and `extension/defaults.js`.
+**Revisit when:** the failure surface or dismissal rules change.
+
+The earlier button showed a brief ❌ and left the reason in the console. Keeping the notice beneath the pressed button, or inside the note popover that sent the request, lets the user read the reason where the action happened after the phase marker clears. Raw diagnostics help when the outcome or cause is unknown, or when a generic terminal or invalid-command diagnosis needs detail. Other causes have specific copy.
+
+**Rejected alternatives:** a corner toast disappears away from the pressed control, a page-wide banner displaces GitHub content for a single failure, and automatically opening settings takes focus.
+
+## The page can ask the app to open settings
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by request tests, including a blocked command queue and a blocked main thread. Foreground activation on a real desktop has yet to be measured.
+**Source:** commit `d48342d`; [failure contract](../../tests/fixtures/failure-contract.json); [hands-on checklist](../new-terminal-checklist.md).
+**Revisit when:** LaunchServices foreground behavior is measured or the app can resolve a different set of causes.
+
+Only an actual user press sends the cause, and only the six causes with a useful place in settings are accepted. Acknowledgement means the request was handed over for presentation, so it precedes drawing and does not wait behind commands or modal UI. macOS may deny a background app's activation request. Opening the running bundle by path asks LaunchServices to bring that copy forward and avoids selecting another installed copy by bundle ID. The app still opens Warp guidance automatically because older extensions cannot explain these rejections. The app does not detect the extension generation, so current extensions also get the automatically opened window as well as the page notice and its settings action.
+
+**Rejected alternatives:** queue settings behind terminal work, wait synchronously for the main thread, or depend on background activation alone.
+
+## Selection changes require a complete known list result
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed by the list implementation, jsdom tests, and a browser check on 2026-12-23 of real GitHub issue and PR lists while signed out. With Pull Tab’s checkboxes, row results, the summary, and remaining selection were checked in five languages, in both themes, at viewport widths of 768∼1280px. Signed-in GitHub’s native checkboxes have yet to be checked in the browser.
+**Source:** `finishListRun` and `paintListResults` in `extension/content.js`; `listSelectionRepair` in `extension/defaults.js`; `tests/list-pages.test.js`.
+**Revisit when:** the native-checkbox behavior has been measured or GitHub changes how it replaces lists.
+
+Only the latest list run owns row results and the summary. A redraw of the same list reattaches those results, and a path or search change discards them. Starting another button's run replaces the shared result surface. Even if an older reply arrives later, the rows and summary still belong to the most recent run. The older run can still report its outcome on its own button. If the search changes before a reply arrives, the reply draws no results and makes no selection changes. The selection can become a safe subset for a deliberate repeat only if every result is known and the current selection still equals the submitted selection. Then the opened rows can be unchecked, leaving only confirmed unsent rows. With any unknown row, the selection remains intact and the summary directs the user to the terminal.
+
+**Rejected alternatives:** keep separate, competing row results for each button, clear checks when a result might already have run, or write directly to GitHub's checkbox state without confirming that its own selection changed.
