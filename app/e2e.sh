@@ -181,24 +181,42 @@ if set(response) != {"success", "error"} or response["success"] is not False or 
 PYTEST
 echo "PASS: headless settings request"
 python3 - "$TERMINAL_CHECKOUT_SOCKET" <<'PYTEST'
+from contextlib import contextmanager
 import json
 import socket
 import struct
 import sys
+import time
 
 path = sys.argv[1]
 payload = b'{"action":"open_settings","failure_code":"repo_directory_unusable"}'
 request = struct.pack("=I", len(payload)) + payload
+
+@contextmanager
+def connect():
+    deadline = time.monotonic() + 5
+    while True:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(max(0.001, deadline - time.monotonic()))
+            try:
+                sock.connect(path)
+            except ConnectionRefusedError:
+                # A full accept queue also returns ECONNREFUSED on macOS, so persistent refusal fails at the deadline.
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                time.sleep(min(0.002, remaining))
+                continue
+            sock.settimeout(5)
+            yield sock
+            return
+
 for _ in range(200):
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(5)
-        sock.connect(path)
+    with connect() as sock:
         sock.shutdown(socket.SHUT_RD)
         sock.sendall(request)
 
-with socket.socket(socket.AF_UNIX) as sock:
-    sock.settimeout(5)
-    sock.connect(path)
+with connect() as sock:
     sock.sendall(request)
     with sock.makefile("rb") as reply:
         length, = struct.unpack("=I", reply.read(4))
