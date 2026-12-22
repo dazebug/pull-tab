@@ -77,22 +77,18 @@ test('moveItem: an out-of-range source leaves the list unchanged', () => {
 
 test('duplicateButton: the copy lands right after the original', () => {
   const next = duplicateButton(sample(), 0);
-  assert.deepEqual(faces(next), ['a', 'a', 'b', 'c']);
-  assert.deepEqual({ ...next[1], label: next[0].label }, next[0]); // identical apart from the tooltip
-});
-
-test('duplicateButton: the copy gets a number appended to its tooltip', () => {
-  assert.equal(duplicateButton(sample(), 0)[1].label, 'A (1)');
+  assert.deepEqual(faces(next), ['a', 'a (1)', 'b', 'c']);
+  assert.deepEqual({ ...next[1], face: next[0].face }, next[0]);
 });
 
 test('duplicateButton: numbers already in use are skipped', () => {
   const once = duplicateButton(sample(), 0);       // A, A (1), B, C
-  assert.equal(duplicateButton(once, 0)[1].label, 'A (2)'); // duplicating the original again
-  assert.equal(duplicateButton(once, 1)[2].label, 'A (2)'); // duplicating the copy gives the same slot
+  assert.equal(duplicateButton(once, 0)[1].face, 'a (2)'); // duplicating the original again
+  assert.equal(duplicateButton(once, 1)[2].face, 'a (2)'); // duplicating the copy gives the same slot
 });
 
-test('duplicateButton: an empty tooltip gets just the number', () => {
-  const empty = [{ face: 'a', label: '', command: '', claudeInputs: [] }];
+test('duplicateButton: an emoji copy numbers an empty description', () => {
+  const empty = [{ face: '📂', label: '', command: '', claudeInputs: [] }];
   assert.equal(duplicateButton(empty, 0)[1].label, '(1)');
 });
 
@@ -174,31 +170,6 @@ test('the default buttons name their preset by id, not by its display name', () 
     assert.ok(preset, `${kind}: the default names no preset`);
     assert.equal(defaults[0].command, preset.command);
     assert.deepEqual(defaults[0].claudeInputs, [...(preset.claudeInputs || [])]);
-  }
-});
-
-test('every repository preset draws as an emoji pill, in every language', () => {
-  // The three repository buttons sit on one row next to the repository name, and `isTextFace`
-  // decides the shape of each: a face with letters or digits becomes `gh-btn-text`, anything else
-  // `gh-btn-emoji`. Mixing the two on that row gives the buttons different heights and padding, so
-  // the row is only consistent while *all three* answer the same way.
-  //
-  // Asserted per locale rather than once, because a face that is a translated string can be an
-  // emoji in one catalogue and a word in another — which is exactly the shape this row used to have.
-  const { installMessageBackend } = vm.runInThisContext('({ installMessageBackend })');
-  const previous = installMessageBackend(catalogueBackend('en'));
-  try {
-    for (const tag of ['en', 'ko', 'ja', 'zh_CN', 'zh_TW']) {
-      installMessageBackend(catalogueBackend(tag));
-      for (const preset of REPO_PRESETS) {
-        assert.equal(
-          isTextFace(preset.face), false,
-          `${tag}: ${preset.id} draws as a text pill (face ${JSON.stringify(preset.face)})`,
-        );
-      }
-    }
-  } finally {
-    installMessageBackend(previous);
   }
 });
 
@@ -532,15 +503,23 @@ test('adoptStoredButtons: a hole in claudeInputs is not a string', () => {
 // Split out of the click handler so the guard-then-change order the handler is made of can be
 // tested (tests/migration.test.js): the handler used to push the button and ask afterwards.
 
-test('appendButton: the new button takes the first preset face not already in use', () => {
-  const { appendButton } = vm.runInThisContext('({ appendButton })');
-  const kind = BUTTON_KINDS.pr;
-  const first = appendButton([], kind);
-  assert.equal(first.length, 1);
-  assert.equal(first[0].face, kind.presets[0].face);
-  assert.equal(appendButton(first, kind)[1].face, kind.presets[1].face);
-  assert.equal(first[0].command, '', 'a new button starts empty, not on a preset');
-  assert.ok(first[0].uid, 'it enters the edit state with a uid of ours');
+test('appendButton gives a blank action its own face and description', () => {
+  const { appendButton, tr } = vm.runInThisContext('({ appendButton, tr })');
+  const [button] = appendButton([], BUTTON_KINDS.pr);
+  assert.equal(button.face, tr('ext.button.newButton'));
+  assert.equal(button.label, button.face);
+  assert.equal(button.command, '');
+  const second = appendButton([button], BUTTON_KINDS.pr)[1];
+  assert.ok(button.uid && second.uid);
+  assert.notEqual(second.uid, button.uid);
+});
+
+test('duplicating a text button reserves space for the suffix without splitting graphemes', () => {
+  const face = 'a'.repeat(19) + '👩‍💻';
+  const source = { face, label: 'Custom', command: 'echo x', claudeInputs: [] };
+  const [, copy] = duplicateButton([source], 0);
+  assert.equal(copy.face, 'a'.repeat(19) + ' (1)');
+  assert.equal(copy.label, source.label);
 });
 
 test('appendButton: leaves the original array alone and stops at the cap', () => {

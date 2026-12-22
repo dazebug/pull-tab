@@ -353,3 +353,15 @@ test('a batch refusal preserves the envelope, row metadata and key order', async
     success: true, batch, itemKeys: PAGES[kind].selected.map(row => row.key),
   });
 });
+
+
+test('open_options reports success and failure without sending an execution request', async () => {
+  const worker = loadWorker();
+  let calls = 0;
+  worker.get('chrome.runtime').openOptionsPage = async () => { calls++; };
+  assert.deepEqual(await worker.dispatch({ action: 'open_options' }), { success: true });
+  worker.get('chrome.runtime').openOptionsPage = () => { calls++; throw new Error('not available'); };
+  assert.deepEqual(await worker.dispatch({ action: 'open_options' }), { success: false });
+  assert.equal(calls, 2);
+  assert.deepEqual(worker.native(), []);
+});

@@ -189,6 +189,12 @@ final class CatalogueOwnershipTests: XCTestCase {
             appKey: "app.menu.close", extensionKey: "ext_failure_close"
         ): .allowed(reason: "A menu command and a notice dismiss button can share a short label."),
         CrossStorePair(
+            appKey: "app.setup.general.help", extensionKey: "ext_field_tooltip"
+        ): .allowed(reason: "Traditional Chinese uses the same word for Help and for a button's description."),
+        CrossStorePair(
+            appKey: "app.setup.general.terminal.title", extensionKey: "ext_preset_terminal"
+        ): .allowed(reason: "The settings heading names a preference and the preset names an action."),
+        CrossStorePair(
             appKey: "app.setup.general.terminal.title", extensionKey: "ext_failure_terminal"
         ): .allowed(reason: "A settings heading can match the word inserted when the terminal name is unknown."),
         CrossStorePair(
@@ -238,7 +244,7 @@ final class CatalogueOwnershipTests: XCTestCase {
 
     /// Two keys in one catalogue holding the same sentence. Each pair is a judgement — the same
     /// words, deliberately, in two places that mean different things — so each is listed with the
-    /// reason it is not a duplicate to remove. There are three such judgements.
+    /// reason it is not a duplicate to remove.
     ///
     /// **Keyed by the pair of keys, not by the sentence.** The first version of this table was keyed
     /// by the English text, and the gate caught it on its first run: the same two pairs share a
@@ -246,6 +252,8 @@ final class CatalogueOwnershipTests: XCTestCase {
     /// row every time a locale is filled. Which two keys may legitimately agree is a fact about the
     /// keys; it is the same fact in every language.
     private let declaredSameValue: [[String]: String] = [
+        ["ext_failure_terminal", "ext_preset_terminal"]:
+            "a button label and an unnamed terminal in a sentence coincide in some languages; English needs the article",
         // The section heading `❯ main branch` and the column header of the override table under it.
         // Merging them would tie a heading's wording to a table column's.
         ["ext_section_main_title", "ext_table_mainBranch"]:

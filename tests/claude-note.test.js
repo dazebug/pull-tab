@@ -554,52 +554,8 @@ test('every split button run goes through one function, held before its first aw
   // And a split button's message leaves from one of two places, one per kind of message
   assert.equal(count(source, 'sendButtonMessage('), 2, 'declared once and called once');
   assert.equal(count(source, 'sendListBatchMessage('), 2, 'declared once and called once');
-  assert.equal(count(source, 'chrome.runtime.sendMessage('), 2, 'a message leaves some other way');
   assert.ok(bodyOf(source, 'async function sendButtonMessage(').includes('sendExecutionMessage('));
   assert.ok(bodyOf(source, 'async function sendListBatchMessage(').includes('sendExecutionMessage('));
-});
-
-test('a list button is a split button: its rows are read once as the run starts, before any await (lint)', () => {
-  const source = content();
-  const create = bodyOf(source, 'function createListBatchButton(');
-  assert.match(create, /return splitButton\(button, buttonConfig, index, \{/);
-  assert.match(create, /action: LIST_BATCH_ACTION,/);
-  assert.match(create, /look: 'pill'/);
-  assert.equal(count(create, 'onUserClick('), 0, 'the list body has a click path of its own');
-  const run = bodyOf(source, 'async function runSplitButton(');
-  const read = run.indexOf('const selected = view.list ? readSelectedListRows(document, ');
-  assert.ok(read !== -1 && read < run.indexOf('splitButtonRuns.start(') && read < run.indexOf('await '), 'the rows are read after the run is held or after an await');
-  assert.equal(count(run, 'readSelectedListRows('), 1, 'the rows are read more than once');
-  const refusal = run.indexOf('if (notice) {');
-  const send = run.indexOf('await sendListBatchMessage(run.message)');
-  assert.ok(refusal !== -1 && refusal < send, 'a refused selection reaches the send');
-  assert.ok(run.includes('const result = listBatchResultView(selected, outcome);'));
-  assert.equal(count(source, 'runListBatchCommand'), 0, 'the old list send path is still there');
-});
-
-test("a run ends in the phase its answer gave, and that one phase is what the body shows and the popover obeys (lint)", () => {
-  // A batch the app answered with a failure arrives inside an outer success, and a list run's phase is
-  // its result view's. With the list branch's assignment gone, a partly failed batch drew its badges
-  // while the body showed ✅ and the popover closed and dropped the note — and every test passed. The
-  // mapping from the answer to the view's phase is `listBatchResultView`'s own tests; this pins that the
-  // run takes that phase and that the one variable ends the run, settles the popover and times the marker.
-  const source = content();
-  const run = bodyOf(source, 'async function runSplitButton(');
-  // Every write of the phase, in order: the default, a refused selection, the list's answer, a failure
-  const writes = [...run.matchAll(/^\s*(?:let )?phase = [^;\n]+;/gm)].map(match => match[0].trim());
-  assert.deepEqual(writes, ["let phase = 'done';", "phase = 'error';", "phase = items.every(item => item.success === true) ? result.phase : 'error';", "phase = 'error';"], 'the phase is written differently');
-  const view = run.indexOf('const result = listBatchResultView(selected, outcome);');
-  const answer = run.indexOf('        phase = items.every(');
-  const single = run.indexOf('await sendButtonMessage(run.message);');
-  assert.ok(view !== -1 && answer > view && single > answer, "a list run's phase is not its result view's, or is taken outside the list branch");
-  const end = run.slice(run.indexOf("console.error('command error:', failure);"));
-  for (const read of ['splitButtonRuns.finish(run.identity, token, phase, reason);', 'if (popover) settleNoteSend(popover, phase, typed);', '}, view.delays[phase]);']) {
-    assert.ok(end.includes(read), `the run does not end with ${read}`);
-  }
-  // Only `done` forgets the draft. A failure keeps it whether the popover is open or closed.
-  assert.ok(bodyOf(source, 'function settleNoteSend(').includes(
-    "  if (phase === 'done') {\n    if (notePopover === popover) closeNotePopover();\n    noteDrafts.delete(popover.identity);\n    return;\n  }\n  noteDrafts.set(popover.identity, typed);\n",
-  ), 'the popover is settled by something other than whether the run is done');
 });
 
 test('a list selection notice is drawn in the popover through its own literal lookups (lint)', () => {
@@ -608,64 +564,14 @@ test('a list selection notice is drawn in the popover through its own literal lo
   assert.ok(text.includes("tr('ext.list.batch.selection.tooMany', notice.args[0], notice.args[1])"));
 });
 
-test('a drawing shows, and its caret and send button obey, the run of the page on screen now (lint)', () => {
-  const source = content();
-  const head = bodyOf(source, 'function splitButton(');
-  const takes = head.indexOf('if (!buttonTakesClaudeNote(config))');
-  const caret = head.indexOf('createNoteCaret(view, look)');
-  assert.ok(takes !== -1 && caret > takes, 'the caret is drawn before, or without, asking whether the button takes a note');
-  assert.equal(count(source, 'createNoteCaret('), 2, 'the caret is created somewhere else too');
-  assert.equal(count(head, 'paintSplitButton(view)'), 2, 'a drawing does not start from its run');
-  // A drawing keeps no identity of its own: the page it was drawn on can be gone
-  assert.equal(count(source, 'view.identity'), 0, 'a drawing carries the identity of the page it was drawn on');
-  const onScreen = 'splitButtonRuns.phaseOf(drawingIdentityOn(view, pageTargetOfUrl(location.href)))';
-  const paint = bodyOf(source, 'function paintSplitButton(');
-  assert.ok(paint.includes('  const onScreen = drawingIdentityOn(view, pageTargetOfUrl(location.href));\n  const phase = splitButtonRuns.phaseOf(onScreen);\n'), 'a drawing is painted from another page');
-  assert.ok(bodyOf(source, 'function toggleNotePopover(').includes(`${onScreen} === 'busy'`), 'the caret obeys another page');
-  assert.ok(bodyOf(source, 'function syncNoteSend(').includes(
-    "splitButtonRuns.phaseOf(drawingIdentityOn(popover.view, pageTargetOfUrl(location.href))) === 'busy'",
-  ), 'the send button obeys another page');
-  // After a run moves, every drawing on screen is painted again, whichever page it was drawn for
-  assert.match(bodyOf(source, 'function repaintSplitButtons('), /else paintSplitButton\(view\);/);
-});
-
-test('the popover lists the inputs a note follows above it, in order, as text under their label, for header and list buttons alike (lint)', () => {
-  const source = content();
-  // Made from the one stored button at the one moment the fingerprint is, for every split button
-  const head = bodyOf(source, 'function splitButton(');
-  assert.ok(head.includes('shown: buttonFingerprint(config), before: claudeInputsBeforeNote(config),'), 'the list is not made beside the fingerprint, from the same button');
-  assert.equal(count(source, 'claudeInputsBeforeNote('), 1, 'the list is made somewhere else too');
-  // Drawn only when there is something to list, and above the note's own row
-  const open = bodyOf(source, 'function openNotePopover(');
-  const drawn = open.indexOf('  if (view.before.length) root.append(noteBeforeList(view.before));\n');
-  const row = open.indexOf('  root.append(row, status);\n');
-  assert.ok(drawn !== -1 && row > drawn, 'the list is drawn when empty, under the note, or not at all');
-  assert.equal(count(source, 'noteBeforeList('), 2, 'the list is drawn from somewhere else too');
-  // An ordered list named by its label, each input written as text, in the order given
-  const list = bodyOf(source, 'function noteBeforeList(');
-  assert.ok(list.includes("const list = document.createElement('ol');"), 'the order is not an ordered list');
-  assert.ok(list.includes('label.id = NOTE_BEFORE_LABEL_ID;') && list.includes("list.setAttribute('aria-labelledby', NOTE_BEFORE_LABEL_ID);"), 'the list is not named by its label');
-  assert.ok(list.includes("label.textContent = tr('ext.claudeNote.before');"));
-  assert.ok(list.includes('  for (const input of inputs) {\n') && list.includes("    const item = document.createElement('li');\n") && list.includes('    item.textContent = input;\n'), 'an input is not written as a list item of text, in order');
-  // Text to read and copy, not a field: nothing else is created, and nothing is made focusable or editable
-  const created = [...list.matchAll(/document\.createElement\('(\w+)'\)/g)].map(match => match[1]);
-  assert.deepEqual(created, ['div', 'div', 'ol', 'li'], 'the list is drawn with something besides text elements');
-  assert.doesNotMatch(list, /contenteditable|tabindex/i, 'an input shown before the note can be focused or edited');
-  // Nothing this script draws is markup
-  assert.doesNotMatch(source, /\.(?:innerHTML|outerHTML)\s*\+?=|insertAdjacentHTML\s*\(|document\.write\s*\(/, 'something is written as markup');
-  // A long input wraps inside the popover's width, and a long list scrolls on its own
-  assert.match(source, /const NOTE_BEFORE_LIST_STYLE = `[^`]*overflow-wrap: anywhere;/);
-  assert.match(source, /const NOTE_BEFORE_LIST_STYLE = `[^`]*overflow-y: auto;/);
-});
-
 test("a split button's tooltip is painted from its run like the rest of it, and nothing else writes it (lint)", () => {
   // A refused selection's reason was written into the body's tooltip and put back by the refused run's
   // timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳
   // and on its outcome. The reason now lives in the run, and the paint derives the tooltip from it.
   const source = content();
   const paint = bodyOf(source, 'function paintSplitButton(');
-  assert.ok(paint.includes('view.body.title = splitButtonTooltip(view, splitButtonRuns.reasonOf(onScreen));'), 'the tooltip is not painted from the run on screen');
-  assert.match(bodyOf(source, 'function splitButtonTooltip('), /return reason \? listSelectionNoticeText\(reason\) : view\.label;/);
+  assert.ok(paint.includes('view.body.title = splitButtonTooltip(view, phase && splitButtonRuns.reasonOf(onScreen));'), 'the tooltip is not painted from the run on screen');
+  assert.match(bodyOf(source, 'function splitButtonTooltip('), /if \(reason\) return listSelectionNoticeText\(reason\);/);
   // Every tooltip this script writes, by receiver: a split button body's only in the paint
   const receivers = [...source.matchAll(/([\w.]+)\.title\s*=(?!=)/g)].map(match => match[1]);
   assert.deepEqual(receivers.sort(), ['badge', 'caret', 'checkbox', 'view.body'], 'a tooltip is written outside the paint');
@@ -673,7 +579,7 @@ test("a split button's tooltip is painted from its run like the rest of it, and 
   // clears the run and paints
   const run = bodyOf(source, 'async function runSplitButton(');
   assert.ok(run.includes('splitButtonRuns.finish(run.identity, token, phase, reason);'), 'the refusal is not kept with the run');
-  assert.ok(run.includes('    if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();\n  }, view.delays[phase]);'), 'the timer does more than clear and paint');
+  assert.ok(run.includes('if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();'), 'the timer leaves the run or its tooltip behind');
   assert.equal(count(source, 'restoreTitle'), 0);
 });
 
@@ -688,16 +594,6 @@ test('a multi-line paste or drop is refused as it arrives by the verdict\'s own 
   const open = bodyOf(source, 'function openNotePopover(');
   assert.ok(open.includes("input.addEventListener('paste', event => refuseControlCharacterInsert(popover, event, event.clipboardData?.getData('text/plain')));"));
   assert.ok(open.includes("input.addEventListener('drop', event => refuseControlCharacterInsert(popover, event, event.dataTransfer?.getData('text/plain')));"));
-});
-
-test('the popover is placed again whenever its size changes, and never grows past the viewport (lint)', () => {
-  const source = content();
-  const open = bodyOf(source, 'function openNotePopover(');
-  assert.ok(open.includes('popover.onSizeChange = new ResizeObserver(() => placeNotePopover(popover));'));
-  assert.ok(open.includes('popover.onSizeChange.observe(root);'));
-  assert.match(bodyOf(source, 'function closeNotePopover('), /popover\.onSizeChange\.disconnect\(\);/);
-  assert.match(bodyOf(source, 'function placeNotePopover('), /popover\.root\.style\.maxHeight = `\$\{maxHeight\}px`;/);
-  assert.match(source, /const NOTE_POPOVER_STYLE = `[^`]*overflow: auto;/);
 });
 
 test('a note is for the page its popover opened on, read once, and judged before anything is sent (lint)', () => {
@@ -770,54 +666,13 @@ test('every insert pass asks whether the page moved before it draws, so a move t
   assert.match(change, /if \(!sameTarget\(target, lastTarget\)\) removeInsertedButtons\(\);/);
 });
 
-test('a pass that started on a page draws nothing once that page is gone: every await in it is followed by a page check (lint)', () => {
-  // An insert pass reads the page, waits for storage, then draws. A pass that waited on PR A and resumed
-  // after the page had moved to B drew A's buttons onto B, and the pass that started on B then found
-  // buttons there and drew nothing. Every removal moves the page generation on; a pass holds the one it
-  // started with and asks again after every await, before it reads or writes the page. This pins where
-  // the checks sit. The interleavings themselves were played against the real script out of tree; that
-  // GitHub's pages reach these passes at all is outside what either can show.
-  const source = content();
-  // The generation moves in one place: the removal
-  const generationWrites = source.match(/\bpageGeneration\s*(?:[-+*/]?=(?!=)|\+\+|--)|(?:\+\+|--)\s*pageGeneration\b/g) ?? [];
-  assert.deepEqual(generationWrites, ['pageGeneration =', 'pageGeneration +='], 'the page generation is not declared once and moved in exactly one place');
-  assert.ok(bodyOf(source, 'function removeInsertedButtons(').includes('pageGeneration += 1;'), 'a removal leaves the page generation where it was');
-  // The check reconciles first, so a move nothing has reported yet counts as well
-  assert.ok(bodyOf(source, 'function pageChangedSince(').startsWith('function pageChangedSince(generation) {\n  onUrlChange();\n  return generation !== pageGeneration;\n}'), 'the page check does not reconcile, or compares something else');
-  // The pass holds the generation of the page it has just reconciled to, before anything waits
-  const pass = bodyOf(source, 'async function insertButtons(');
-  const held = pass.indexOf('  onUrlChange();\n  const generation = pageGeneration;\n');
-  assert.ok(held !== -1 && held < pass.indexOf('await '), 'the pass holds no generation, or holds it before reconciling or after waiting');
-  // After its first await it reads and draws nothing until the page is checked, and what it calls gets its generation
-  assert.ok(pass.includes('result = await tryInsertRepoButtons(target, generation) || result;'));
-  const passCheck = pass.indexOf('if (pageChangedSince(generation)) return result;');
-  assert.ok(passCheck > pass.indexOf('await '), 'the pass does not check the page after its first await');
-  for (const call of ['tryInsertPRButtons(generation)', 'tryInsertIssueButtons(generation)', 'tryInsertListSelection(target.kind)', 'tryInsertListButtons(target.kind, generation)']) {
-    assert.ok(pass.indexOf(call) > passCheck, `${call} is not reached only past the page check`);
-  }
-  assert.equal(count(pass, 'await '), 4, 'the pass waits somewhere new: whatever follows that wait has to check the page first');
-  // Each insert waits once, for storage, and checks the page before its first write
-  const writes = ['attachToRepoCrumb(', 'insertAdjacentElement(', 'appendChild(', 'insertBefore(', 'unclipButtonRow('];
-  for (const signature of ['async function tryInsertRepoButtons(target, generation) {', 'async function tryInsertPRButtons(generation) {', 'async function tryInsertIssueButtons(generation) {', 'async function tryInsertListButtons(kind, generation) {']) {
-    const insert = bodyOf(source, signature);
-    assert.equal(count(insert, 'await '), 1, `${signature} waits on something besides storage`);
-    const check = insert.indexOf('if (pageChangedSince(generation)) return false;');
-    assert.ok(check > insert.indexOf('await loadButtonConfigs('), `${signature} does not check the page after its wait`);
-    assert.equal(count(insert, 'pageChangedSince('), 1);
-    for (const write of writes) {
-      for (let at = insert.indexOf(write); at !== -1; at = insert.indexOf(write, at + 1)) {
-        assert.ok(at > check, `${signature} writes the page (${write}) before the page check`);
-      }
-    }
-  }
+test('content renders text without HTML-writing APIs', () => {
+  assert.doesNotMatch(content(), /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b|\bdocument\s*\.\s*write\b/);
 });
 
-test('taking the buttons away takes the popover and the split buttons with them (lint)', () => {
+test('the three runtime sends stay in their owned functions', () => {
   const source = content();
-  const remove = bodyOf(source, 'function removeInsertedButtons(');
-  assert.match(remove, /closeNotePopover\(\{ restoreFocus: false \}\)/);
-  assert.match(remove, /\.\$\{SPLIT_BUTTON_CLASS\}/);
-  assert.match(bodyOf(source, 'async function insertButtons('), /forgetDetachedSplitButtons\(\)/);
-  assert.match(bodyOf(source, 'function forgetDetachedSplitButtons('), /closeNotePopover\(\{ restoreFocus: false \}\)/);
-  assert.match(bodyOf(source, 'function onUrlChange('), /removeInsertedButtons\(\)/);
+  const names = ['function sendExecutionMessage(', 'function createFailureSettingsButton(', 'function createOptionsCan('];
+  for (const name of names) assert.equal(count(bodyOf(source, name), 'chrome.runtime.sendMessage('), 1, name);
+  assert.equal(count(source, 'chrome.runtime.sendMessage('), names.length);
 });

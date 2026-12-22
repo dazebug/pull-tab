@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { inlineStyle } = require('./style-double.js');
 const { catalogueBackend } = require('./chrome-messages.js');
 
 function page(sendMessage) {
@@ -12,7 +13,7 @@ function page(sendMessage) {
       this.tag = tag;
       this.children = [];
       this.dataset = {};
-      this.style = {};
+      this.style = inlineStyle();
       this.events = {};
       this.isConnected = true;
       this.ownText = '';
@@ -25,24 +26,28 @@ function page(sendMessage) {
     append(...nodes) { this.children.push(...nodes); }
     appendChild(node) { this.append(node); return node; }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
+    getAttribute(name) { return this.attributes?.[name] ?? null; }
     removeAttribute() {}
     addEventListener(type, listener) {
       const previous = this.events[type];
       this.events[type] = previous ? event => { previous(event); return listener(event); } : listener;
     }
-    getBoundingClientRect() { return { left: 50, bottom: 60, width: 348 }; }
+    getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
     remove() { this.isConnected = false; }
     replaceWith(node) { this.replacement = node; }
   }
   const body = new Element('body');
+  const documentEvents = {};
+  const windowEvents = {};
+  const bind = events => (type, listener) => (events[type] ??= []).push(listener);
   const context = vm.createContext({
-    document: { body, querySelectorAll: () => [], documentElement: { clientWidth: 900 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener() {}, removeEventListener() {} },
-    window: { scrollX: 0, scrollY: 0, addEventListener() {}, removeEventListener() {} },
+    document: { body, querySelector: () => null, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
+    window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    chrome: { runtime: { sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
-    console: { error() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
+    chrome: { runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
+    console: { error() {}, warn() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
   for (const name of ['i18n.js', 'defaults.js', 'layout.js', 'content.js']) {
@@ -50,7 +55,7 @@ function page(sendMessage) {
   }
   const run = source => vm.runInContext(source, context);
   run("drawnSplitButtons.add(view); view.action = 'execute_command';");
-  return { run, context, body, Element, focused: () => focused };
+  return { run, context, body, Element, documentEvents, windowEvents, focused: () => focused };
 }
 
 const press = (run, keyboard = false) => run(
@@ -108,28 +113,21 @@ test('a note sends the validated text for the page where its box opened', async 
   assert.equal(readsAtSend, 1);
 });
 
-test('an insertion resumed after a page move does not draw into the old header', async () => {
-  const { run, context, Element } = page(async () => undefined);
-  const crumb = new Element('li');
-  const anchor = new Element('a');
-  anchor.closest = () => crumb;
-  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => anchor } : null;
-  context.document.querySelectorAll = () => [context.view.body];
-  context.document.removeEventListener = context.window.removeEventListener = () => {};
-  context.view.caret = new Element('button');
-  context.view.before = [];
-  run('openNotePopover(view)');
-  let resolveRead;
-  context.readConfig = () => new Promise(resolve => { resolveRead = resolve; });
-  run('loadButtonConfigs = readConfig');
-  const pending = run('insertButtons()');
-  assert.equal(typeof resolveRead, 'function');
-  context.location.href = 'https://github.com/';
-  resolveRead([{ face: 'x', command: 'echo old', label: 'old' }]);
-  await pending;
-  assert.equal(crumb.children.length, 0);
-  assert.equal(context.view.body.isConnected, false);
+test('a same-URL button redraw closes a note whose caret was removed', async () => {
+  const { run, context } = page(async () => undefined);
+  const old = run("createCommandButton({face:'Review', command:'claude'}, 0, 'pr')");
+  old.children[1].events.click(trustedClick);
+  const root = run('notePopover.root');
+  run("notePopover.input.value = 'draft'");
+  old.children.forEach(node => node.remove());
+  const replacement = run("createCommandButton({face:'Review', command:'claude'}, 0, 'pr')");
+  context.document.querySelector = () => null;
+  await run('insertButtons()');
+  assert.equal(context.location.href, 'https://github.com/o/r/pull/7');
+  assert.equal(root.isConnected, false);
   assert.equal(run('notePopover'), null);
+  replacement.children[1].events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
 });
 
 test('a failure arriving after navigation leaves no notice', async () => {
@@ -165,17 +163,31 @@ test('an old app refusing settings leaves the execution reason and shows the man
   assert.equal(messages.length, 2);
 });
 
-for (const sync of [true, false]) {
-  test(`invalidated context uses cached copy for ${sync ? 'synchronous refusal' : 'lost reply'}`, async () => {
-    const fail = () => { throw new Error('Extension context invalidated.'); };
-    const { run, context } = page(sync ? fail : async () => fail());
+test('invalidated context settles real buttons and refuses to open a note', async () => {
+  const fail = () => { throw new Error('Extension context invalidated.'); };
+  for (const scenario of ['detail', 'list', 'caret', 'pending list']) {
+    const list = scenario.includes('list');
+    const { run, context, summaryAnchor } = list ? listPage() : page(fail);
+    let reject;
+    context.chrome.runtime.sendMessage = scenario === 'pending list'
+      ? () => new Promise((_, rejectReply) => { reject = rejectReply; }) : fail;
+    const group = run(`createButtonGroup('${list ? 'pr-list' : 'pr'}', [{config:{face:'Review',command:'claude'},index:0}])`);
+    context.document.querySelector = () => group;
+    if (list) context.rows[1].control.checked = false;
+    const [button, caret] = group.children[1].children;
+    if (scenario === 'pending list') button.events.click(trustedClick);
     context.chrome.i18n.getMessage = fail;
-    await press(run);
-    const root = run('failureNotice.root');
-    assert.match(root.children[1].children[0].textContent, sync ? /was updated/ : /Could not confirm/);
-    assert.equal(root.children[2].tag, 'button');
-  });
-}
+    context.chrome.runtime.id = undefined;
+    if (scenario === 'caret') caret.events.click(trustedClick);
+    else if (scenario === 'pending list') reject(new Error('Extension context invalidated.'));
+    else button.events.click(trustedClick);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.notEqual(button.dataset.phase, 'busy', scenario);
+    assert.equal(run('notePopover'), null, scenario);
+    const notice = scenario === 'pending list' ? summaryAnchor.summary : run('failureNotice?.root');
+    assert.match(notice?.textContent ?? '', scenario === 'pending list' ? /Check the terminal first/ : /was updated/, scenario);
+  }
+});
 
 test('an open note retains its draft and shows the same typed failure inline', async () => {
   const { run, context, Element } = page(async () => ({
@@ -212,15 +224,14 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-test('another button failure waits until the note closes', async () => {
-  const { run, context, Element } = page(async () => ({ success: false, error: 'legacy' }));
-  context.document.removeEventListener = context.window.removeEventListener = () => {};
-  context.note = {
-    input: new Element('input'), send: new Element('button'), caret: new Element('button'),
-    root: new Element('div'), onSizeChange: { disconnect() {} },
-  };
-  run('note.view = view; notePopover = note;');
-  await press(run);
+test('a failure waits until a note opened during the run closes', async () => {
+  let reply;
+  const { run } = page(() => new Promise(resolve => { reply = resolve; }));
+  const pending = press(run);
+  const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
+  caret.events.click(trustedClick);
+  reply({ success: false, error: 'legacy' });
+  await pending;
   assert.equal(run('failureNotice'), null);
   run('closeNotePopover()');
   assert.ok(run('failureNotice'));
@@ -323,14 +334,15 @@ function listPage({ native = true, acceptsClick = true } = {}) {
     lastUrl = location.href;
     lastTarget = pageTargetOfUrl(location.href);
     readListSelection = () => ({ rows, mode: selectionMode, selected: rows.filter(row => row.control.checked) });
-    listRun = { href: location.href };
+    const sendingSearch = pageURLIdentity(location.href);
+    listRuns.set(sendingSearch, { search: sendingSearch });
   `);
   const items = [{ key: 'o/r/pr/7', success: true }, {
     key: 'o/r/pr/8', success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
   }];
   context.snapshot = context.rows.map(({ key }) => ({ key }));
   context.items = items;
-  return { ...harness, row, items, summaryAnchor, finish: async () => { await run("finishListRun(listRun, 'pr-list', snapshot, items)"); return run("listRun?.copy"); } };
+  return { ...harness, row, items, summaryAnchor, finish: async () => { await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, items)"); return run("listRuns.get(sendingSearch)?.copy"); } };
 }
 
 test('note Enter sends once and ignores composition, untrusted events, and key repeat', async () => {
@@ -433,16 +445,19 @@ test('redrawn rows keep their results without another announcement or selection 
   assert.equal(announcement.children.length, 0);
 });
 
-test('changing list filters clears results and a late answer does not recreate them', async () => {
+test('leaving a search with painted results discards them even on return', async () => {
   const { run, context, finish, summaryAnchor } = listPage();
   await finish();
   const summary = summaryAnchor.summary;
-  run('previousRun = listRun');
+  run('previousRun = listRuns.get(sendingSearch)');
   context.location.href += '?page=2';
   run('onUrlChange()');
   assert.equal(summary.isConnected, false);
   await run("finishListRun(previousRun, 'pr-list', snapshot, items)");
-  assert.equal(run('listRun'), null);
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('listRuns.has(sendingSearch)'), false);
+  assert.equal(summary.isConnected, false);
 });
 
 test('row badges use the innermost exact row number and render app-provided names as text', async () => {
@@ -466,7 +481,7 @@ test('row badges use the innermost exact row number and render app-provided name
 
 test('a request-wide refusal has only a summary, and all opened has only a live count and badges', async () => {
   const refused = listPage();
-  await refused.run("finishListRun(listRun, 'pr-list', snapshot, [], { failure_code: 'app_unreachable', command_not_sent: true })");
+  await refused.run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { failure_code: 'app_unreachable', command_not_sent: true })");
   assert.match(refused.summaryAnchor.summary.textContent, /Could not open Pull Tab/);
   assert.ok(refused.summaryAnchor.summary);
   assert.ok(refused.context.rows.every(row => !row.anchor.badge));
@@ -497,24 +512,24 @@ test('raw app errors go last in row tooltips and appear in request-wide summarie
   const badge = context.rows[1].anchor.badge;
   assert.ok(badge.title.endsWith('\n' + raw));
   assert.ok(!badge.attributes['aria-label'].includes(raw));
-  await run(`listRun = { href: location.href };
-    finishListRun(listRun, 'pr-list', snapshot, [], { error: ${JSON.stringify(raw)} })`);
+  await run(`listRuns.set(sendingSearch, { search: sendingSearch });
+    finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { error: ${JSON.stringify(raw)} })`);
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   assert.ok(descendants(summaryAnchor.summary).some(node => node.tag === 'small' && node.textContent === raw));
 });
 
-test('a fragment change keeps the list run and a query change leaves its note and selection alone', async () => {
+test('a fragment keeps the list run and a query change closes the note without changing selection', async () => {
   const { context, run, finish } = listPage();
   context.location.href += '#anchor';
   assert.ok(await finish());
   run('onUrlChange()');
-  assert.ok(run('listRun'));
-  run('notePopover = {}; listSelectionState = { rows: [] };');
+  assert.ok(run('listRuns.get(sendingSearch)'));
+  run("view.action = LIST_BATCH_ACTION; view.list = true; view.kind = 'pr-list'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view); listSelectionState = { rows: [] };");
   context.location.href = 'https://github.com/o/r/pulls?page=2';
   run('onUrlChange()');
-  assert.ok(run('notePopover'));
+  assert.equal(run('notePopover'), null);
   assert.ok(run('listSelectionState'));
-  assert.equal(run('listRun'), null);
+  assert.equal(run('listRuns.has(sendingSearch)'), false);
 });
 
 test('transition to native clicks only controls that differ from the carried selection', () => {
@@ -532,44 +547,39 @@ test('transition to native clicks only controls that differ from the carried sel
   assert.deepEqual(context.rows.map(entry => entry.control.checked), [true, true, false]);
 });
 
-test('the latest list button owns badges and summary while an older run settles its own face', async () => {
-  const { run, context, Element, summaryAnchor } = listPage();
-  const pending = [];
-  context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
-  context.secondBody = new Element('button');
-  run(`
-    Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION,
-      phases: { busy: 'working', done: 'done', error: 'error' } });
-    const second = { ...view, index: 1, body: secondBody };
-    drawnSplitButtons.add(second);
-  `);
-  const first = press(run);
-  const second = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
-  const itemKeys = context.snapshot.map(row => row.key);
-  pending[1]({
-    success: true, itemKeys,
-    batch: { success: false, items: itemKeys.map(() => ({
-      success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
-    })) },
-  });
-  await second;
-  const summary = summaryAnchor.summary;
-  const badges = context.rows.map(row => row.anchor.badge);
-  const announcement = run('failureAnnouncement.children');
-  assert.equal(context.secondBody.textContent, 'error');
-  assert.equal(context.view.body.textContent, 'working');
-  assert.equal(announcement[0].textContent.startsWith('2 failed'), true);
-
-  pending[0]({ success: true, itemKeys, batch: { success: true, items: itemKeys.map(() => ({ success: true })) } });
-  await first;
-  assert.equal(context.view.body.textContent, 'done');
-  assert.equal(context.secondBody.textContent, 'error');
-  assert.equal(summaryAnchor.summary, summary);
-  context.rows.forEach((row, index) => assert.equal(row.anchor.badge, badges[index]));
-  assert.equal(run('failureAnnouncement.children'), announcement);
+test('a pending list run blocks other bodies, carets and sends until its result is shown', async () => {
+  for (const clearSelection of [true, false]) {
+    const { run, context, summaryAnchor } = listPage();
+    let finish;
+    let requests = 0;
+    context.chrome.runtime.sendMessage = () => {
+      requests++;
+      return new Promise(resolve => { finish = resolve; });
+    };
+    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+    const [a] = group.children[1].children;
+    const [b, caret] = group.children[2].children;
+    caret.events.click(trustedClick);
+    run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
+    a.events.click(trustedClick);
+    run("openNotePopover([...drawnSplitButtons].at(-1)); notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
+    if (clearSelection) context.rows.forEach(row => { row.control.checked = false; });
+    assert.equal(b.disabled, true);
+    assert.equal(caret.disabled, true);
+    assert.equal(run('notePopover.send.disabled'), true);
+    b.events.click(trustedClick);
+    await run('submitNote(notePopover)');
+    assert.equal(requests, 1);
+    finish({ success: false, failure_code: 'app_reply_lost' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.equal(b.disabled, false);
+    assert.equal(caret.disabled, false);
+    assert.equal(run('notePopover.send.disabled'), false);
+  }
 });
 
-test('a reply before the next insertion pass cannot change a new query', async () => {
+test('a reply before reconciliation waits for the sending search without changing selection', async () => {
   const { context, finish, run, summaryAnchor } = listPage();
   context.location.href += '?q=changed';
   await finish();
@@ -577,9 +587,14 @@ test('a reply before the next insertion pass cannot change a new query', async (
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
+  assert.ok(run('listRuns.get(sendingSearch).copy'));
+  run('onUrlChange()');
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
+  assert.ok(summaryAnchor.summary?.isConnected);
 });
 
-test('a query change after a native click prevents publication after the frame', async () => {
+test('a query change during native repair defers publication until the sending search returns', async () => {
   const { context, finish, run, summaryAnchor } = listPage();
   let frame;
   context.requestAnimationFrame = callback => { frame = callback; };
@@ -591,6 +606,11 @@ test('a query change after a native click prevents publication after the frame',
   assert.ok(context.rows.every(row => !row.anchor.badge));
   assert.equal(summaryAnchor.summary, undefined);
   assert.equal(run('failureAnnouncement.children.length'), 0);
+  assert.ok(run('listRuns.get(sendingSearch).copy'));
+  run('onUrlChange()');
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange(); paintListResults(rows)');
+  assert.ok(summaryAnchor.summary?.isConnected);
 });
 
 test('painting saved results cannot decorate another query before navigation is reconciled', async () => {
@@ -646,7 +666,7 @@ for (const { label, second, kind, showsTitles } of [
     });
     items[1] = { ...second, key: items[1].key, success: false };
     await finish();
-    assert.equal(run('listResultSummary(listRun.items, listRun.refusal, listRun.repaired).kind'), kind);
+    assert.equal(run('listResultSummary(listRuns.get(sendingSearch).items, listRuns.get(sendingSearch).refusal, listRuns.get(sendingSearch).repaired).kind'), kind);
 
     const title = 'Could not find Rex on this Mac';
     const verify = () => {
@@ -712,7 +732,7 @@ test('a note whose reply is lost still shows uncertainty after a fragment change
   assert.match(run('notePopover.status.textContent'), /Could not confirm whether the command ran/);
 });
 
-test('a list note shows its summary even when a changed search suppresses row results', async () => {
+test('a changed search suppresses the list note summary and the draft stays available', async () => {
   const { run, context, Element, summaryAnchor } = listPage();
   let reply;
   context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
@@ -724,10 +744,11 @@ test('a list note shows its summary even when a changed search suppresses row re
     success: false, items: [{ success: true }, { success: false, failure_code: 'app_reply_lost' }],
   } });
   await sent;
-  assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), [
-    '1 opened, 1 unconfirmed', 'Check the terminal first.',
-  ]);
+  assert.equal(run('notePopover'), null);
   assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.textContent'), '');
+  run('openNotePopover(view)');
+  assert.equal(run('notePopover.input.value'), 'draft');
 });
 
 test('native repair rereads the row key before every click', async () => {
@@ -746,7 +767,7 @@ test('native repair rereads the row key before every click', async () => {
   await finish();
   assert.equal(recycled.control.checked, true);
   assert.equal(recycled.control.clicks, 0);
-  assert.equal(run('listRun.repaired'), false);
+  assert.equal(run('listRuns.get(sendingSearch).repaired'), false);
 });
 
 test('fragment navigation keeps an existing notice and one deferred by a note', async () => {
@@ -835,52 +856,1174 @@ test('clicking a second button caret dismisses the first notice before note Esca
   assert.equal(focused(), context.other.caret);
 });
 
-const opened = { success: true };
-const unsent = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
-
-for (const [name, outcome, expected] of [
-  ['one cause', { items: [opened, unsent] }, ['1 opened, 1 failed', 'Time ran out before the command was sent']],
-  ['multiple causes', { items: [unsent, { ...unsent, failure_code: 'terminal_missing', terminal_name: 'Rex' }] }, ['2 failed']],
-  ['unknown', { items: [opened, { success: false, failure_code: 'app_reply_lost' }] }, ['1 opened, 1 unconfirmed', 'Check the terminal first.']],
-  ['whole refusal', { success: false, command_not_sent: true, failure_code: 'app_unreachable' }, ['Could not open Pull Tab', 'Open Pull Tab manually, then press the button again.']],
-]) {
-  for (const change of ['painted rows', 'a newer run', 'a changed search']) {
-    test(`a list note shows the same result for ${name} with ${change}`, async () => {
-      const { run, context, Element, summaryAnchor } = listPage();
-      const pending = [];
-      context.chrome.runtime.sendMessage = () => new Promise(resolve => pending.push(resolve));
-      context.view.caret = new Element('button');
-      context.view.before = [];
-      context.secondBody = new Element('button');
-      const first = run(`
-        Object.assign(view, { list: true, kind: 'pr-list', action: LIST_BATCH_ACTION });
-        const second = { ...view, body: secondBody, index: 1 };
-        openNotePopover(view);
-        notePopover.input.value = 'draft';
-        submitNote(notePopover);
-      `);
-      const reply = (index, items) => pending[index]({
-        success: true, itemKeys: context.snapshot.map(row => row.key), batch: { success: false, items },
-      });
-      if (change === 'a newer run') {
-        const newer = run('runSplitButton(second, { target: pageTargetOfUrl(location.href) })');
-        reply(1, [unsent, opened]);
-        await newer;
-      } else if (change === 'a changed search') {
-        context.location.href += '?q=changed';
-      }
-      if (outcome.items) reply(0, outcome.items);
-      else pending[0](outcome);
-      await first;
-      if (change === 'a newer run') {
-        assert.deepEqual(context.rows.map(row => row.anchor.badge.textContent), ['Failed', 'Opened']);
-      } else if (change === 'a changed search') {
-        assert.ok(context.rows.every(row => !row.anchor.badge));
-        assert.equal(summaryAnchor.summary, undefined);
-      } else if (outcome.items) {
-        assert.ok(context.rows.every(row => row.anchor.badge));
-      }
-      assert.deepEqual(run('notePopover.status.children').map(child => child.textContent), expected);
-    });
+test('all page kinds put an options can before their configured buttons', () => {
+  const { run } = page(async () => ({ success: true }));
+  for (const kind of ['pr', 'issue', 'pr-list', 'issue-list', 'repo']) {
+    const group = run(`createButtonGroup('${kind}', [{ config: { face: 'Open', label: 'Description' }, index: 0 }])`);
+    assert.equal(group.attributes.role, 'group');
+    assert.equal(group.attributes['aria-label'], 'Pull Tab');
+    assert.equal(group.children[0].className, 'terminal-options-can');
+    assert.equal(group.children[1].attributes['aria-label'], 'Open');
   }
+});
+
+test('the can sends only trusted clicks and anchors failures on itself', async () => {
+  const messages = [];
+  const { run } = page(async message => {
+    messages.push(message.action);
+    return { success: false };
+  });
+  const can = run("createButtonGroup('pr', []).children[0]");
+  await can.events.click({ isTrusted: false });
+  assert.deepEqual(messages, []);
+  await can.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+  assert.deepEqual(messages, ['open_options']);
+  assert.equal(run('failureAnchor(failureNotice.identity)'), can);
+});
+
+test('the page and replica can geometry matches the canonical asset', () => {
+  const { run } = page(async () => undefined);
+  const expected = fs.readFileSync(path.join(__dirname, '../docs/assets/extension-icon.svg'), 'utf8').trim();
+  const serialize = node => {
+    const attributes = Object.entries(node.attributes).map(([key, value]) => ` ${key}="${value}"`).join('');
+    return node.children.length
+      ? `<${node.tag}${attributes}>${node.children.map(serialize).join('')}</${node.tag}>`
+      : `<${node.tag}${attributes}/>`;
+  };
+  assert.equal(serialize(run('createCanIcon(document)')), expected);
+});
+
+test('phase overlays preserve the face and accessible name on text and emoji buttons', async () => {
+  for (const [face, description, name] of [['Checkout', 'Switch branch', 'Checkout'], ['📂', '', '📂'], ['📂', 'Open folder', 'Open folder']]) {
+    let finish;
+    const { run, context } = page(() => new Promise(resolve => { finish = resolve; }));
+    context.config = { face, label: description, command: 'echo test' };
+    const button = run("createCommandButton(config, 0, 'pr')");
+    const [faceNode, phaseNode] = button.children;
+    const click = button.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(button.dataset.phase, 'busy');
+    assert.equal(faceNode.textContent, face);
+    assert.equal(button.attributes['aria-label'], name);
+    assert.equal(phaseNode.attributes['aria-hidden'], 'true');
+    assert.equal(phaseNode.textContent, '⏳');
+    finish({ success: true });
+    await click;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, 'done');
+    assert.equal(phaseNode.textContent, '✅');
+    assert.equal(faceNode.textContent, face);
+    assert.equal(button.attributes['aria-label'], name);
+  }
+});
+
+test('modern and legacy PRs, issues, both lists and the repository mount one group at their anchor', async () => {
+  for (const kind of ['pr', 'legacy-pr', 'issue', 'pr-list', 'issue-list', 'repo']) {
+    const { run, context, Element } = page(async () => ({ success: true }));
+    const parent = new Element('div');
+    const anchor = new Element('a');
+    const copy = new Element('button');
+    const tooltip = new Element('span');
+    const legacy = kind === 'legacy-pr';
+    const actual = legacy ? 'pr' : kind;
+    const route = { pr: '/pull/7', issue: '/issues/7', 'pr-list': '/pulls', 'issue-list': '/issues', repo: '' }[actual];
+    context.location.href = 'https://github.com/o/r' + route;
+    run('onUrlChange()');
+    anchor.parentElement = parent;
+    anchor.closest = name => name === '.head-ref' && legacy ? anchor : null;
+    copy.matches = () => legacy;
+    anchor.nextElementSibling = copy;
+    anchor.nextSibling = copy;
+    parent.append(anchor, copy, tooltip);
+    parent.insertBefore = (node, before) => parent.children.splice(before ? parent.children.indexOf(before) : parent.children.length, 0, node);
+    for (const node of [anchor, copy]) node.insertAdjacentElement = (_, group) => parent.children.splice(parent.children.indexOf(node) + 1, 0, group);
+    context.document.querySelector = selector => {
+      if (selector.includes('terminal-button-group')) return parent.children.find(node => node.isConnected && node.dataset.kind === actual);
+      if (selector.includes('header-state')) return anchor;
+      if (selector.includes('banner')) return { querySelector: () => anchor };
+      return null;
+    };
+    context.document.querySelectorAll = selector => {
+      if (selector === '.terminal-button-group') return parent.children.filter(node => node.dataset.kind);
+      if (selector === 'h1') return [anchor];
+      if (selector.includes('BranchName')) return [anchor, anchor];
+      return [];
+    };
+    anchor.offsetWidth = anchor.offsetHeight = 10;
+    anchor.compareDocumentPosition = () => 4;
+    context.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+    context.getComputedStyle = () => ({ overflowX: 'hidden' });
+    context.row = { element: new Element('div'), ownedCheckbox: Object.assign(new Element('input'), { checked: false }) };
+    run("loadButtonConfigs = async () => [{ face: 'Open', label: 'Description', command: 'echo hi' }]; readListRows = () => [row];");
+    const insertion = {
+      pr: 'tryInsertPRButtons(pageGeneration)',
+      issue: 'tryInsertIssueButtons(pageGeneration)',
+      repo: 'tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)',
+      'pr-list': "tryInsertListButtons('pr-list', pageGeneration)",
+      'issue-list': "tryInsertListButtons('issue-list', pageGeneration)",
+    }[actual];
+    let completeOldRead;
+    context.waitForOldConfig = () => new Promise(resolve => { completeOldRead = resolve; });
+    run('const freshConfig = loadButtonConfigs; loadButtonConfigs = waitForOldConfig');
+    const oldInsertion = run(insertion);
+    assert.equal(typeof completeOldRead, 'function', kind);
+    context.location.href = 'https://github.com/o/other' + route;
+    run('onUrlChange(); loadButtonConfigs = freshConfig');
+    completeOldRead([{ face: 'Old', label: 'Old page', command: 'echo old' }]);
+    await oldInsertion;
+    assert.equal(parent.children.some(node => node.dataset.kind === actual), false, kind);
+    await Promise.all([run(insertion), run(insertion)]);
+    const groups = parent.children.filter(node => node.dataset.kind === actual);
+    assert.equal(groups.length, 1, kind);
+    assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
+    const [can] = groups[0].children;
+    can.matches = selector => selector === ':focus' && context.document.activeElement === can;
+    context.document.activeElement = can;
+    can.events.focus();
+    const tip = run('nameTip.tip');
+    assert.equal(tip.attributes['aria-hidden'], 'true');
+    context.document.activeElement = context.document.body;
+    can.events.blur();
+    assert.equal(tip.isConnected, false);
+    can.events.mouseenter();
+    const navigationTip = run('nameTip.tip');
+    context.location.href = 'https://github.com/';
+    run('onUrlChange()');
+    assert.equal(groups[0].isConnected, false);
+    assert.equal(navigationTip.isConnected, false);
+  }
+});
+
+
+test('scroll repositions the focused command name tip without dismissing it', () => {
+  const { run, context, windowEvents } = page();
+  const button = run("createCommandButton({face:'Full command name',command:'echo ok'},0,'pr')");
+  button.matches = selector => selector === ':focus-visible';
+  button.children[0].scrollWidth = 100;
+  button.children[0].clientWidth = 50;
+  context.document.activeElement = button;
+  button.events.focus();
+  const tip = run('nameTip.tip');
+  assert.equal(tip.style.top, '66px');
+
+  button.getBoundingClientRect = () => ({ left: 80, top: 120, bottom: 148 });
+  windowEvents.scroll.forEach(listener => listener({}));
+  assert.equal(tip.isConnected, true);
+  assert.equal(run('nameTip.tip'), tip);
+  assert.equal(tip.style.left, '80px');
+  assert.equal(tip.style.top, '86px');
+});
+
+test('the can tooltip dismisses on Escape, scrolling and anchor removal', async () => {
+  const { run, documentEvents, windowEvents } = page(async () => ({ success: true }));
+  const can = run("createOptionsCan('repo')");
+  for (const dismiss of [
+    () => documentEvents.keydown.forEach(listener => listener({ key: 'Escape' })),
+    () => windowEvents.scroll.forEach(listener => listener({})),
+    async () => { can.remove(); await run("location.href = 'https://github.com/'; insertButtons()"); },
+  ]) {
+    can.events.mouseenter();
+    const tip = run('nameTip.tip');
+    await dismiss();
+    assert.equal(tip.isConnected, false);
+    assert.equal(run('nameTip.tip'), null);
+  }
+});
+
+test('synchronous invalidation and rejected opening both show a notice under the can', async () => {
+  for (const send of [
+    () => { throw new Error('Extension context invalidated.'); },
+    async () => { throw new Error('opening failed'); },
+  ]) {
+    const { run } = page(send);
+    const can = run("createOptionsCan('repo')");
+    await can.events.click({ isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} });
+    assert.equal(run('failureAnchor(failureNotice.identity)'), can);
+    assert.match(run('failureNotice.root.textContent'), /Reload the page/);
+  }
+});
+
+test('the note shows its stored inputs as an ordered text list before the editor', () => {
+  const { run, context, Element } = page(async () => ({ success: true }));
+  context.view.caret = new Element('button');
+  context.view.before = ['!one <b>', '!two'];
+  run('openNotePopover(view)');
+  const popover = run('notePopover');
+  const [before, row] = popover.root.children;
+  const [heading, list] = before.children;
+  assert.equal(list.tag, 'ol');
+  assert.equal(list.attributes['aria-labelledby'], heading.id);
+  assert.deepEqual(list.children.map(item => item.textContent), context.view.before);
+  assert.equal(row.children[0], popover.input);
+  assert.equal(popover.send.disabled, true);
+  assert.match(popover.root.style.maxHeight, /^\d+px$/);
+});
+
+const trustedPress = { isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} };
+
+test('list dispatch captures the rows selected at press time', async () => {
+  const { run, context } = listPage();
+  const sent = [];
+  let complete;
+  context.chrome.runtime.sendMessage = message => {
+    assert.equal(run('pressReads'), 1);
+    sent.push(message);
+    return new Promise(resolve => { complete = resolve; });
+  };
+  run("Object.assign(view, { kind: 'pr-list', list: true, action: LIST_BATCH_ACTION })");
+  run('let pressReads = 0; const readAtPress = readSelectedListRows; readSelectedListRows = (...args) => { pressReads++; return readAtPress(...args); };');
+  const pending = press(run);
+  context.rows[0].control.checked = false;
+  assert.equal(sent.length, 1);
+  assert.deepEqual(Array.from(sent[0].selected, row => row.key), ['o/r/pr/7', 'o/r/pr/8']);
+  complete({ success: true, itemKeys: ['o/r/pr/7', 'o/r/pr/8'], batch: { success: true, items: [{ success: true }, { success: true }] } });
+  await pending;
+  assert.equal(sent.length, 1);
+});
+
+test('a running drawing, its caret and its send control follow the current PR', async () => {
+  let complete;
+  const { run, context } = page(() => new Promise(resolve => { complete = resolve; }));
+  const group = run("createCommandButton({face:'Review', label:'Review', command:'claude'}, 0, 'pr')");
+  const [button, caret] = group.children;
+  button.events.click(trustedPress);
+  assert.equal(button.disabled, true);
+  assert.equal(caret.disabled, true);
+  context.location.href = 'https://github.com/o/r/pull/8';
+  run('repaintSplitButtons()');
+  assert.equal(button.disabled, false);
+  assert.equal(caret.disabled, false);
+  caret.events.click(trustedPress);
+  run("notePopover.input.value = 'note'; syncNoteSend(notePopover)");
+  assert.equal(run('notePopover.send.disabled'), false);
+  context.location.href = 'https://github.com/o/r/pull/7';
+  run('repaintSplitButtons()');
+  assert.equal(button.dataset.phase, 'busy');
+  assert.equal(caret.disabled, true);
+  assert.equal(run('notePopover.send.disabled'), true);
+  complete({ success: true });
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test('only note-capable buttons have a caret and only stored inputs have a list', () => {
+  const { run } = page(async () => ({ success: true }));
+  assert.equal(run("createCommandButton({face:'Open',command:'echo test'},0,'pr').tag"), 'button');
+  const split = run("createCommandButton({face:'Open',command:'claude'},0,'pr')");
+  split.children[1].events.click(trustedPress);
+  assert.equal(run('notePopover.root.children.length'), 2);
+  assert.equal(run("notePopover.root.children.some(node => node.className === 'terminal-note-before')"), false);
+});
+
+test('the open note repositions on resize and disconnects when its buttons are removed', () => {
+  const { run, context } = page(async () => ({ success: true }));
+  let observation;
+  context.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; observation = this; }
+    observe(node) { this.node = node; }
+    disconnect() { this.disconnected = true; }
+  };
+  const group = run("createButtonGroup('pr', [{config:{face:'Open',command:'claude'},index:0}])");
+  const caret = group.children[1].children[1];
+  caret.events.click(trustedPress);
+  const root = run('notePopover.root');
+  assert.equal(observation.node, root);
+  root.style.left = 'unplaced';
+  observation.callback();
+  assert.notEqual(root.style.left, 'unplaced');
+  context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? [group] : [];
+  run('removeInsertedButtons()');
+  assert.equal(run('notePopover'), null);
+  assert.equal(root.isConnected, false);
+  assert.equal(observation.disconnected, true);
+});
+
+test('failed and unconfirmed detail runs clear the announcement and show distinct markers', async () => {
+  for (const [failure, expected, glyph] of [
+    [{ success: false, command_not_sent: true, failure_code: 'deadline_exceeded' }, 'error', '❌'],
+    [{ success: false, failure_code: 'app_reply_lost' }, 'unknown', '⚠️'],
+  ]) {
+    const { run } = page(async () => failure);
+    const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr')");
+    button.events.click(trustedPress);
+    assert.notEqual(run('phaseAnnouncement.textContent'), '');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, expected);
+    assert.equal(button.children[1].textContent, glyph);
+    assert.equal(run('phaseAnnouncement.textContent'), '');
+  }
+});
+
+test('list markers prioritize a known failure, then an unconfirmed row, then success', async () => {
+  const opened = { success: true };
+  const unknown = { success: false };
+  const failed = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
+  for (const [items, expected] of [[[unknown, failed], 'error'], [[opened, unknown], 'unknown'], [[opened, opened], 'done']]) {
+    const { run, context } = listPage();
+    context.chrome.runtime.sendMessage = async () => ({
+      success: true,
+      itemKeys: context.snapshot.map(row => row.key),
+      batch: { success: items.every(item => item.success), items },
+    });
+    const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr-list')");
+    button.events.click(trustedPress);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(button.dataset.phase, expected);
+    assert.equal(run('phaseAnnouncement.textContent'), '');
+  }
+});
+
+test('a successful marker clears its status announcement when it expires', async () => {
+  const { run, context } = page(async () => ({ success: true }));
+  const timers = [];
+  context.setTimeout = (callback, delay) => timers.push({ callback, delay });
+  const button = run("createCommandButton({face:'Open',command:'echo test'},0,'pr')");
+  button.events.click(trustedPress);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.phase, 'done');
+  assert.notEqual(run('phaseAnnouncement.textContent'), '');
+  timers.find(timer => timer.delay === 1500).callback();
+  assert.equal(button.dataset.phase, '');
+  assert.equal(run('phaseAnnouncement.textContent'), '');
+});
+
+test('repository crumb flex alignment is restored when its group is removed', async () => {
+  const { run, context, Element } = page(async () => ({ success: true }));
+  const crumb = new Element('li');
+  crumb.style.setProperty('display', 'block');
+  crumb.style.setProperty('align-items', 'start', 'important');
+  const link = new Element('a');
+  link.closest = selector => selector === 'li' ? crumb : null;
+  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => link } : null;
+  context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? crumb.children : [];
+  run("loadButtonConfigs = async () => [{face:'Open',command:'echo ok'}]");
+  await run('tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)');
+  assert.equal(crumb.style.getPropertyValue('display'), 'flex');
+  assert.equal(crumb.style.getPropertyValue('align-items'), 'center');
+  run('removeInsertedButtons()');
+  assert.equal(crumb.children[0].isConnected, false);
+  assert.equal(crumb.style.getPropertyValue('display'), 'block');
+  assert.equal(crumb.style.getPropertyValue('align-items'), 'start');
+  assert.equal(crumb.style.getPropertyPriority('align-items'), 'important');
+});
+
+test('list selection count follows delegated clicks, redraw, and the execution snapshot', async () => {
+  for (const native of [false, true]) {
+    const { run, context, documentEvents, row } = listPage({ native });
+    const tasks = [];
+    context.setTimeout = callback => { tasks.push(callback); };
+    context.rows.forEach(entry => { entry.control.checked = false; });
+    let group = run("createButtonGroup('pr-list', [{config:{face:'Open',command:'echo ok'},index:0}])");
+    context.document.querySelector = selector => selector.includes('terminal-button-group') ? group : null;
+    const count = () => group.children.at(-1);
+    assert.equal(count().attributes.role, 'status');
+    assert.equal(count().attributes['aria-live'], 'polite');
+    assert.equal(count().textContent, '');
+    const click = update => {
+      const control = context.rows[0].control;
+      control.matches = () => true;
+      for (const listener of documentEvents.click) listener({ target: control });
+      update();
+      while (tasks.length) tasks.shift()();
+    };
+    click(() => { context.rows[0].control.checked = true; });
+    assert.equal(count().textContent, '1 selected');
+    context.rows[1].control.checked = true;
+    await run("tryInsertListButtons('pr-list', pageGeneration)");
+    assert.equal(count().textContent, '2 selected');
+    click(() => { context.rows.forEach(entry => { entry.control.checked = false; }); });
+    assert.equal(count().textContent, '');
+    context.rows = Array.from({ length: 26 }, (_, index) => row(`o/r/pr/${index + 1}`, String(index + 1)));
+    click(() => {});
+    assert.equal(count().textContent, '26 selected');
+    const unchangedNode = count();
+    let writes = 0;
+    Object.defineProperty(unchangedNode, 'textContent', { get: () => '26 selected', set: () => { writes++; } });
+    await run("tryInsertListButtons('pr-list', pageGeneration)");
+    assert.equal(writes, 0);
+    context.rows.slice(1).forEach(entry => { entry.control.checked = false; });
+    group.remove();
+    group = run("createButtonGroup('pr-list', [{config:{face:'Open',command:'echo ok'},index:0}])");
+    assert.equal(count().textContent, '1 selected');
+    click(() => { context.rows[1].control.checked = true; });
+    assert.equal(count().textContent, '2 selected');
+    let dispatch;
+    context.chrome.runtime.sendMessage = async message => {
+      dispatch = [count().textContent, message.selected.length];
+      return {
+        success: true,
+        itemKeys: Array.from(message.selected, entry => entry.key),
+        batch: { success: false, items: [
+          { success: true },
+          { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' },
+        ] },
+      };
+    };
+    group.children[1].events.click(trustedPress);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(dispatch, ['2 selected', 2]);
+    assert.equal(count().textContent, '1 selected');
+    context.document.querySelectorAll = selector => selector === '.terminal-button-group' ? [group] : [];
+    context.location.href = 'https://github.com/o/r/issues';
+    run('onUrlChange()');
+    assert.equal(group.isConnected, false);
+  }
+});
+
+test('list note closes after partial, refused, unconfirmed and successful runs', async () => {
+  const opened = { success: true };
+  const failed = { success: false, command_not_sent: true, failure_code: 'terminal_missing', terminal_name: 'Rex' };
+  for (const [scenario, items, marker, summary] of [
+    ['partial', [opened, failed, failed], 'error', /1 opened, 2 failed.*Rex/s],
+    ['empty', null, 'error', /Select/],
+    ['over cap', null, 'error', /25/],
+    ['rejected', null, 'error', /Could not open Pull Tab/],
+    ['unknown', [opened, opened, { success: false }], 'unknown', /2 opened, 1 unconfirmed/],
+    ['success', [opened, opened, opened], 'done', null],
+  ]) {
+    const { run, context, row, focused, summaryAnchor } = listPage();
+    context.rows.push(row('o/r/pr/9', '9'));
+    if (scenario === 'empty') context.rows.forEach(entry => { entry.control.checked = false; });
+    if (scenario === 'over cap') {
+      context.rows = Array.from({ length: 26 }, (_, i) => row(`o/r/pr/${i + 1}`, String(i + 1)));
+    }
+    let finish;
+    let sent = 0;
+    context.chrome.runtime.sendMessage = () => {
+      sent++;
+      return new Promise(resolve => { finish = resolve; });
+    };
+    const split = run("createCommandButton({face:'Run',command:'claude',claudeInputs:['!first','!second']},0,'pr-list')");
+    const [button, caret] = split.children;
+    caret.events.click(trustedClick);
+    const popover = run('notePopover');
+    assert.deepEqual(popover.root.children[0].children[1].children.map(item => item.textContent), ['!first', '!second']);
+    popover.input.value = 'draft';
+    const pending = run('submitNote(notePopover)');
+    if (scenario === 'empty' || scenario === 'over cap') {
+      assert.equal(sent, 0);
+    } else {
+      assert.equal(popover.input.readOnly, true);
+      assert.equal(popover.send.textContent, '⏳');
+      finish(items ? {
+        success: true, itemKeys: context.rows.map(entry => entry.key),
+        batch: { success: marker === 'done', items },
+      } : { success: false, command_not_sent: true, failure_code: 'app_unreachable' });
+    }
+    await pending;
+    assert.equal(run('notePopover'), null, scenario);
+    assert.equal(focused(), caret, scenario);
+    assert.equal(button.dataset.phase, marker);
+    if (summary) assert.match(summaryAnchor.summary.textContent, summary);
+    else assert.equal(summaryAnchor.summary, undefined);
+    caret.events.click(trustedClick);
+    assert.equal(run('notePopover.input.value'), marker === 'done' ? '' : 'draft');
+  }
+});
+
+test('a stable row whose contents changed gets one fresh unchecked box', () => {
+  const { run, context, Element, row } = listPage({ native: false });
+  for (const entry of context.rows) {
+    entry.element.children = [entry.control];
+    entry.element.contains = node => entry.element.children.includes(node);
+    entry.element.insertBefore = node => entry.element.children.unshift(node);
+  }
+  run("listSelectionState = {kind:'pr-list', rows, mode:'owned'}");
+  const group = run("createButtonGroup('pr-list', [])");
+  context.document.querySelector = () => group;
+  const [first, second] = context.rows;
+  first.element.children = [];
+  first.control.remove();
+  first.ownedCheckbox = null;
+  run("syncListSelectionControls('pr-list', rows, 'owned')");
+  const replacement = first.element.children[0];
+  assert.ok(replacement);
+  assert.equal(replacement.checked, false);
+  assert.equal(second.element.children[0], second.control);
+  assert.equal(second.control.checked, true);
+  first.control = replacement;
+  run("refreshListSelectionCount('pr-list', document.querySelector())");
+  assert.equal(group.children.at(-1).textContent, '1 selected');
+  run("syncListSelectionControls('pr-list', rows, 'owned'); syncListSelectionControls('pr-list', rows, 'owned')");
+  assert.deepEqual(first.element.children, [replacement]);
+});
+
+test('an unexpected exception after start releases the page and drawing locks', async () => {
+  const { run } = listPage();
+  const split = run("createCommandButton({face:'Run',command:'claude'},0,'pr-list')");
+  run("announceButtonPhase = () => { throw new Error('unexpected'); };");
+  await assert.rejects(split.children[0].events.click(trustedClick), /unexpected/);
+  assert.equal(split.children[0].dataset.phase, '');
+  assert.equal(split.children[0].disabled, false);
+  assert.equal(split.children[1].disabled, false);
+  assert.equal(run('[...listRuns.values()].filter(run => run.pending).length'), 0);
+});
+
+test('a list stays locked across X to Y to X and preserves a draft written after the reply', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const replies = [];
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => replies.push(resolve));
+  const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+  const [a, aCaret] = group.children[1].children;
+  const [b, bCaret] = group.children[2].children;
+  aCaret.events.click(trustedClick);
+  run("notePopover.input.value = 'old draft'");
+  const first = run('submitNote(notePopover)');
+  run('closeNotePopover()');
+  context.location.href += '?q=Y';
+  run('onUrlChange()');
+  assert.equal(a.dataset.phase, 'busy');
+  assert.equal(aCaret.disabled, true);
+  aCaret.events.click(trustedClick);
+  assert.equal(run('notePopover'), null);
+  context.location.href = 'https://github.com/o/r/pulls';
+  run('onUrlChange()');
+  assert.ok(b.disabled && bCaret.disabled && aCaret.disabled);
+  await b.events.click(trustedClick);
+  assert.equal(replies.length, 1);
+  context.location.href = 'https://github.com/o/r/issues';
+  run('onUrlChange()');
+  const issue = run("createCommandButton({face:'Run',command:'echo ok'},0,'issue-list')");
+  assert.equal(issue.disabled, false);
+  context.location.href = 'https://github.com/o/r/pulls?q=Y';
+  run('onUrlChange()');
+  replies[0]({ success: false, failure_code: 'app_reply_lost' });
+  await first;
+  assert.equal(b.disabled, false);
+  assert.equal(bCaret.disabled, false);
+  assert.equal(aCaret.disabled, false);
+  assert.equal(summaryAnchor.summary, undefined);
+  aCaret.events.click(trustedClick);
+  run("notePopover.input.value = 'new draft'; closeNotePopover()");
+  aCaret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'new draft');
+});
+
+test('all stale-page press paths show the same reload notice before validation', async () => {
+  for (const scenario of [0, 26, 1, 'invalid note', 'valid note', 'detail']) {
+    const detail = scenario === 'detail';
+    const note = typeof scenario === 'string' && !detail;
+    const { run, context, row, summaryAnchor } = detail ? page() : listPage();
+    let sent = 0;
+    context.chrome.runtime.sendMessage = () => { sent++; throw new Error('Extension context invalidated.'); };
+    if (!detail && !note) context.rows = Array.from({ length: Math.max(scenario, 1) }, (_, i) => row(`o/r/pr/${i + 1}`, String(i + 1)));
+    if (scenario === 0) context.rows[0].control.checked = false;
+    const split = run(`createCommandButton({face:'Run',command:'claude'},0,'${detail ? 'pr' : 'pr-list'}')`);
+    const [button, caret] = split.children;
+    const draft = scenario === 'invalid note' ? 'review {repo}' : 'review this';
+    if (note) {
+      caret.events.click(trustedClick);
+      run('notePopover').input.value = draft;
+    }
+    context.chrome.runtime.id = undefined;
+    context.chrome.i18n.getMessage = () => { throw new Error('Extension context invalidated.'); };
+    if (note) {
+      await run('submitNote(notePopover)');
+      assert.equal(run('notePopover.input.value'), draft);
+    } else await button.events.click(trustedClick);
+    assert.match(run(note ? 'notePopover.status.textContent' : 'failureNotice?.root.textContent') ?? '', /was updated/, String(scenario));
+    assert.equal(button.dataset.phase, '');
+    assert.equal(sent, 0);
+    assert.equal(summaryAnchor?.summary, undefined);
+  }
+});
+
+for (const [owner, slot] of [['another', 2], ['its own', 1]]) {
+  test(`keyboard execution closes ${owner} button note and preserves its draft`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
+    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+    const [a] = group.children[1].children;
+    const [, caret] = group.children[slot].children;
+    caret.events.click(trustedClick);
+    run("notePopover.input.value = 'draft'");
+    await a.events.click({ ...trustedClick, detail: 0 });
+    assert.equal(run('notePopover'), null);
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    caret.events.click(trustedClick);
+    assert.equal(run('notePopover.input.value'), 'draft');
+  });
+}
+
+for (const [outcome, roundTrip] of [['opened', false], ['lost', true], ['mixed', true]]) {
+  test(`list result ${outcome} paints and speaks only in the sending search`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    let reply;
+    context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+    const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+    const from = context.location.href;
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    if (roundTrip) {
+      context.location.href = from;
+      run('onUrlChange()');
+    }
+    const opened = { success: true };
+    const unknown = { success: false, failure_code: 'app_reply_lost' };
+    const unsent = { success: false, command_not_sent: true, failure_code: 'deadline_exceeded' };
+    reply(outcome === 'lost' ? unknown : {
+      success: true, itemKeys: context.rows.map(row => row.key),
+      batch: { success: outcome === 'opened', items: outcome === 'opened' ? [opened, opened] : [unsent, unknown] },
+    });
+    await pending;
+    if (!roundTrip) {
+      assert.equal(button.dataset.phase, '');
+      assert.equal(button.disabled, false);
+      assert.ok(context.rows.every(row => !row.anchor.badge));
+      assert.equal(run('failureAnnouncement.textContent'), '');
+      context.location.href = from;
+      run('onUrlChange(); paintListResults(rows)');
+    }
+    const spoken = run('failureAnnouncement.children');
+    assert.match(run('failureAnnouncement.textContent'), outcome === 'opened' ? /2 opened/ : /Check the terminal first/);
+    if (outcome !== 'lost') assert.ok(context.rows.every(row => row.anchor.badge?.isConnected));
+    if (outcome !== 'opened') assert.ok(summaryAnchor.summary?.isConnected);
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), spoken);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    context.location.href = from;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.ok(context.rows.every(row => !row.anchor.badge?.isConnected));
+    assert.ok(!summaryAnchor.summary?.isConnected);
+    assert.equal(button.dataset.phase, '');
+    assert.equal(button.disabled, false);
+    assert.equal(run('failureAnnouncement.textContent'), '');
+  });
+}
+
+test('a list run starting before URL reconciliation keeps its summary', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  context.location.href += '?q=new';
+  context.chrome.runtime.sendMessage = async () => ({ success:false, failure_code:'app_reply_lost' });
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  await button.events.click(trustedClick);
+  assert.ok(summaryAnchor.summary?.isConnected);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('a stale can opened from the keyboard closes the note and shows its notice immediately', async () => {
+  const { run, context } = page();
+  const group = run("createButtonGroup('pr', [{config:{face:'Review',command:'claude'},index:0}])");
+  const [can, split] = group.children;
+  const caret = split.children[1];
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  const view = run('notePopover.view');
+  context.viewToReopen = view;
+  context.chrome.runtime.sendMessage = () => { throw new Error('Extension context invalidated.'); };
+  context.chrome.runtime.id = undefined;
+  await can.events.click(trustedClick);
+  assert.equal(run('notePopover'), null);
+  assert.match(run('failureNotice?.root.textContent') ?? '', /Reload the page/);
+  run('openNotePopover(viewToReopen)');
+  assert.equal(run('notePopover.input.value'), 'draft');
+});
+
+test('the result marker blocks a repeat only in the search that sent it', async () => {
+  const { run, context } = listPage();
+  let requests = 0;
+  context.chrome.runtime.sendMessage = async message => {
+    requests++;
+    return {
+      success: true, itemKeys: Array.from(message.selected, row => row.key),
+      batch: { success: true, items: [{ success: true }, { success: true }] },
+    };
+  };
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  await button.events.click(trustedClick);
+  assert.equal(button.dataset.phase, 'done');
+  await button.events.click(trustedClick);
+  assert.equal(requests, 1);
+  context.location.href += '?q=other';
+  assert.equal(button.dataset.phase, 'done', 'the drawing has not caught up with the URL');
+  await button.events.click(trustedClick);
+  assert.equal(requests, 2);
+});
+
+for (const scenario of ['PR reply after issue send', 'PR reply before issue send', 'two PR searches']) {
+  test(`unseen list results survive ${scenario}`, async () => {
+    const { run, context, row, summaryAnchor } = listPage();
+    const requests = [];
+    context.chrome.runtime.sendMessage = message => new Promise(resolve => requests.push({ message, resolve }));
+    const from = context.location.href;
+    const first = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')").events.click(trustedClick);
+    const sameList = scenario === 'two PR searches';
+    const other = sameList ? from + '?q=other' : 'https://github.com/o/r/issues';
+    context.location.href = other;
+    run('onUrlChange()');
+    const originalRows = context.rows;
+    context.rows = [row(sameList ? 'o/r/pr/9' : 'o/r/issue/9', '9')];
+    const reply = (index, items) => requests[index].resolve({
+      success: true, itemKeys: Array.from(requests[index].message.selected, item => item.key),
+      batch: { success: items.every(item => item.success), items },
+    });
+    const unknown = { success: false, failure_code: 'app_reply_lost' };
+    if (scenario !== 'PR reply after issue send') {
+      reply(0, [unknown, unknown]);
+      await first;
+    }
+    const second = run(`createCommandButton({face:'Open',command:'echo ok'},0,'${sameList ? 'pr-list' : 'issue-list'}')`).events.click(trustedClick);
+    assert.equal(requests.length, 2);
+    if (scenario === 'PR reply after issue send') {
+      reply(0, [unknown, unknown]);
+      await first;
+    }
+    const otherRows = context.rows;
+    context.location.href = from;
+    context.rows = originalRows;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.match(run('failureAnnouncement.textContent'), /2 unconfirmed/);
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.ok(originalRows.every(item => item.anchor.badge?.isConnected));
+    const spoken = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), spoken);
+
+    reply(1, [{ success: true }]);
+    await second;
+    context.location.href = other;
+    context.rows = otherRows;
+    run('onUrlChange(); paintListResults(rows)');
+    assert.match(run('failureAnnouncement.textContent'), /1 opened/);
+    assert.match(otherRows[0].anchor.badge.textContent, /Opened/);
+    const nextSpoken = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), nextSpoken);
+  });
+}
+
+test('a refusal marker belongs to its own execution, not the previous search result', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const original = context.location.href;
+  context.rows[1].control.checked = false;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const button = run("createCommandButton({face:'Open',label:'Open the selection',command:'echo ok'},0,'pr-list')");
+  const pending = button.events.click(trustedClick);
+  const other = original + '?q=other';
+  context.location.href = other;
+  run('onUrlChange()');
+  reply({ success: true, itemKeys: [context.rows[0].key], batch: { success: true, items: [{ success: true }] } });
+  await pending;
+  context.rows[0].control.checked = false;
+  await button.events.click(trustedClick);
+  assert.equal(button.dataset.phase, 'error');
+  assert.match(summaryAnchor.summary.textContent, /Select at least one row/);
+  context.location.href = original;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(button.dataset.phase, '');
+  assert.equal(button.title, 'Open the selection');
+  assert.equal(button.disabled, false);
+  assert.match(context.rows[0].anchor.badge.textContent, /Opened/);
+  assert.equal(summaryAnchor.summary.isConnected, false);
+  context.location.href = other;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(button.dataset.phase, '');
+  assert.ok(!summaryAnchor.summary?.isConnected);
+  assert.equal(run("shownPhase({ list: true, kind: 'pr-list', index: 99 })"), null);
+});
+
+test('all-opened rows absent on return get a visible success summary', async () => {
+  const { run, context, row, summaryAnchor } = listPage();
+  const search = context.location.href;
+  context.rows[1].control.checked = false;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+  const pending = button.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: true, itemKeys: [context.rows[0].key], batch: { success: true, items: [{ success: true }] } });
+  await pending;
+  context.rows = [row('o/r/pr/9', '9')];
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(summaryAnchor.summary?.textContent, '1 opened×');
+  assert.equal(summaryAnchor.summary.children[0].dataset.glyph, 'success');
+  assert.equal(run('failureAnnouncement.textContent'), '1 opened');
+});
+
+test('a result with no attached rows or summary is retained without announcing', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const search = context.location.href;
+  const query = context.document.querySelectorAll;
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  context.rows = [];
+  context.document.querySelectorAll = () => [];
+  await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, [], { failure_code: 'app_reply_lost' })");
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('failureAnnouncement.textContent'), '');
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  context.location.href = search;
+  context.document.querySelectorAll = query;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.match(summaryAnchor.summary?.textContent ?? '', /Check the terminal first/);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('returning to a sending search closes the note without discarding its draft', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const search = context.location.href;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const group = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')");
+  const [button, caret] = group.children;
+  const pending = button.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await pending;
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  context.location.href += '#row';
+  run('onUrlChange()');
+  assert.ok(run('notePopover'));
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('notePopover'), null);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  caret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
+});
+
+test('catalogue language marks translated controls and leaves user and GitHub text unmarked', async () => {
+  const { run, context, summaryAnchor, finish } = listPage();
+  const group = run(`createButtonGroup('pr-list', [
+    {config:{face:'User text', command:'claude', claudeInputs:['!stored input']},index:0},
+    {config:BUTTON_KINDS['pr-list'].defaults[0],index:1},
+  ])`);
+  const [can, custom, preset, count] = group.children;
+  const row = context.rows[0];
+  let checkbox;
+  row.title = 'GitHub title';
+  row.element.insertBefore = node => { checkbox = node; };
+  run('createOwnedListCheckbox(rows[0], false)');
+  await finish();
+  can.matches = selector => selector === ':focus' && context.document.activeElement === can;
+  context.document.activeElement = can;
+  can.events.focus();
+  custom.children[1].events.click(trustedClick);
+  const note = run('notePopover.root');
+  run("showFailureNotice('options:pr-list', { error:'Raw message' }, false)");
+  const notice = run('failureNotice.root');
+  const translated = [can, count, custom.children[1], preset.children[0], run('nameTip.tip'), note,
+    notice, summaryAnchor.summary, row.anchor.badge, run('failureAnnouncement')];
+  for (const element of translated) assert.equal(element.lang, 'en', element.className);
+  for (const element of [group, checkbox, custom.children[0]]) assert.equal(element.lang, undefined, element.className);
+  assert.equal(checkbox.attributes['aria-label'], 'GitHub title');
+  assert.equal(note.children[0].children[1].lang, '');
+  assert.equal(notice.children[1].children.find(node => node.tag === 'small').lang, '');
+});
+
+test('an insertion resumed after a page move does not draw into the old header', async () => {
+  const { run, context, Element } = page();
+  const crumb = new Element('li');
+  const anchor = new Element('a');
+  anchor.closest = () => crumb;
+  context.document.querySelector = selector => selector.includes('banner') ? { querySelector: () => anchor } : null;
+  let resolveRead;
+  context.readConfig = () => new Promise(resolve => { resolveRead = resolve; });
+  run('loadButtonConfigs = readConfig');
+  const pending = run('insertButtons()');
+  assert.equal(typeof resolveRead, 'function');
+  context.location.href = 'https://github.com/';
+  resolveRead([{ face: 'Old page', label: 'Old page', command: 'echo old' }]);
+  await pending;
+  assert.equal(crumb.children.length, 0);
+  assert.equal(run('findButtonGroup("repo")'), null);
+});
+
+test('an all-opened run already shown on rows does not gain a summary when they disappear', async () => {
+  const { run, context, row, summaryAnchor } = listPage();
+  const opened = context.rows.map(entry => ({ key: entry.key, success: true }));
+  context.opened = opened;
+  await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, opened)");
+  assert.ok(context.rows.every(entry => entry.anchor.badge?.isConnected));
+  assert.equal(summaryAnchor.summary, undefined);
+  const spoken = run('failureAnnouncement.children');
+  assert.match(run('failureAnnouncement.textContent'), /2 opened/);
+  context.rows = [row('o/r/pr/9', '9')];
+  run('paintListResults(rows)');
+  assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.children'), spoken);
+});
+
+test('an all-opened summary records missing rows at first paint and survives their return', async () => {
+  for (const initial of [1, 0, 2]) {
+    const { run, context, row, summaryAnchor } = listPage();
+    const search = context.location.href;
+    const original = context.rows.map(entry => entry.key);
+    let reply;
+    context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+    const button = run("createCommandButton({face:'Open',command:'echo ok'},0,'pr-list')");
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    reply({ success: true, itemKeys: original, batch: { success: true, items: [{ success:true }, { success:true }] } });
+    await pending;
+    const returned = original.map((key, i) => row(key, String(i + 7)));
+    context.rows = returned.slice(0, initial);
+    context.location.href = search;
+    run('onUrlChange(); paintListResults(rows)');
+    const summary = summaryAnchor.summary;
+    assert.equal(Boolean(summary?.isConnected), initial < 2, String(initial));
+    if (summary) assert.match(summary.textContent, /2 opened/);
+    const spoken = run('failureAnnouncement.children');
+    assert.match(run('failureAnnouncement.textContent'), /2 opened/);
+    for (let count = initial + 1; count <= 2; count++) {
+      context.rows = returned.slice(0, count);
+      run('paintListResults(rows)');
+      assert.ok(summary.isConnected);
+      assert.equal(summaryAnchor.summary, summary);
+      assert.equal(run('failureAnnouncement.children'), spoken);
+    }
+    assert.ok(returned.every(entry => entry.anchor.badge?.isConnected));
+    if (summary) {
+      summary.remove();
+      run('paintListResults(rows)');
+      assert.notEqual(summaryAnchor.summary, summary);
+      assert.ok(summaryAnchor.summary.isConnected);
+      assert.equal(run('failureAnnouncement.children'), spoken);
+    }
+  }
+});
+
+test('command language follows the accessible name', () => {
+  const { run, context } = page();
+  const preset = run('BUTTON_KINDS.pr.presets[0]');
+  for (const [face, label, lang] of [
+    [preset.face, 'Custom description', 'en'],
+    ['Custom face', preset.description, undefined],
+    ['📂', preset.description, 'en'],
+    ['📂', 'Custom description', undefined],
+  ]) {
+    context.config = { face, label, command: 'echo ok' };
+    const body = run("createCommandButton(config, 0, 'pr')");
+    assert.deepEqual([body.lang, body.children[0].lang], [lang, undefined], face);
+  }
+});
+
+test('only clipped keyboard-focused command names show a tip, which closes on execution', async () => {
+  for (const [keyboard, clipped] of [[true, true], [true, false], [false, true]]) {
+    const { run, context } = page(async () => ({ success: true }));
+    const button = run("createCommandButton({face:'Full command name',command:'echo ok'},0,'pr')");
+    button.matches = selector => selector === ':focus-visible' && keyboard;
+    button.children[0].scrollWidth = 100;
+    button.children[0].clientWidth = clipped ? 50 : 100;
+    context.document.activeElement = button;
+    button.events.focus?.();
+    const tip = run('nameTip?.tip');
+    assert.equal(tip?.textContent, keyboard && clipped ? 'Full command name' : undefined);
+    if (tip) {
+      assert.equal(tip.lang, undefined);
+      assert.equal(tip.attributes['aria-hidden'], 'true');
+      await button.events.click(trustedPress);
+      assert.equal(tip.isConnected, false);
+    }
+  }
+});
+
+test('overlapping detail runs announce each completion and retain the current status', async () => {
+  for (const success of [true, false]) {
+    const replies = [];
+    const timers = [];
+    const { run, context } = page(() => new Promise(resolve => replies.push(resolve)));
+    context.setTimeout = callback => timers.push(callback);
+    const first = run("createCommandButton({face:'First',command:'echo ok'},0,'pr')").events.click(trustedPress);
+    const second = run("createCommandButton({face:'Second',command:'echo ok'},1,'pr')").events.click(trustedPress);
+    const busy = run('phaseAnnouncement.textContent');
+    replies[0]({ success });
+    await first;
+    assert.equal(run('phaseAnnouncement.textContent'), success ? run("'First: ' + tr('ext.button.phase.done')") : busy);
+    assert.equal(busy, run("'Second: ' + tr('ext.button.phase.busy')"));
+    replies[1]({ success: true });
+    await second;
+    timers[0]();
+    assert.equal(run('phaseAnnouncement.textContent'), run("'Second: ' + tr('ext.button.phase.done')"));
+  }
+});
+
+test('repository text tooltips show the full face and other text tooltips fall back to it', () => {
+  const { run, context } = page();
+  for (const [kind, face, label, tooltip] of [
+    ['repo', 'A long command name (1)', 'Run tests', 'A long command name (1)\nRun tests'],
+    ['repo', 'Open', 'Open', 'Open'],
+    ['repo', 'Open', '', 'Open'],
+    ['issue', 'Open', '', 'Open'],
+    ['pr', 'Open', 'Description', 'Description'],
+    ['repo', '📂', 'Description', 'Description'],
+    ['repo', '📂', '', '📂'],
+  ]) {
+    context.config = { face, label, command: 'echo ok' };
+    assert.equal(run(`createCommandButton(config, 0, '${kind}').title`), tooltip);
+  }
+});
+
+test('name tips follow resizing and hover priority without reviving after dismissal', async () => {
+  const { run, context, windowEvents, documentEvents } = page(async () => ({ success: true }));
+  const button = run("createCommandButton({face:'Long name',command:'echo ok'},0,'pr')");
+  const can = run("createOptionsCan('pr')");
+  const face = button.children[0];
+  button.matches = () => true;
+  face.scrollWidth = face.clientWidth = 100;
+  context.document.activeElement = button;
+  button.events.focus();
+  const dispatch = event => windowEvents[event].forEach(listener => listener({}));
+  const tip = () => run('nameTip?.tip ?? null');
+  assert.equal(tip(), null);
+  face.clientWidth = 50;
+  dispatch('resize');
+  const shown = tip();
+  assert.equal(shown?.textContent, 'Long name');
+  button.getBoundingClientRect = () => ({ left: 80, top: 120, bottom: 148 });
+  dispatch('resize');
+  assert.equal(tip(), shown);
+  assert.equal(shown.style.left, '80px');
+  assert.equal(shown.style.top, '86px');
+  face.clientWidth = 100;
+  dispatch('resize');
+  assert.equal(tip(), null);
+  face.clientWidth = 50;
+  dispatch('resize');
+  can.events.mouseenter();
+  assert.equal(tip().textContent, can.getAttribute('aria-label'));
+  can.events.mouseleave();
+  assert.equal(tip().textContent, 'Long name');
+
+  documentEvents.keydown.forEach(listener => listener({ key: 'Escape' }));
+  for (const event of ['resize', 'scroll']) dispatch(event);
+  assert.equal(tip(), null);
+  context.document.activeElement = context.document.body;
+  button.events.blur();
+  context.document.activeElement = button;
+  button.events.focus();
+  assert.ok(tip());
+  await button.events.click(trustedPress);
+  for (const event of ['resize', 'scroll']) dispatch(event);
+  assert.equal(tip(), null);
+});
+
+test('identical completions replace announcement nodes and language follows each part', async () => {
+  const replies = [];
+  const { run, context } = page(() => new Promise(resolve => replies.push(resolve)));
+  for (const localized of [false, true]) {
+    context.config = localized ? run('BUTTON_KINDS.pr.defaults[0]') : { face: 'Custom name', command: 'echo ok' };
+    const first = run(`createCommandButton(config, ${localized ? 2 : 0}, 'pr')`).events.click(trustedPress);
+    const second = run(`createCommandButton(config, ${localized ? 3 : 1}, 'pr')`).events.click(trustedPress);
+    replies.shift()({ success: true });
+    await first;
+    const region = run('phaseAnnouncement');
+    const text = region.textContent;
+    const [name, message] = region.children;
+    replies.shift()({ success: true });
+    await second;
+    assert.equal(region.textContent, text);
+    assert.ok(name && message);
+    assert.notEqual(region.children[0], name);
+    assert.notEqual(region.children[1], message);
+    assert.equal(region.lang, undefined);
+    assert.equal(name.lang, localized ? 'en' : undefined);
+    assert.equal(message.lang, 'en');
+  }
+});
+
+test('a can name tip closes when the window loses focus and still works on hover', () => {
+  const { run, context, windowEvents } = page();
+  const can = run("createOptionsCan('pr')");
+  let focused = true;
+  can.matches = selector => selector === ':focus' && focused;
+  context.document.activeElement = can;
+  can.events.focus();
+  assert.ok(run('nameTip.tip'));
+
+  focused = false;
+  can.events.blur();
+  assert.equal(run('nameTip.tip'), null);
+  windowEvents.resize.forEach(listener => listener({}));
+  assert.equal(run('nameTip.tip'), null);
+
+  can.events.mouseenter();
+  assert.equal(run('nameTip.tip.textContent'), can.getAttribute('aria-label'));
+});
+
+for (const detached of [false, true]) {
+  test(detached ? 'command focus skips a detached hovered can' : 'new command focus outranks an earlier can hover', () => {
+    const { run, context } = page();
+    const can = run("createOptionsCan('pr')");
+    const button = run("createCommandButton({face:'Long name',command:'echo ok'},0,'pr')");
+    button.matches = selector => selector === ':focus-visible';
+    button.children[0].scrollWidth = 100;
+    button.children[0].clientWidth = 50;
+    can.events.mouseenter();
+    if (detached) can.remove();
+    context.document.activeElement = button;
+    button.events.focus();
+    assert.equal(run('nameTip.tip.textContent'), 'Long name');
+    can.events.mouseleave();
+    assert.equal(run('nameTip.tip.textContent'), 'Long name');
+  });
+}
+
+test('window blur clears can hover with or without simultaneous focus', () => {
+  for (const focused of [true, false]) {
+    const { run, context, windowEvents } = page();
+    const can = run("createOptionsCan('pr')");
+    let hasFocus = focused;
+    can.matches = selector => selector === ':focus' && hasFocus;
+    if (focused) {
+      context.document.activeElement = can;
+      can.events.focus();
+    }
+    can.events.mouseenter();
+    assert.ok(run('nameTip.tip'));
+    hasFocus = false;
+    if (focused) can.events.blur();
+    windowEvents.blur?.forEach(listener => listener({}));
+    assert.equal(run('nameTip.tip'), null);
+  }
+});
+
+for (const viaNote of [false, true]) {
+  test(`a list ${viaNote ? 'note send' : 'body press'} reveals an unseen result before sending again`, async () => {
+    const { run, context, summaryAnchor } = listPage();
+    let reply;
+    let requests = 0;
+    context.chrome.runtime.sendMessage = () => {
+      requests += 1;
+      return requests === 1 ? new Promise(resolve => { reply = resolve; })
+        : Promise.resolve({ success: false, failure_code: 'app_reply_lost' });
+    };
+    const [button, caret] = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')").children;
+    const search = context.location.href;
+    const pending = button.events.click(trustedClick);
+    context.location.href += '?q=other';
+    run('onUrlChange()');
+    reply({ success: false, failure_code: 'app_reply_lost' });
+    await pending;
+    context.location.href = search;
+    run('onUrlChange()');
+    assert.equal(summaryAnchor.summary, undefined);
+
+    let press = () => button.events.click(trustedClick);
+    if (viaNote) {
+      caret.events.click(trustedClick);
+      run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
+      const send = run('notePopover.send');
+      press = () => send.events.click(trustedClick);
+    }
+    await press();
+    assert.equal(requests, 1, 'the press must show the previous result before sending again');
+    assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+    const announcement = run('failureAnnouncement.children');
+    run('paintListResults(rows)');
+    assert.equal(run('failureAnnouncement.children'), announcement);
+    if (viaNote) assert.equal(run('notePopover.input.value'), 'draft');
+
+    await press();
+    assert.equal(requests, 2);
+  });
 }

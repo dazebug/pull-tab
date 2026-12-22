@@ -97,8 +97,8 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "初回インストール案内を閉じる操作：%@。";
 "app.setup.install.github.complete" = "接続を確認しました。";
 "app.setup.install.github.completeTitle" = "GitHub から最初のリクエストを受信";
-"app.setup.install.github.pending" = "インストール後、GitHub のプルリクエストページで Pull Tab のボタンを押してください。アプリにリクエストが届くと接続を確認できます。";
-"app.setup.install.github.pendingTitle" = "GitHub のプルリクエストページでボタンを押す";
+"app.setup.install.github.pending" = "インストール後、GitHub のプルリクエストページで、コマンドを実行する Pull Tab のボタンを押してください。アプリにリクエストが届くと接続を確認できます。オレンジ色の缶はボタンの編集画面を開くだけです。";
+"app.setup.install.github.pendingTitle" = "GitHub のプルリクエストページからコマンドを実行する";
 "app.setup.install.step.done" = "完了";
 "app.setup.install.nativeHost.complete" = "アプリは起動するたびに登録を確認し、必要なら修復します。";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host が登録されていません。アプリは起動時に確認して修復しますが、今回は修復できませんでした。";

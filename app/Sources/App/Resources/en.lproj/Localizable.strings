@@ -105,8 +105,8 @@
 "app.setup.install.closeGuide.accessibilityLabel" = "Close the first-install guide: %@.";
 "app.setup.install.github.complete" = "Connection confirmed.";
 "app.setup.install.github.completeTitle" = "First GitHub request received";
-"app.setup.install.github.pending" = "After installation, press a Pull Tab button on a GitHub pull-request page. When its request reaches the app, the connection is confirmed.";
-"app.setup.install.github.pendingTitle" = "Press a button on a GitHub pull-request page";
+"app.setup.install.github.pending" = "After installation, press a Pull Tab button that runs a command on a GitHub pull-request page. When its request reaches the app, the connection is confirmed. The orange can only opens the button editor.";
+"app.setup.install.github.pendingTitle" = "Run a command from a GitHub pull-request page";
 "app.setup.install.step.done" = "Done";
 "app.setup.install.nativeHost.complete" = "The app checks and repairs the registration whenever it starts.";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host is not registered. The app checks and repairs it at launch, but could not do so this time.";

@@ -30,8 +30,6 @@ test('replica publishes one immutable example context and the complete GitHub co
   assert.equal(typeof replica.isDrawerOpen, 'function');
   assert.equal(replica.describePlace('pr'), 'ext.d.replica.place.pr');
   assert.equal(replica.describePlace('issue-list'), 'ext.d.replica.place.issueList');
-  assert.equal(replica.describePreset('pr.checkout'), 'ext.d.replica.presetDescription.prCheckout');
-  assert.equal(replica.describePreset('missing.preset'), '');
   assert.equal(replica.getExampleContext(), replica.EXAMPLE_CONTEXT);
   assert.deepEqual(asArray(replica.EXAMPLE_CONTEXT), {
     owner: 'octo-demo',
@@ -64,16 +62,7 @@ test('page kinds and route suffixes come from the five live default kinds and ca
   assert.equal(kinds.some(({ kind }) => kind === 'conflict'), false);
 });
 
-test('GitHub button shape matches content.js for detail, list, and repository buttons', () => {
-  assert.equal(model.replicaButtonLook('pr', { face: '🌳diff' }), 'text');
-  assert.equal(model.replicaButtonLook('pr', { face: '🌳' }), 'emoji');
-  assert.equal(model.replicaButtonLook('pr', { face: '' }), 'emoji');
-  assert.equal(model.replicaButtonLook('pr-list', { face: '🌳' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('pr-list', { face: 'a long text face' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('issue-list', { face: '🤖' }), 'list-pill');
-  assert.equal(model.replicaButtonLook('issue', { face: 'Review' }), 'text');
-  assert.equal(model.replicaButtonLook('repo', { face: '📂' }), 'filled');
-  assert.equal(model.replicaButtonLook('repo', { face: 'Open' }), 'filled');
+test('the replica adds a caret only to buttons that take a note', () => {
   assert.equal(model.replicaButtonHasCaret({ command: '{cd} && claude', claudeInputs: ['!gh pr view {number}'] }), true);
   assert.equal(model.replicaButtonHasCaret({ command: '{cd}', claudeInputs: ['!gh pr view {number}'] }), false);
 });
@@ -423,42 +412,17 @@ test('preset drawer groups all live defaults as localized cards with their real 
     buttons: Object.fromEntries(model.replicaKinds().map(({ kind }) => [kind, []])),
   };
   const groups = asArray(model.presetGroups(snapshot));
-  const expectedDescriptions = {
-    'pr.checkout': 'prCheckout',
-    'pr.checkoutClaude': 'prCheckoutClaude',
-    'pr.worktreeClaude': 'prWorktreeClaude',
-    'pr.worktree': 'prWorktree',
-    'pr.review': 'prReview',
-    'pr-list.checkoutClaude': 'prListCheckoutClaude',
-    'issue.read': 'issueRead',
-    'issue.startWork': 'issueStartWork',
-    'issue.open': 'open',
-    'issue-list.triageClaude': 'issueListTriageClaude',
-    'repo.open': 'open',
-    'repo.openClaude': 'repoOpenClaude',
-    'repo.updateMain': 'repoUpdateMain',
-  };
   assert.deepEqual(groups.map(group => group.kind), ['pr', 'pr-list', 'issue', 'issue-list', 'repo']);
   assert.deepEqual(groups.map(group => group.cards.length), [5, 1, 3, 1, 3]);
   const cards = groups.flatMap(group => group.cards);
   const defaults = Object.values(buttonKinds).flatMap(kind => kind.presets);
   assert.equal(cards.length, 13);
   assert.deepEqual(cards.map(card => card.presetId), defaults.map(preset => preset.id));
-  assert.deepEqual(cards.map(card => card.name), defaults.map(preset => preset.name));
   assert.deepEqual(cards.map(card => card.face), defaults.map(preset => preset.face));
   assert.deepEqual(cards.map(card => card.hasCaret), groups.flatMap(group =>
     buttonKinds[group.kind].presets.map(preset => model.replicaButtonHasCaret(preset)),
   ));
-  assert.deepEqual(cards.map(card => card.look), groups.flatMap(group =>
-    buttonKinds[group.kind].presets.map(preset => model.replicaButtonLook(group.kind, preset)),
-  ));
-  assert.deepEqual(
-    Object.fromEntries(cards.map(card => [card.presetId, card.description])),
-    Object.fromEntries(Object.entries(expectedDescriptions).map(([id, suffix]) => [
-      id,
-      `ext.d.replica.presetDescription.${suffix}`,
-    ])),
-  );
+  assert.deepEqual(cards.map(card => card.description), defaults.map(preset => preset.description));
   assert.ok(cards.every(card => !card.inUse));
 });
 
@@ -527,6 +491,9 @@ test('preset drops choose the insertion slot and spotlight the matching page car
 
 test('narrow GitHub placements wrap below branch labels', () => {
   const css = read('options-replica.css');
+  assert.match(css, /\.replica-slot-buttons\s*\{[^}]*flex-wrap:\s*wrap\s*;/);
+  assert.doesNotMatch(css, /\.replica-slot-buttons\s*\{[^}]*flex-wrap:\s*nowrap\b/,
+    'every editable button group, including repo, must be able to wrap');
   const narrowStart = css.indexOf('@media (max-width: 900px)');
   const narrowEnd = css.indexOf('@media (max-width: 560px)', narrowStart);
   const narrow = css.slice(narrowStart, narrowEnd);
@@ -540,4 +507,15 @@ test('narrow GitHub placements wrap below branch labels', () => {
   assert.match(narrow, /\.gh-issue-list-heading\s*>\s*\.replica-slot\s*\{[^}]*flex:\s*0\s+0\s+100%/);
   assert.match(narrow, /\.gh-repo-header\s*>\s*\.replica-slot\s*\{[^}]*flex:\s*0\s+0\s+100%/);
   assert.match(narrow, /\.gh-repo-header\s*\{[^}]*flex-wrap:\s*wrap/);
+});
+
+test('same-face buttons have distinct names that start with their visible text', () => {
+  const fixture = vm.createContext({ window: {}, tr: key => key });
+  vm.runInContext(read('defaults.js'), fixture);
+  vm.runInContext(source.replace(/\}\)\(\);\s*$/, 'window.render = renderEditButton; })();'), fixture);
+  const render = fixture.window.render;
+  for (const [label, name] of [['Run tests', 'Run, Run tests'], ['Run tests (1)', 'Run, Run tests (1)'], ['', 'Run'], ['Run', 'Run']]) {
+    const html = render('pr', { uid: 'test', face: 'Run', label }, true);
+    assert.equal(html.match(/class="replica-sr-only">([^<]+)/)?.[1], name);
+  }
 });

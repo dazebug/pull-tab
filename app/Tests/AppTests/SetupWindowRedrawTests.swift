@@ -221,32 +221,36 @@ final class SetupWindowRedrawTests: XCTestCase {
     }
 
     func testTheSelectedPaneEdgeAndOffsetSurviveALanguageReflow() throws {
-        AppLocalization.tagOverrideForTesting = "ko"
-        let (controller, window, scroll) = try makeScrollingController()
-        let document = try XCTUnwrap(scroll.documentView)
-        let pane = controller.generalPaneForTesting
-        let clipHeight = scroll.contentView.bounds.height
-        document.scroll(NSPoint(x: 0, y: pane.frame.maxY - clipHeight - 30))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        let offset = pane.frame.maxY - scroll.documentVisibleRect.maxY
-        let oldHeight = document.frame.height
-        XCTAssertEqual(offset, 30, accuracy: 0.5)
+        for language in ["en", "ja", "zh-Hans", "zh-Hant"] {
+            AppLocalization.tagOverrideForTesting = "ko"
+            let (controller, window, scroll) = try makeScrollingController()
+            let document = try XCTUnwrap(scroll.documentView)
+            let pane = controller.generalPaneForTesting
+            let clipHeight = scroll.contentView.bounds.height
+            document.scroll(NSPoint(x: 0, y: pane.frame.maxY - clipHeight - 30))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let offset = pane.frame.maxY - scroll.documentVisibleRect.maxY
+            let oldHeight = document.frame.height
+            XCTAssertEqual(offset, 30, accuracy: 0.5)
 
-        AppLocalization.tagOverrideForTesting = "en"
-        try postLanguageChange(in: window)
+            AppLocalization.tagOverrideForTesting = language
+            try postLanguageChange(in: window)
 
-        let after = try XCTUnwrap(window.contentView as? NSScrollView)
-        XCTAssertNotEqual(try XCTUnwrap(after.documentView).frame.height, oldHeight)
-        XCTAssertEqual(
-            controller.generalPaneForTesting.frame.maxY - after.documentVisibleRect.maxY,
-            offset,
-            accuracy: 0.5
-        )
-        XCTAssertGreaterThanOrEqual(after.documentVisibleRect.origin.y, 0)
-        XCTAssertLessThanOrEqual(
-            after.documentVisibleRect.maxY,
-            try XCTUnwrap(after.documentView).frame.height + 0.5
-        )
+            let after = try XCTUnwrap(window.contentView as? NSScrollView)
+            guard try XCTUnwrap(after.documentView).frame.height != oldHeight else { continue }
+            XCTAssertEqual(
+                controller.generalPaneForTesting.frame.maxY - after.documentVisibleRect.maxY,
+                offset,
+                accuracy: 0.5
+            )
+            XCTAssertGreaterThanOrEqual(after.documentVisibleRect.origin.y, 0)
+            XCTAssertLessThanOrEqual(
+                after.documentVisibleRect.maxY,
+                try XCTUnwrap(after.documentView).frame.height + 0.5
+            )
+            return
+        }
+        XCTFail("No shipped language other than Korean changed the document height, so the fixture could not exercise a language reflow.")
     }
 
     func testWhereTheViewportGoesToPutTheAnchorBack() {

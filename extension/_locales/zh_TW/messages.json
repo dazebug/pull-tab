@@ -28,9 +28,6 @@
   "ext_button_phase_done": {
     "message": "完成！"
   },
-  "ext_button_phase_error": {
-    "message": "發生錯誤！"
-  },
   "ext_button_remove": {
     "message": "移除"
   },
@@ -109,10 +106,10 @@
     "message": "複製"
   },
   "ext_card_palette_label": {
-    "message": "加入顯示："
+    "message": "加入按鈕文字："
   },
   "ext_card_palette_tooltip": {
-    "message": "把 $ARG1$ 加入顯示",
+    "message": "將 $ARG1$ 加入按鈕文字",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -128,16 +125,16 @@
     }
   },
   "ext_claudeNote_before": {
-    "message": "先傳送給 claude 的輸入"
+    "message": "先傳送給 Claude 的輸入"
   },
   "ext_claudeNote_caret": {
-    "message": "給 claude 的一句話"
+    "message": "新增備註"
   },
   "ext_claudeNote_failed": {
     "message": "傳送失敗。已保留你輸入的內容，請再試一次。"
   },
   "ext_claudeNote_input": {
-    "message": "要告訴 claude 的一句話"
+    "message": "傳送給 Claude 的備註"
   },
   "ext_claudeNote_placeholder": {
     "message": "例如：先看不穩定的測試"
@@ -149,13 +146,13 @@
     "message": "請寫成一行，不要包含換行或控制字元。"
   },
   "ext_claudeNote_refused_empty": {
-    "message": "請先寫一句話。"
+    "message": "請先填寫備註。"
   },
   "ext_claudeNote_refused_leadingCharacter": {
     "message": "請以文字開頭，不要以空格或 !、/、# 開頭。"
   },
   "ext_claudeNote_refused_notString": {
-    "message": "這句話必須是文字。"
+    "message": "備註必須是文字。"
   },
   "ext_claudeNote_refused_tooLong": {
     "message": "太長了，請控制在 $ARG1$ 位元組以內。",
@@ -263,10 +260,10 @@
     "message": "預設值"
   },
   "ext_field_face": {
-    "message": "顯示"
+    "message": "按鈕文字"
   },
   "ext_field_tooltip": {
-    "message": "工具提示"
+    "message": "說明"
   },
   "ext_header_options": {
     "message": "設定"
@@ -453,7 +450,7 @@
     "message": "沒有 Claude 輸入。"
   },
   "ext_d_editor_exampleCdNote": {
-    "message": "此處以 $ARG1$ 作為 {cd} 的範例位置。實際位置由 App 使用 zoxide 和已設定的基礎目錄決定。",
+    "message": "此處以 $ARG1$ 作為 {cd} 的範例位置。實際位置由 App 使用 zoxide 和儲存庫資料夾設定決定。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -539,16 +536,16 @@
     }
   },
   "ext_migration_noTooltip": {
-    "message": "（無工具提示）"
+    "message": "（無說明）"
   },
   "ext_migration_v1_customNote": {
     "message": "這條指令被編輯過，所以原樣保留 — z {repo} 不是它的第一個子句，要安全地重寫就得解析 shell。如果你想要同樣的回退，請自行把開頭的跳轉換成 {cd}。"
   },
   "ext_migration_v1_describe": {
-    "message": "指令以 {cd} 而不是 z {repo} 開頭。{cd} 用 zoxide 只跳轉到與儲存庫名稱完全相同的資料夾 — z 還可能跳進名稱中僅僅包含儲存庫名的工作樹。如果你在 Pull Tab 應用程式中設定了儲存庫基準資料夾，跳轉失敗時會回退到該資料夾，並在儲存庫不存在時複製它。"
+    "message": "指令以 {cd} 而不是 z {repo} 開頭。{cd} 用 zoxide 只跳轉到與儲存庫名稱完全相同的資料夾 — z 還可能跳進名稱中僅僅包含儲存庫名的工作樹。如果你在 Pull Tab 應用程式中設定了儲存庫資料夾，跳轉失敗時會回退到該資料夾，並在儲存庫不存在時複製它。"
   },
   "ext_migration_v1_prefixDescribe": {
-    "message": "你的指令在跳轉之後還有內容。跳轉現在只會落到與儲存庫名稱完全相同的資料夾；設定了基準資料夾時，失敗的跳轉會落到它下面的儲存庫資料夾，或者一個新複製的位置 — 接受之前請確認這條指令的其餘部分在那裡執行是安全的。"
+    "message": "你的指令在跳轉之後還有內容。跳轉現在只會落到與儲存庫名稱完全相同的資料夾；設定了儲存庫資料夾時，失敗的跳轉會落到它下面的儲存庫，或者一個新複製的位置 — 接受之前請確認這條指令的其餘部分在那裡執行是安全的。"
   },
   "ext_migration_v2_describe": {
     "message": "此版本會為 PR 與 issue 清單頁面新增獨立按鈕，不會重寫現有命令。"
@@ -558,45 +555,6 @@
   },
   "ext_override_empty": {
     "message": "還沒有覆寫項。"
-  },
-  "ext_preset_issue_open": {
-    "message": "開啟 issue"
-  },
-  "ext_preset_issue_read": {
-    "message": "閱讀 issue (claude)"
-  },
-  "ext_preset_issue_startWork": {
-    "message": "開始處理 issue"
-  },
-  "ext_preset_issueList_triageClaude": {
-    "message": "分流 issue"
-  },
-  "ext_preset_pr_checkout": {
-    "message": "簽出分支"
-  },
-  "ext_preset_pr_checkoutClaude": {
-    "message": "簽出 + Claude"
-  },
-  "ext_preset_pr_review": {
-    "message": "審查 PR (claude)"
-  },
-  "ext_preset_pr_worktree": {
-    "message": "工作樹"
-  },
-  "ext_preset_pr_worktreeClaude": {
-    "message": "工作樹 + Claude"
-  },
-  "ext_preset_prList_checkoutClaude": {
-    "message": "簽出 PR + Claude"
-  },
-  "ext_preset_repo_open": {
-    "message": "在終端機中開啟"
-  },
-  "ext_preset_repo_openClaude": {
-    "message": "開啟 + Claude"
-  },
-  "ext_preset_repo_updateMain": {
-    "message": "更新 main"
   },
   "ext_reorder_tooltip": {
     "message": "拖曳或使用 ↑↓ 鍵重新排序"
@@ -631,7 +589,7 @@
     "message": "main 分支"
   },
   "ext_section_pr_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 應用程式會從它的儲存庫基準資料夾設定填入，因此在每個頁面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 編號，僅數字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合併的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合併進去的那個分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 換成 _）</span>"
+    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 應用程式會用 zoxide 和儲存庫資料夾設定填入，因此在每個頁面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 編號，僅數字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合併的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合併進去的那個分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 換成 _）</span>"
   },
   "ext_section_prList_variables": {
     "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 由應用程式填入）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 編號，僅限數字）</span> — 清單頁面沒有 <code>{branch}</code> 或 <code>{base}</code>；使用 <code>gh pr checkout {number}</code> 在本機解析分支。"
@@ -720,7 +678,7 @@
     }
   },
   "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]：請輸入顯示內容。",
+    "message": "$ARG1$[$ARG2$]：請輸入按鈕文字。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -750,7 +708,7 @@
     }
   },
   "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]：請輸入工具提示。",
+    "message": "$ARG1$[$ARG2$]：請輸入說明。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -872,42 +830,6 @@
   },
   "ext_d_replica_action_failed": {
     "message": "無法移動按鈕。設定未變更。"
-  },
-  "ext_d_replica_presetDescription_prCheckout": {
-    "message": "取得 origin 後簽出 PR 分支；若失敗，則進入該分支對應的 worktree 資料夾。"
-  },
-  "ext_d_replica_presetDescription_prCheckoutClaude": {
-    "message": "取得 origin 並簽出 PR 分支（失敗時進入對應的 worktree 資料夾），然後啟動 Claude。"
-  },
-  "ext_d_replica_presetDescription_prWorktreeClaude": {
-    "message": "建立或重複使用 PR worktree，快轉合併至 origin 分支後啟動 Claude。"
-  },
-  "ext_d_replica_presetDescription_prWorktree": {
-    "message": "建立或重複使用 PR worktree，並快轉合併至 origin 分支。"
-  },
-  "ext_d_replica_presetDescription_prReview": {
-    "message": "啟動 Claude，並以 shell 命令載入 PR 留言和 diff。"
-  },
-  "ext_d_replica_presetDescription_prListCheckoutClaude": {
-    "message": "為每個選取的 PR 建立或重複使用分離式 worktree，透過 gh 簽出後啟動 Claude。"
-  },
-  "ext_d_replica_presetDescription_issueRead": {
-    "message": "啟動 Claude，並載入 issue 內容、留言，以及交叉參照的 issue 和 PR 編號。"
-  },
-  "ext_d_replica_presetDescription_issueStartWork": {
-    "message": "從已設定的 main 分支建立或重複使用 issue worktree，啟動 Claude 並載入 issue 留言。"
-  },
-  "ext_d_replica_presetDescription_open": {
-    "message": "在儲存庫資料夾中開啟終端機。"
-  },
-  "ext_d_replica_presetDescription_issueListTriageClaude": {
-    "message": "為每個選取的 issue 啟動 Claude，並載入其留言。"
-  },
-  "ext_d_replica_presetDescription_repoOpenClaude": {
-    "message": "在儲存庫資料夾中開啟終端機並啟動 Claude。"
-  },
-  "ext_d_replica_presetDescription_repoUpdateMain": {
-    "message": "簽出已設定的 main 分支，接著只執行快轉 pull。"
   },
   "ext_failure_generic_title": {
     "message": "無法啟動指令"
@@ -1163,5 +1085,91 @@
   },
   "ext_failure_unknown_actionUnnamed": {
     "message": "請先在終端機中確認。"
+  },
+  "ext_preset_checkout": {
+    "message": "簽出"
+  },
+  "ext_preset_checkoutClaude": {
+    "message": "簽出 + Claude"
+  },
+  "ext_preset_worktree": {
+    "message": "工作樹"
+  },
+  "ext_preset_worktreeClaude": {
+    "message": "工作樹 + Claude"
+  },
+  "ext_preset_review": {
+    "message": "用 Claude 審查"
+  },
+  "ext_preset_openClaude": {
+    "message": "用 Claude 開啟"
+  },
+  "ext_preset_startWork": {
+    "message": "開始處理"
+  },
+  "ext_preset_terminal": {
+    "message": "終端機"
+  },
+  "ext_preset_updateMain": {
+    "message": "更新 main"
+  },
+  "ext_preset_description_pr_checkout": {
+    "message": "在儲存庫資料夾中切換到 PR 分支；無法切換時，則進入 PR 專用資料夾。"
+  },
+  "ext_preset_description_pr_checkoutClaude": {
+    "message": "切換到 PR 分支，無法切換時進入 PR 專用資料夾，然後啟動 Claude。"
+  },
+  "ext_preset_description_pr_worktree": {
+    "message": "開啟 PR 專用資料夾，沒有則新建。"
+  },
+  "ext_preset_description_pr_worktreeClaude": {
+    "message": "在 PR 專用資料夾中啟動 Claude。"
+  },
+  "ext_preset_description_pr_review": {
+    "message": "啟動 Claude，並載入 PR 留言和 diff。"
+  },
+  "ext_preset_description_prList_checkoutClaude": {
+    "message": "為每個選取的 PR 在專用資料夾中啟動 Claude。"
+  },
+  "ext_preset_description_issue_read": {
+    "message": "載入議題內文和留言。"
+  },
+  "ext_preset_description_issue_startWork": {
+    "message": "在議題專用資料夾和分支中啟動 Claude，沒有則新建。"
+  },
+  "ext_preset_description_terminal": {
+    "message": "在儲存庫資料夾中開啟終端機。"
+  },
+  "ext_preset_description_issueList_triageClaude": {
+    "message": "為每個選取的議題啟動 Claude，並載入其留言。"
+  },
+  "ext_preset_description_repo_openClaude": {
+    "message": "在儲存庫資料夾中啟動 Claude。"
+  },
+  "ext_preset_description_repo_updateMain": {
+    "message": "切換到 main 分支並更新到最新狀態。"
+  },
+  "ext_can_pr": {
+    "message": "編輯 PR 按鈕"
+  },
+  "ext_can_prList": {
+    "message": "編輯 PR 清單按鈕"
+  },
+  "ext_can_issue": {
+    "message": "編輯議題按鈕"
+  },
+  "ext_can_issueList": {
+    "message": "編輯議題清單按鈕"
+  },
+  "ext_can_repo": {
+    "message": "編輯儲存庫按鈕"
+  },
+  "ext_list_selectedCount": {
+    "message": "已選取 $ARG1$ 項",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   }
 }

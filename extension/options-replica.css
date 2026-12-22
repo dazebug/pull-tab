@@ -8,16 +8,13 @@
   --gh-fg: #e6edf3;
   --gh-muted: #9198a1;
   --gh-accent: #4493f8;
-  --gh-button: #21262d;
+  --gh-button: #212830;
+  --gh-button-hover: #262c36;
   --gh-button-border: #3d444d;
   --gh-green: #238636;
   --gh-green-hover: #2ea043;
   --gh-green-fg: #fff;
   --gh-danger: #f85149;
-  --gh-tc-green: #57ab5a;
-  --gh-tc-border: rgba(87, 171, 90, 0.45);
-  --gh-tc-hover: rgba(87, 171, 90, 0.1);
-  --gh-tc-caret-border: rgba(87, 171, 90, 0.35);
   --gh-window-bar: #20232b;
   --gh-address: #111318;
   --gh-topbar: #010409;
@@ -31,7 +28,6 @@
   --gh-open-tab: #f78166;
   --gh-closed: #8957e5;
   --gh-blue-wash: rgba(56, 139, 253, 0.15);
-  --gh-white-split: rgba(255, 255, 255, 0.35);
   --gh-shadow: rgba(0, 0, 0, 0.18);
   --gh-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --gh-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
@@ -560,68 +556,42 @@ body {
 
 .gh-button {
   display: inline-flex;
+  box-sizing: border-box;
+  height: 26px;
   min-width: 0;
-  flex: none;
+  max-width: 100%;
   align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  cursor: pointer;
-}
-
-.gh-button-text {
-  max-width: 120px;
-  overflow: hidden;
-  padding: 2px 8px;
-  border: 1px solid var(--gh-tc-border);
-  border-radius: 2em;
-  background: transparent;
-  color: var(--gh-tc-green);
-  font: 600 11px/1.6 var(--gh-mono);
-  text-overflow: ellipsis;
+  padding: 0 9px;
+  border: 1px solid var(--gh-button-border);
+  border-radius: 6px;
+  background: var(--gh-button);
+  color: var(--gh-fg);
+  font: 600 12px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
   white-space: nowrap;
 }
 
-.gh-button-emoji {
-  padding: 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--gh-tc-green);
-  font-size: 14px;
+.gh-button > span:first-child:not(.replica-sr-only), .replica-button-face {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.gh-button-list-pill {
-  padding: 3px 8px;
-  border: 1px solid var(--gh-tc-border);
-  border-radius: 2em;
-  background: transparent;
-  color: var(--gh-tc-green);
-  font: 600 11px/1.6 var(--gh-mono);
+.gh-button-caret {
+  display: inline-flex;
+  flex: none;
+  height: 100%;
+  align-items: center;
+  margin-inline: 8px -9px;
+  padding-inline: 5px;
+  border-inline-start: 1px solid var(--gh-button-border);
 }
-
-.gh-button-filled {
-  padding: 3px 8px;
-  border: none;
-  border-radius: 6px;
-  background-color: var(--gh-green);
-  color: var(--gh-green-fg);
-  font-size: 11px;
-  font-weight: 500;
-  gap: 4px;
-}
-
-.gh-button.has-split-caret { gap: 0; }
-.gh-button-caret { display: inline-flex; flex: none; align-items: center; justify-content: center; margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--gh-tc-border); }
-.gh-button-caret svg { width: 12px; height: 12px; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5; }
-.gh-button-filled .gh-button-caret { margin: -3px -8px -3px 6px; padding: 3px 5px; border-left-color: var(--gh-white-split); border-radius: 0 6px 6px 0; background: var(--gh-green); }
-.gh-button-list-pill .gh-button-caret { margin: -3px -8px -3px 5px; padding: 3px 6px 3px 4px; border-left-color: var(--gh-tc-border); border-radius: 0 2em 2em 0; }
-.gh-button-text .gh-button-caret { margin: -2px -8px -2px 5px; padding: 2px 6px 2px 4px; border-left-color: var(--gh-tc-border); border-radius: 0 2em 2em 0; }
-.gh-button-emoji .gh-button-caret { margin: 0 -3px 0 3px; padding: 0 3px; border-left-color: var(--gh-tc-caret-border); border-radius: 0 4px 4px 0; }
+.gh-button-caret svg { width: 10px; height: 10px; fill: currentColor; }
+.replica-slot-can { display: inline-flex; flex: none; align-items: center; }
+.replica-slot-can svg { width: 18px; height: 18px; }
+.replica-slot[data-drop-kind="repo"] .gh-button { max-width: 160px; }
 
 .replica-edit-button { flex-shrink: 0; cursor: grab; }
 .replica-edit-button:active { cursor: grabbing; }
-.replica-edit-button:hover { background-color: var(--gh-tc-hover); }
-.replica-edit-button.gh-button-filled:hover { background-color: var(--gh-green-hover); }
+.replica-edit-button:hover { background-color: var(--gh-button-hover); }
 .replica-edit-entry { display: inline-flex; min-width: 0; flex: none; flex-direction: column; align-items: center; gap: 3px; }
 .replica-button-hidden-note { display: flex; max-width: 160px; flex-direction: column; gap: 2px; color: var(--dim); font-size: 9px; line-height: 1.35; overflow-wrap: anywhere; }
 .replica-button-hidden-label { color: var(--text); font-weight: 700; }
@@ -734,10 +704,9 @@ body {
 .replica-preset-card.is-preview { border-color: var(--outline); background: var(--selected); }
 .replica-preset-card.is-dragging { opacity: 0.45; }
 .replica-preset-card-main { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
-.replica-preset-face { display: inline-flex; min-width: 32px; min-height: 30px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--gh-border); border-radius: 5px; background: var(--gh-canvas); }
+.replica-preset-face { margin: 0; display: inline-flex; min-width: 32px; min-height: 30px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--gh-border); border-radius: 5px; background: var(--gh-canvas); }
 .replica-preset-face .gh-button { cursor: default; }
 .replica-preset-copy { min-width: 0; flex: 1; }
-.replica-preset-copy h4 { margin: 0; color: var(--text); font-size: 12px; }
 .replica-preset-copy p { margin: 4px 0 0; color: var(--dim); font-size: 11px; line-height: 1.45; }
 .replica-preset-use { display: inline-block; margin-top: 5px; color: var(--dim); font-size: 10px; font-weight: 600; }
 .replica-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }

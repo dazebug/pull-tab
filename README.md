@@ -68,11 +68,11 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 <details>
 <summary>More on the settings window</summary>
 
-- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press any Pull Tab button once; the recorded request means an extension context reached the app, not that its command succeeded.
+- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press a button that runs a command once. The orange can only opens the button editor. The recorded request means an extension context reached the app, not that its command succeeded.
 - **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
-- **Repository folder** — When it is empty, commands use zoxide. If zoxide has no matching repository, the configured base folder is the fallback; a missing repository is cloned there with `gh`, which must be installed and authenticated.
+- **Repository folder** — Commands try zoxide first. If zoxide has no matching repository and this field is set, the app looks under the selected folder and clones a missing repository there with `gh`, which must be installed and authenticated.
 - [Edit GitHub buttons] at the top of GitHub opens the extension options page after the app has received an extension request. The toolbar keeps all three panes available after setup; the checklist can be reopened from Help in General.
 - The app is invisible in daily use — no menu-bar icon, and it appears in the Dock only while the settings window is open. Reopen it from Spotlight (⌘Space) or Launchpad. Pressing an extension button starts the app automatically if it is off.
 - Already using Pull Tab on another machine? If Chrome syncs under the same Google account, your buttons and commands come down automatically after you load the extension — no reconfiguration needed.
@@ -80,7 +80,7 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 </details>
 ### 3. Press your first button
 
-Open the GitHub page of a repository whose clone zoxide has recorded under the repository's name, or that sits at `<base>/<repo>` — or can be cloned there with `gh` — and press **📂** next to its name: a new terminal tab opens inside that repository. From there, [Usage](#usage) shows what each page offers.
+Open the GitHub page of a repository whose clone zoxide has recorded under the repository's name, or that sits at `<base>/<repo>` — or can be cloned there with `gh` — and press **Terminal** next to its name: a new terminal tab opens inside that repository. From there, [Usage](#usage) shows what each page offers.
 
 ## Updating
 
@@ -102,42 +102,42 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 
 ## Usage
 
-<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with an emoji or short text. Clicking the extension icon runs the first button for the page you are on.
+<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with short text or an emoji. Clicking the extension icon runs the first button for the page you are on.
 
 | Page | Where the button appears | Default button |
 |:---|:---|:---|
-| Pull request | Next to the branch names in the PR header | ⏏️ **Checkout Branch** — checks out the PR branch, or enters its `../{repo}-{branch_underbar}` worktree if that fails |
-| Issue | Next to the Open/Closed badge | 📋 **Read Issue (claude)** — starts claude with the issue, its comments and its cross-reference numbers, fetched in shell mode |
-| Repository | Next to the repository name | 📂 **Open in Terminal** — moves into the repository |
-| PR list | Above the list | 🤖 **Checkout PR + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
-| Issue list | Above the list | 📋 **Triage Issue** — one claude session per selected issue, with its comments |
+| Pull request | Next to the branch names in the PR header | **Checkout** — checks out the PR branch, or enters its `../{repo}-{branch_underbar}` worktree if that fails |
+| Issue | Next to the Open/Closed badge | **Open in Claude** — starts claude with the issue, its comments and its cross-reference numbers, fetched in shell mode |
+| Repository | Next to the repository name | **Terminal** — moves into the repository |
+| PR list | Above the list | **Checkout + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
+| Issue list | Above the list | **Open in Claude** — one claude session per selected issue, with its comments |
 
 - **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. There the extension icon runs the first *repository* button, since it cannot see a selection. If only some rows open, check the result beside each row and the summary above the list. With an unchanged selection and known results for every row, Pull Tab leaves only confirmed unsent rows selected, and an unknown result leaves the selection intact.
 - **The default PR checkout** expects the branch on `origin`, so it doesn't handle fork PRs; the PR-list preset uses `gh pr checkout`, which does.
-- **Presets that call `gh`** — Review PR (claude), Checkout PR + Claude, Read Issue (claude), Start Work on Issue and Triage Issue — need it installed and logged in (`brew install gh`, then `gh auth login`); the shared problem area reports when it is missing.
+- **Presets that call `gh`** — Review with Claude on PRs, Checkout + Claude on PR lists, Open in Claude and Start work on issues, and Open in Claude on issue lists — need it installed and logged in (`brew install gh`, then `gh auth login`); the shared problem area reports when it is missing.
 
 <details>
 <summary>All 13 presets</summary>
 
 Press + beside a button spot to add a button there: pick one of that spot's presets or [Blank button], and the new button's editor opens. [Open preset drawer] shows every preset by page kind and lights up where each one goes; [Add] puts it at the end of its spot, dragging it to the spot places it where you drop it, and dropping it on a button replaces that button. To turn an existing button into a preset, click the button and choose [Replace with preset…]. Replacing a custom command asks for confirmation. You can also write your own commands with [variables](#variables).
 
-| Page | Face | Preset | What it runs |
-|:---|:---:|:---|:---|
-| Pull request | ⏏️ | Checkout Branch | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
-| Pull request | 🤖 | Checkout + Claude | the same, then `claude` |
-| Pull request | 🌳 | Worktree + Claude | fetch, create or reuse `../{repo}-{branch_underbar}` as a worktree of `{branch}`, fast-forward it, then `claude` |
-| Pull request | 🪵 | Worktree | the same, without claude |
-| Pull request | 🔍 | Review PR (claude) | `{cd} && claude`, then `!gh pr view {number} --comments` and `!gh pr diff {number}` in claude's shell mode |
-| PR list | 🤖 | Checkout PR + Claude | per selected PR: a detached worktree `../{repo}-pr-{number}`, `gh pr checkout {number} --detach`, then `claude` |
-| Issue | 📋 | Read Issue (claude) | `{cd} && claude`, then the issue, its comments, and the numbers of the issues and PRs that cross-reference it, through shell mode |
-| Issue | 🌳 | Start Work on Issue | creates or reuses a worktree `../{repo}-issue-{number}` (a new branch `issue-{number}` from `origin/{main}` when it creates one), then `claude` with the issue's comments |
-| Issue | 📂 | Open Issue | `{cd}` |
-| Issue list | 📋 | Triage Issue | per selected issue: `{cd} && claude`, then the issue's comments |
-| Repository | 📂 | Open in Terminal | `{cd}` |
-| Repository | 📂🤖 | Open + Claude | `{cd} && claude` |
-| Repository | ⤓ | Update main | `{cd} && git checkout {main} && git pull --ff-only` |
+| Page | Button text | What it runs |
+|:---|:---|:---|
+| Pull request | Checkout | `{cd} && git fetch origin && { git checkout {branch} \|\| cd ../{repo}-{branch_underbar}; }` |
+| Pull request | Checkout + Claude | the same, then `claude` |
+| Pull request | Worktree + Claude | fetch, create or reuse `../{repo}-{branch_underbar}` as a worktree of `{branch}`, fast-forward it, then `claude` |
+| Pull request | Worktree | the same, without claude |
+| Pull request | Review with Claude | `{cd} && claude`, then `!gh pr view {number} --comments` and `!gh pr diff {number}` in claude's shell mode |
+| PR list | Checkout + Claude | per selected PR: a detached worktree `../{repo}-pr-{number}`, `gh pr checkout {number} --detach`, then `claude` |
+| Issue | Open in Claude | `{cd} && claude`, then the issue, its comments, and the numbers of the issues and PRs that cross-reference it, through shell mode |
+| Issue | Start work | creates or reuses a worktree `../{repo}-issue-{number}` (a new branch `issue-{number}` from `origin/{main}` when it creates one), then `claude` with the issue's comments |
+| Issue | Terminal | `{cd}` |
+| Issue list | Open in Claude | per selected issue: `{cd} && claude`, then the issue's comments |
+| Repository | Terminal | `{cd}` |
+| Repository | Open in Claude | `{cd} && claude` |
+| Repository | Update main | `{cd} && git checkout {main} && git pull --ff-only` |
 
-Read Issue (claude) schedules these shell-mode lines; Start Work on Issue and Triage Issue schedule only the second:
+On issues, Open in Claude schedules these shell-mode lines. Start work on issues and Open in Claude on issue lists schedule only the second:
 
 ```bash
 !gh issue view {number}                       # body and metadata
@@ -190,13 +190,13 @@ If a button's command runs `claude`, select it on the example page to edit up to
 
 </details>
 
-### A note for claude
+### A note for Claude
 
-A button whose command has the word `claude` in it gets a ▾ caret, on page headers and list batch buttons — even one that stores all 10 inputs, because your note takes a slot of its own. It opens a one-line box with the inputs the button already sends listed above it. Your note is sent after them, so claude reads it with any fetched context already there; it belongs to that one click and is never saved, and on a list page every session in the batch gets it.
+A button whose command has the word `claude` in it gets a ▾ caret, on page headers and list batch buttons — even one that stores all 10 inputs, because your note takes a slot of its own. It opens a one-line box with the inputs the button already sends listed above it. Your note is sent after them, so Claude reads it with any fetched context already there; it belongs to that one click and is never saved, and on a list page every session in the batch gets it.
 
 The note is one line of plain text, at most 4096 bytes of UTF-8. It may not start with `!`, `/`, `#` or another kind of space or invisible character, contain a `{…}` span, or hold line breaks, tabs or other control characters.
 
-Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means the app accepted the command and opened the terminal; delivery to claude is reported in the app's log. If the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box shows the outcome and the summary above the list gives any row-specific next steps.
+Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ if the result could not be confirmed. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box closes and each row shows whether it opened. If not every row did, a line above the list says why and what to do next; when the reasons differ, each row gives its own. If the whole run was refused or its reply was lost, only that line appears. Your note is still there when you open the box again, unless every row opened.
 
 <details>
 <summary>More on notes</summary>
@@ -205,7 +205,7 @@ Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means
 - Ordinary spaces at either end are removed before the checks. The first-character rule exists because the app would read those characters as a shell command or an input-box command, and a `{…}` span because the app would read it as a variable. Line breaks, tabs and other control characters are refused rather than removed, and text with a line break in it is refused as you paste or drop it, instead of being flattened onto one line.
 - If the button's stored inputs change after the page drew it (you edit it in the options page, or another device syncs), sending is refused rather than sent behind a list that is no longer true; reload the page.
 - Keys an IME is still composing with are left to it: in Korean one Enter commits the last syllable and sends the whole note once, and Esc closes the box with the note kept; in Japanese the Enter that confirms a conversion only confirms it, and the next Enter sends.
-- When a button press fails, a notice under the button gives the reason and what to do next; for a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
+- On detail and repository pages, a failed button press shows the reason and next step below the button. If you sent a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
 - On list pages the batch carries the rows selected when you press send.
 - The route it takes — typed into the session or handed over as the opening message — follows the [claude input](#claude-input) rules, and the app decides it after its own trimming, so it is not promised here. A typed note on Warp needs the Accessibility permission like any typed input.
 - The extension icon still runs the first button without a note.
@@ -243,14 +243,14 @@ The shortcut works whichever app is in front, Slack included. The clipboard deci
 The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons] in GitHub, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
-- Select a button to open its popover, where you can edit, duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
+- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
 - Settings live in Chrome's `storage.sync`, so Chromes signed into the same Google account with "Extensions" sync enabled share them.
 - The **backup** section contains [Reset to Defaults], [Export (JSON)] and [Import…]. Reset requires confirmation and updates the draft; export contains saved settings only, and import fills the draft for review before [Save].
 
 <details>
 <summary>More on sync and backups</summary>
 
-Sync works across machines because the extension ID is pinned by the manifest `key`, so it is the same everywhere. Duplicating a button adds a `(1)`-style suffix to its tooltip.
+Sync works across machines because the extension ID is pinned by the manifest `key`, so it is the same everywhere. Duplicating a button adds a `(1)`-style suffix to its button text, or to its description if its face is an emoji.
 
 The backup file records which generation of the presets it was written against: an older backup gets the same update notice as saved buttons do, covering the whole form afterwards rather than just the keys the file carried, and a backup from a newer extension is refused instead of half-read.
 
@@ -265,7 +265,7 @@ Every preset opens with `{cd}`, the clause that moves into the repository. The a
 | not set | the zoxide jump — into the folder zoxide has recorded under exactly the name `{repo}`, ignoring case |
 | `<base>` | the zoxide jump, falling back to `<base>/{repo}` **if that is a git repository**, falling back to `gh repo clone {owner}/{repo} <base>/{repo}` |
 
-The jump is tried first, so a folder it finds is never overridden. With a base directory, a repository found neither way is cloned with `gh repo clone`, using your `gh` protocol and authentication settings. The base directory is stored only on this Mac, never in the synced extension settings.
+The jump is tried first, so a folder it finds is never overridden. With a repository folder, a repository found neither way is cloned with `gh repo clone`, using your `gh` protocol and authentication settings. The repository folder is stored only on this Mac, never in the synced extension settings.
 
 <details>
 <summary>Using zoxide</summary>
@@ -277,11 +277,11 @@ brew install zoxide
 echo 'eval "$(zoxide init zsh)"' >> ~/.zshrc && source ~/.zshrc
 ```
 
-The commands run the `zoxide` executable, so z.sh and its ports don't count. zoxide learns the directories you visit, so a repository you have never `cd`'d into isn't in its database yet — until it is, the jump fails, which is exactly what the base directory covers. With a base directory set, the GitHub pane notes that a missing `zoxide` still leaves the fallback available.
+The commands run the `zoxide` executable, so z.sh and its ports don't count. zoxide learns the directories you visit, so a repository you have never `cd`'d into isn't in its database yet — until it is, the jump fails, which is exactly what the repository folder covers. With a repository folder set, the GitHub pane notes that a missing `zoxide` still leaves the fallback available.
 
 The jump asks `zoxide query --list` for the folders zoxide has recorded under the repository's name and enters the highest-ranked one whose name is exactly `{repo}`, ignoring case. That is deliberately not `z {repo}`: zoxide matches `{repo}` anywhere in a folder's name and prefers the more recently used match, so `z` can land in a `{repo}-<branch>` worktree the presets create next to the checkout — and from inside the checkout itself it always goes somewhere else, because `z` skips the current directory. A clone kept under a different folder name isn't found by the jump either.
 
-A freshly installed zoxide has an empty database, so the jump prints `zoxide has not recorded a directory named {repo}`, exits non-zero, and nothing after the first `&&` runs. The command *was* delivered and the failure happened inside your shell, so the button still reports success and that message in the terminal is the only sign. A missing zoxide (`command not found`) fails the same way, and the base directory covers both.
+A freshly installed zoxide has an empty database, so the jump prints `zoxide has not recorded a directory named {repo}`, exits non-zero, and nothing after the first `&&` runs. The command *was* delivered and the failure happened inside your shell, so the button still reports success and that message in the terminal is the only sign. A missing zoxide (`command not found`) fails the same way, and the repository folder covers both.
 
 The middle step checks that `<base>/{repo}` really is a git repository rather than just entering it. A directory that exists but isn't a checkout — an empty folder left over from an interrupted clone, a scratch directory — would otherwise pass for "found it", and the rest of the command (`git fetch`, `git checkout`) would run there. When the check fails, git says so on screen (`fatal: not a git repository`) and the clone step takes over; if that folder isn't empty, the clone stops with `destination path ... already exists and is not an empty directory` rather than touching what's in it.
 
@@ -434,7 +434,7 @@ zoxide has no folder of exactly that name: you haven't `cd`'d into the repositor
 <details>
 <summary><b><code>command not found: zoxide</code></b></summary>
 
-Make sure zoxide is installed, your terminal uses a login shell that has it on its `PATH`, and `eval "$(zoxide init zsh)"` (or your shell's equivalent) is in your shell config — without the init line zoxide never learns new folders. A base folder covers this case too, since a missing zoxide fails the same way an empty database does.
+Make sure zoxide is installed, your terminal uses a login shell that has it on its `PATH`, and `eval "$(zoxide init zsh)"` (or your shell's equivalent) is in your shell config — without the init line zoxide never learns new folders. A repository folder covers this case too, since a missing zoxide fails the same way an empty database does.
 
 </details>
 

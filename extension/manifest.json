@@ -23,6 +23,7 @@
       "matches": [
         "https://github.com/*/*"
       ],
+      "css": ["page.css"],
       "js": [
         "i18n.js",
         "defaults.js",
