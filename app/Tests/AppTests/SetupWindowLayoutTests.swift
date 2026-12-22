@@ -93,6 +93,35 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
+    func testLongGitHubWorkspaceCaptionWrapsAndFieldsFitAcrossLocales() throws {
+        let defaults = UserDefaults.standard
+        let keys = [CmuxPlacementStorageKey.identityMode, CmuxPlacementStorageKey.fixedName,
+                    CmuxPlacementStorageKey.arrangement]
+        let original = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, original) { defaults.set(value, forKey: key) } }
+        let name = String(repeating: "review", count: 10)
+        let path = "/Users/example/" + String(repeating: "repository/", count: 12)
+        Settings.cmuxPlacementIdentityMode = "fixed-name"
+        Settings.cmuxPlacementFixedName = name
+        Settings.cmuxPlacementArrangement = "pane"
+        Settings.baseDirectory = path
+        let controller = makeController(.cmux)
+        let window = try XCTUnwrap(controller.window)
+        for tag in Self.populatedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.rebuildForLanguageChange()
+            try select("github", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.githubPaneForTesting
+            XCTAssertEqual(pane.workspaceNameField.frame.width, 390, accuracy: 0.5, tag)
+            XCTAssertEqual(pane.baseDirectoryField.stringValue, path)
+            XCTAssertTrue(pane.previewCaptionForTesting.contains(name), tag)
+            let caption = try XCTUnwrap(pane.wrappingStatusLabelsForTesting.last)
+            let requiredHeight = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(caption))
+            XCTAssertGreaterThanOrEqual(caption.frame.height + 0.75, requiredHeight, tag)
+        }
+    }
+
     func testGitHubEditActionOnlyHighlightsOnTheVisiblePaneAfterARequest() throws {
         let controller = makeController()
         let window = try XCTUnwrap(controller.window)

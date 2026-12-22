@@ -985,7 +985,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .chooseBaseDirectory: #selector(chooseBaseDirectory),
             .baseDirectoryEdited: #selector(baseDirectoryEdited),
             .placementArrangementChanged: #selector(placementArrangementChanged(_:)),
-            .cmuxPlacementIdentityChanged: #selector(cmuxPlacementIdentityChanged(_:)),
             .cmuxPlacementNameEdited: #selector(cmuxPlacementNameEdited),
         ]
     }
@@ -1338,15 +1337,17 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         refresh()
     }
 
-    @objc private func cmuxPlacementIdentityChanged(_ sender: NSSegmentedControl) {
-        guard sender.selectedSegment == 0 || sender.selectedSegment == 1 else { return }
-        Settings.cmuxPlacementIdentityMode = sender.selectedSegment == 1 ? "fixed-name" : "always-new"
-        refresh()
-    }
-
     @objc private func cmuxPlacementNameEdited() {
-        guard !isRebuildingForLanguageChange else { return }
-        Settings.cmuxPlacementFixedName = githubPane.workspaceNameField.stringValue
+        guard !isRebuildingForLanguageChange, let edited = githubPane.takeEditedWorkspaceName() else { return }
+        let parsed = CmuxPlacementPreset.parse(rawIdentityMode: "fixed-name", rawFixedName: edited, rawArrangement: nil)
+        switch parsed.identityMode {
+        case .alwaysNew:
+            Settings.cmuxPlacementIdentityMode = "always-new"
+            Settings.cmuxPlacementFixedName = ""
+        case .fixedName(let name):
+            Settings.cmuxPlacementIdentityMode = "fixed-name"
+            Settings.cmuxPlacementFixedName = name
+        }
         refresh()
     }
 

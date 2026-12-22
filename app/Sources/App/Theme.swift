@@ -173,3 +173,10 @@ final class SetupStatusRow: NSStackView {
         glyph.isHidden = tone.symbolName == nil
     }
 }
+
+func setupControlTitle(_ text: String) -> NSTextField {
+    let title = NSTextField(labelWithString: text)
+    title.font = Theme.ui(12, .medium)
+    title.textColor = Theme.text
+    return title
+}

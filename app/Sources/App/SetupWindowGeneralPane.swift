@@ -126,7 +126,8 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     let previewView: SetupWindowPreviewView
     let generalHelpPopover: NSPopover
     let requestStatusLabel = makeSetupWindowWrappingLabel()
-    let languageNoteLabel = makeSetupWindowWrappingLabel()
+    private let languageStatusRow = SetupStatusRow()
+    var languageNoteLabel: NSTextField { languageStatusRow.label }
     private(set) var savedTabActivationForTesting: TabActivation = .foreground
 
     private weak var actionTarget: AnyObject?
@@ -326,9 +327,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     }
 
     private func buildTerminalRow() {
-        let title = NSTextField(labelWithString: localized("app.setup.general.terminal.title"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.general.terminal.title"))
         title.setContentCompressionResistancePriority(.required, for: .horizontal)
         terminalPopup.target = actionTarget
         terminalPopup.action = selectors[.terminalChanged]
@@ -358,9 +357,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     }
 
     private func buildActivationRow() {
-        let title = NSTextField(labelWithString: localized("app.setup.general.afterAction.title"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.general.afterAction.title"))
         activationSegment.setLabel(localized("app.setup.general.afterAction.terminal"), forSegment: 0)
         activationSegment.setLabel(localized("app.setup.general.afterAction.current"), forSegment: 1)
         activationSegment.segmentStyle = .rounded
@@ -400,10 +397,8 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         guideButton.bezelStyle = .rounded
         guideButton.identifier = setupWindowControlRole(selectors[.reshowInstall]!)
 
-        let languageTitle = NSTextField(labelWithString: localized("app.card.language.title"))
-        languageTitle.font = Theme.ui(12, .medium)
-        languageTitle.textColor = Theme.text
-        let restartRow = NSStackView(views: [languageNoteLabel, languageRestartButton])
+        let languageTitle = setupControlTitle(localized("app.card.language.title"))
+        let restartRow = NSStackView(views: [languageStatusRow, languageRestartButton])
         restartRow.orientation = .horizontal
         restartRow.alignment = .centerY
         restartRow.spacing = 8
@@ -558,6 +553,14 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         ))
         languageNoteLabel.stringValue = state.languageChange.message ?? ""
         let showRestart = state.languageChange != .unchanged
+        let tone: SetupWindowGeneralStatusTone = switch state.languageChange {
+        case .restartBlocked: .warning
+        case .restartFailed: .error
+        default: .neutral
+        }
+        languageStatusRow.showStatus(tone)
+        languageNoteLabel.textColor = tone == .neutral ? Theme.dim : tone.color
+        languageStatusRow.isHidden = !showRestart
         languageNoteLabel.isHidden = !showRestart
         languageRestartButton.isHidden = !showRestart
     }

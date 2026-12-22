@@ -104,6 +104,20 @@ final class SetupWindowPreviewView: NSView {
     }
 
     private func drawTerminalWindow(in rect: NSRect, model: SetupWindowGeneralPreview) {
+        drawPreviewWindow(in: rect, title: model.terminal.displayName) { content in
+            if model.destination == .newWorkspace {
+                drawWorkspaceSidebar(in: &content, labels: [nil, nil, localized("app.cmux.placement.identity.alwaysNew")],
+                                     selectedRow: model.selectedRow)
+            } else {
+                drawPreviewTabs(in: &content, labels: [
+                    localized("app.setup.preview.general.originalTab"), localized("app.setup.preview.general.newTab"),
+                ], selectedRow: model.selectedRow)
+            }
+            drawTerminalPrompt(in: content, commands: model.visibleCommands)
+        }
+    }
+
+    private func drawPreviewWindow(in rect: NSRect, title: String, body: (inout NSRect) -> Void) {
         let window = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
         Theme.chip.setFill()
         window.fill()
@@ -112,21 +126,12 @@ final class SetupWindowPreviewView: NSView {
 
         let barHeight: CGFloat = 30
         drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 12))
-        drawTerminalLabel(
-            model.terminal.displayName,
-            in: NSRect(x: rect.minX + 45, y: rect.minY + 8, width: rect.width - 56, height: 14)
-        )
+        drawTerminalLabel(title, in: NSRect(x: rect.minX + 45, y: rect.minY + 8, width: rect.width - 56, height: 14))
 
         var content = NSRect(x: rect.minX, y: rect.minY + barHeight,
                              width: rect.width, height: rect.height - barHeight)
-        if model.destination == .newWorkspace {
-            drawWorkspaceSidebar(in: &content, selectedRow: model.selectedRow)
-        } else {
-            drawGeneralTabs(in: &content, selectedRow: model.selectedRow)
-        }
-        drawTerminalPrompt(in: content, commands: model.visibleCommands)
+        body(&content)
         NSGraphicsContext.restoreGraphicsState()
-
         Theme.border.setStroke()
         window.lineWidth = 1
         window.stroke()
@@ -178,11 +183,11 @@ final class SetupWindowPreviewView: NSView {
         content.size.height -= height + 4
     }
 
-    private func drawGeneralTabs(in content: inout NSRect, selectedRow: Int) {
+    private func drawPreviewTabs(in content: inout NSRect, labels: [String], selectedRow: Int?) {
         let height: CGFloat = 26
         let split = content.width * 0.4
-        let widths = [split, content.width - split]
-        let labels = [localized("app.setup.preview.general.originalTab"), localized("app.setup.preview.general.newTab")]
+        let widths = labels.count == 2 ? [split, content.width - split]
+            : Array(repeating: content.width / CGFloat(labels.count), count: labels.count)
         var x = content.minX
         for (index, width) in widths.enumerated() {
             let row = NSRect(x: x, y: content.minY, width: width, height: height)
@@ -201,24 +206,25 @@ final class SetupWindowPreviewView: NSView {
         content.size.height -= height
     }
 
-    private func drawWorkspaceSidebar(in content: inout NSRect, selectedRow: Int) {
+    private func drawWorkspaceSidebar(in content: inout NSRect, labels: [String?], selectedRow: Int) {
         let width: CGFloat = 92
         let height: CGFloat = 24
-        for index in 0..<3 {
+        for (index, label) in labels.enumerated() {
             let row = NSRect(x: content.minX, y: content.minY + CGFloat(index) * height,
                              width: width, height: height)
             if index == selectedRow {
                 Theme.selected.setFill()
                 row.fill()
             }
-            if index < 2 {
+            if let label {
+                drawTerminalLabel(label, in: NSRect(x: row.minX + 8, y: row.minY + 5,
+                                                   width: row.width - 8, height: 14),
+                                  selected: index == selectedRow)
+            } else {
                 Theme.faint.withAlphaComponent(0.6).setFill()
                 NSBezierPath(roundedRect: NSRect(x: row.minX + 8, y: row.midY - 2,
                                                 width: width - 22, height: 4),
                              xRadius: 2, yRadius: 2).fill()
-            } else {
-                drawTerminalLabel(localized("app.cmux.placement.identity.alwaysNew"),
-                                  in: row.insetBy(dx: 4, dy: 5), selected: index == selectedRow)
             }
         }
         Theme.border.setFill()
@@ -377,261 +383,72 @@ final class SetupWindowPreviewView: NSView {
     }
 
     private func drawGitHubPreview(_ model: SetupWindowGitHubPreview) {
-        let rect = Self.outerWindowFrame(in: bounds)
-        let window = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
-        Theme.bg.setFill()
-        Theme.border.setStroke()
-        window.lineWidth = 1
-        window.fill()
-        window.stroke()
-
-        let barHeight: CGFloat = 22
-        let bar = NSBezierPath(roundedRect: NSRect(
-            x: rect.minX, y: rect.minY, width: rect.width, height: barHeight
-        ), xRadius: 7, yRadius: 7)
-        Theme.chip.setFill()
-        bar.fill()
-        drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
-        drawText(
-            model.terminal.displayName,
-            in: NSRect(x: rect.minX + 42, y: rect.minY + 4, width: rect.width - 50, height: 14),
-            color: Theme.faint,
-            font: Theme.ui(8, .medium)
-        )
-
-        var content = NSRect(
-            x: rect.minX + 7, y: rect.minY + barHeight + 5,
-            width: rect.width - 14, height: rect.height - barHeight - 12
-        )
-        switch model.destination {
-        case .newTabPerRow:
-            drawGitHubTabs(in: &content, includesOriginalTab: true, titles: model.rowNumbers.map { String($0) })
-            drawGitHubRowPane(in: content, row: model.rowNumbers.first ?? 1)
-        case .panesInNewTab:
-            drawGitHubTabs(
-                in: &content, includesOriginalTab: true,
-                titles: [localized("app.setup.preview.general.newTab")]
-            )
-            drawRexGitHubPanes(in: content, rowNumbers: model.rowNumbers)
-        case .cmux(let arrangement, _, let preservesExistingPaneAndTab):
-            let name = githubNamedWorkspace(in: model)
-            drawGitHubWorkspaceSidebar(
-                in: &content,
-                arrangement: arrangement,
-                namedWorkspace: name
-            )
-            switch arrangement {
-            case .panePerItem:
-                drawGitHubPanes(
-                    in: content,
-                    rowNumbers: model.rowNumbers,
-                    preservesExistingPane: preservesExistingPaneAndTab
-                )
-            case .tabPerItem:
-                drawGitHubTabs(
-                    in: &content,
-                    includesOriginalTab: preservesExistingPaneAndTab,
-                    titles: model.rowNumbers.map { String($0) }
-                )
-                drawGitHubRowPane(in: content, row: model.rowNumbers.first ?? 1)
-            case .workspacePerItem:
-                drawGitHubRowPane(in: content, row: model.rowNumbers.first ?? 1)
+        let labels = model.rowNumbers.map { "#\($0)" }
+        let originalTab = localized("app.setup.preview.general.originalTab")
+        let commands = ["cd ~/Codes/sample-repo", "claude"]
+        let showCommands = model.frontmostScreen == .newTerminalSession
+        let title: String
+        if case .githubCmuxBatch(_, _, .fixedName(let name)) = model.effectSentence {
+            title = "\(model.terminal.displayName), \(name)"
+        } else {
+            title = model.terminal.displayName
+        }
+        drawPreviewWindow(in: Self.outerWindowFrame(in: bounds), title: title) { content in
+            switch model.destination {
+            case .newTabPerRow:
+                drawPreviewTabs(in: &content, labels: [originalTab] + labels, selectedRow: model.selectedTab)
+                drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
+            case .panesInNewTab:
+                drawPreviewTabs(in: &content, labels: [originalTab, localized("app.setup.preview.general.newTab")],
+                                selectedRow: model.selectedTab)
+                if showCommands {
+                    drawBatchPanes(in: content, labels: labels, leftFraction: 2.0 / 3, keepsOriginal: false)
+                } else {
+                    drawTerminalPrompt(in: content, commands: [])
+                }
+            case .cmux(let arrangement, _, let keepsOriginal):
+                switch arrangement {
+                case .panePerItem:
+                    drawBatchPanes(in: content, labels: labels, leftFraction: 0.5, keepsOriginal: keepsOriginal)
+                case .tabPerItem:
+                    drawPreviewTabs(in: &content, labels: keepsOriginal ? [originalTab] + labels : labels, selectedRow: nil)
+                    drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
+                case .workspacePerItem:
+                    drawWorkspaceSidebar(in: &content, labels: model.workspaceRows.map { $0.map { "#\($0)" } },
+                                         selectedRow: model.selectedWorkspace)
+                    drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
+                }
             }
         }
     }
 
-    private func githubNamedWorkspace(in model: SetupWindowGitHubPreview) -> String? {
-        guard case .githubCmuxBatch(_, _, .fixedName(let name)) = model.effectSentence else {
-            return nil
-        }
-        return name
-    }
-
-    private func drawGitHubWorkspaceSidebar(
-        in content: inout NSRect,
-        arrangement: CmuxPlacementArrangement,
-        namedWorkspace: String?
-    ) {
-        let width = min(65, max(52, content.width * 0.31))
-        let sidebar = NSBezierPath(roundedRect: NSRect(
-            x: content.minX, y: content.minY, width: width, height: content.height
-        ), xRadius: 4, yRadius: 4)
-        Theme.panel.setFill()
-        sidebar.fill()
-
-        let oldWorkspace = NSBezierPath(roundedRect: NSRect(
-            x: content.minX + 6, y: content.minY + 8, width: width - 12, height: 14
-        ), xRadius: 3, yRadius: 3)
-        Theme.faint.withAlphaComponent(0.22).setFill()
-        oldWorkspace.fill()
-        drawText(
-            "…",
-            in: NSRect(x: content.minX + 10, y: content.minY + 8, width: width - 20, height: 12),
-            color: Theme.faint
-        )
-
-        if arrangement == .workspacePerItem {
-            for (index, number) in [1, 2, 3].enumerated() {
-                drawWorkspaceRow(
-                    number: number,
-                    name: nil,
-                    selected: index == 0,
-                    in: NSRect(
-                        x: content.minX + 4, y: content.minY + 29 + CGFloat(index) * 21,
-                        width: width - 8, height: 17
-                    )
-                )
+    private func drawBatchPanes(in rect: NSRect, labels: [String], leftFraction: CGFloat, keepsOriginal: Bool) {
+        let left = rect.width * leftFraction
+        let half = rect.height / 2
+        let topLeft = NSRect(x: rect.minX, y: rect.minY, width: left, height: half)
+        let bottomLeft = topLeft.offsetBy(dx: 0, dy: half)
+        let right = NSRect(x: rect.minX + left, y: rect.minY, width: rect.width - left, height: rect.height)
+        Theme.border.setFill()
+        NSRect(x: right.minX, y: rect.minY, width: 1, height: rect.height).fill()
+        NSRect(x: rect.minX, y: rect.midY, width: keepsOriginal ? rect.width : left, height: 1).fill()
+        if keepsOriginal {
+            let topRight = NSRect(x: right.minX, y: right.minY, width: right.width, height: half)
+            drawPaneLabel(localized("app.setup.preview.github.originalPane"),
+                          body: localized("app.setup.preview.github.kept"), in: topLeft)
+            for (label, cell) in zip(labels, [topRight, bottomLeft, topRight.offsetBy(dx: 0, dy: half)]) {
+                drawPaneLabel(label, body: "claude", in: cell)
             }
         } else {
-            drawWorkspaceRow(
-                number: nil,
-                name: namedWorkspace,
-                selected: true,
-                in: NSRect(x: content.minX + 4, y: content.minY + 29, width: width - 8, height: 18)
-            )
-        }
-        content.origin.x += width + 5
-        content.size.width -= width + 5
-    }
-
-    private func drawWorkspaceRow(number: Int?, name: String?, selected: Bool, in rect: NSRect) {
-        if selected {
-            let row = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
-            Theme.selected.setFill()
-            row.fill()
-            Theme.outline.setStroke()
-            row.stroke()
-        } else {
-            let row = NSBezierPath(roundedRect: rect.insetBy(dx: 3, dy: 6), xRadius: 2, yRadius: 2)
-            Theme.faint.withAlphaComponent(0.4).setFill()
-            row.fill()
-        }
-        let title = name ?? number.map { "\($0)" }
-            ?? localized("app.cmux.placement.identity.alwaysNew")
-        drawText(title, in: rect.insetBy(dx: 4, dy: 2), color: selected ? Theme.text : Theme.faint)
-    }
-
-    private func drawGitHubTabs(in content: inout NSRect, includesOriginalTab: Bool, titles: [String]) {
-        let height: CGFloat = 18
-        let tabBar = NSBezierPath(roundedRect: NSRect(
-            x: content.minX, y: content.minY, width: content.width, height: height
-        ), xRadius: 4, yRadius: 4)
-        Theme.panel.setFill()
-        tabBar.fill()
-        var x = content.minX + 5
-        if includesOriginalTab {
-            drawText(
-                localized("app.setup.preview.general.originalTab"),
-                in: NSRect(x: x, y: content.minY + 3, width: 42, height: 11),
-                color: Theme.faint
-            )
-            x += 44
-        }
-        let availableWidth = max(24, (content.maxX - x - 5) / CGFloat(max(1, titles.count)))
-        for (index, title) in titles.enumerated() {
-            let isSelected = index == 0
-            if isSelected {
-                drawSelectedTab(in: NSRect(
-                    x: x, y: content.minY + 1, width: availableWidth, height: height - 2
-                ))
+            for (label, cell) in zip(labels, [topLeft, bottomLeft, right]) {
+                drawPaneLabel(label, body: "claude", in: cell)
             }
-            drawText(
-                title,
-                in: NSRect(x: x + 4, y: content.minY + 3, width: max(12, availableWidth - 7), height: 11),
-                color: isSelected ? Theme.text : Theme.faint
-            )
-            x += availableWidth
-        }
-        content.origin.y += height + 4
-        content.size.height -= height + 4
-    }
-
-    private func drawGitHubPanes(in rect: NSRect, rowNumbers: [Int], preservesExistingPane: Bool) {
-        let rows = preservesExistingPane ? [0] + rowNumbers : rowNumbers
-        let columns = 2
-        let cellWidth = max(32, (rect.width - 4) / CGFloat(columns))
-        let cellHeight = max(28, (rect.height - 4) / 2)
-        for (index, row) in rows.enumerated() {
-            let column = index % columns
-            let line = index / columns
-            let cellRect = NSRect(
-                x: rect.minX + CGFloat(column) * cellWidth,
-                y: rect.minY + CGFloat(line) * cellHeight,
-                width: cellWidth - 3,
-                height: cellHeight - 3
-            )
-            drawGitHubPaneCell(in: cellRect, row: row)
         }
     }
 
-    private func drawRexGitHubPanes(in rect: NSRect, rowNumbers: [Int]) {
-        let gap: CGFloat = 3
-        let leftWidth = (rect.width - gap) * 2 / 3
-        let halfHeight = (rect.height - gap) / 2
-        let cells = [
-            NSRect(x: rect.minX, y: rect.minY, width: leftWidth, height: halfHeight),
-            NSRect(x: rect.minX, y: rect.minY + halfHeight + gap, width: leftWidth, height: halfHeight),
-            NSRect(
-                x: rect.minX + leftWidth + gap, y: rect.minY,
-                width: rect.width - leftWidth - gap, height: rect.height
-            ),
-        ]
-        for (row, cell) in zip(rowNumbers, cells) {
-            drawGitHubPaneCell(in: cell, row: row)
-        }
-    }
-
-    private func drawGitHubPaneCell(in cellRect: NSRect, row: Int) {
-        let cell = NSBezierPath(roundedRect: cellRect, xRadius: 4, yRadius: 4)
-        (row == 0 ? Theme.panel : Theme.chip).setFill()
-        Theme.border.setStroke()
-        cell.lineWidth = 1
-        cell.fill()
-        cell.stroke()
-        let label = row == 0
-            ? localized("app.setup.preview.github.originalPane")
-            : "\(row)"
-        drawText(
-            label,
-            in: NSRect(x: cellRect.minX + 6, y: cellRect.minY + 5, width: cellRect.width - 12, height: 12),
-            color: row == 0 ? Theme.faint : Theme.text
-        )
-        if row == 0 {
-            drawText(
-                localized("app.setup.preview.github.kept"),
-                in: NSRect(x: cellRect.minX + 6, y: cellRect.minY + 18, width: cellRect.width - 12, height: 12),
-                color: Theme.faint
-            )
-        } else {
-            drawPrompt(in: NSRect(
-                x: cellRect.minX + 5, y: cellRect.minY + 19, width: 24, height: 16
-            ))
-        }
-    }
-
-    private func drawGitHubRowPane(in rect: NSRect, row: Int) {
-        let pane = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-        Theme.chip.setFill()
-        pane.fill()
-        drawText(
-            "\(row)",
-            in: NSRect(x: rect.minX + 8, y: rect.minY + 7, width: 24, height: 13),
-            color: Theme.text,
-            font: Theme.ui(9, .medium)
-        )
-        drawPrompt(in: NSRect(x: rect.minX + 8, y: rect.minY + 24, width: 28, height: 18))
-        for index in 0..<2 {
-            let line = NSBezierPath(roundedRect: NSRect(
-                x: rect.minX + 9, y: rect.minY + 48 + CGFloat(index) * 9,
-                width: rect.width * (index == 0 ? 0.7 : 0.47), height: 2
-            ), xRadius: 1, yRadius: 1)
-            Theme.faint.withAlphaComponent(0.4).setFill()
-            line.fill()
-        }
-    }
-
-    private func drawPrompt(in rect: NSRect) {
-        drawText(">_", in: rect, color: Theme.dim, font: Theme.mono(11, .semibold))
+    private func drawPaneLabel(_ label: String, body: String, in rect: NSRect) {
+        drawTerminalLabel(label, in: NSRect(x: rect.minX + 8, y: rect.minY + 7, width: rect.width - 16, height: 14))
+        drawText(body, in: NSRect(x: rect.minX + 8, y: rect.minY + 23, width: rect.width - 16, height: 14),
+                 color: Theme.text, font: Theme.mono(10))
     }
 }
 

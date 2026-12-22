@@ -12,6 +12,26 @@ final class SetupWindowPresentationTests: XCTestCase {
         return values.makeSnapshot()
     }
 
+    func testGitHubSelectedRowsFollowActivation() {
+        for terminal in Terminal.allCases {
+            for activation in [TabActivation.foreground, .background] {
+                let model = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
+                    selectedTerminal: terminal, tabActivation: activation
+                )).previews.github
+                let foreground = activation == .foreground || terminal == .warp
+                switch terminal {
+                case .cmux, .cmuxNightly:
+                    XCTAssertNil(model.selectedTab)
+                    XCTAssertEqual(model.workspaceRows, [nil, nil, 118, 115, 114])
+                    XCTAssertEqual(model.selectedWorkspace, foreground ? 4 : 0)
+                case .rex: XCTAssertEqual(model.selectedTab, foreground ? 1 : 0)
+                default: XCTAssertEqual(model.selectedTab, foreground ? 3 : 0)
+                }
+                XCTAssertEqual(model.frontmostScreen, foreground ? .newTerminalSession : .existingScreen)
+            }
+        }
+    }
+
     func testGeneralPreviewSelectsTheFrontRowAndOnlyShowsItsCommands() {
         for (terminal, destination, newRow) in [
             (Terminal.iterm, SetupWindowPreviewDestination.newTab, 1),
@@ -146,7 +166,7 @@ final class SetupWindowPresentationTests: XCTestCase {
     }
 
     func testRexGitHubPreviewUsesItsOwnArrangement() {
-        let rows = [1, 2, 3]
+        let rows = [118, 115, 114]
         for raw: String? in [nil, "pane", "tab"] {
             let preview = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
                 selectedTerminal: .rex,
@@ -405,7 +425,7 @@ final class SetupWindowPresentationTests: XCTestCase {
             preservesExistingPaneAndTab: false
         ))
         XCTAssertEqual(preview.effectSentence, .githubCmuxBatch(
-            rowNumbers: [1, 2, 3],
+            rowNumbers: [118, 115, 114],
             arrangement: .workspacePerItem,
             identity: .alwaysNew
         ))
@@ -441,7 +461,7 @@ final class SetupWindowPresentationTests: XCTestCase {
             identity: .findNamedWorkspace,
             preservesExistingPaneAndTab: true
         ))
-        XCTAssertEqual(preview.rowNumbers, [1, 2, 3])
+        XCTAssertEqual(preview.rowNumbers, [118, 115, 114])
     }
 
     func testWarpKeepsTheTerminalInFrontEvenWhenStoredChoiceIsBackground() {
@@ -465,8 +485,8 @@ final class SetupWindowPresentationTests: XCTestCase {
             .previews.github
 
         XCTAssertEqual(preview.destination, .newTabPerRow)
-        XCTAssertEqual(preview.rowNumbers, [1, 2, 3])
-        XCTAssertEqual(preview.effectSentence, .githubRowsOpenNewTabs(rowNumbers: [1, 2, 3]))
+        XCTAssertEqual(preview.rowNumbers, [118, 115, 114])
+        XCTAssertEqual(preview.effectSentence, .githubRowsOpenNewTabs(rowNumbers: [118, 115, 114]))
     }
 
     func testSlackPreviewUsesSymbolicFolderAndSlackLinkThenInstruction() {

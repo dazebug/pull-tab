@@ -62,7 +62,7 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 1. **First install** — Click [Install in Chrome]. The app copies the extension folder path, opens `chrome://extensions` and expands the four checklist steps. In Chrome, turn on **Developer mode**, click **Load unpacked**, then use **⇧⌘G → ⌘V → Enter → Select**. Keep Developer mode on — from Chrome 133, turning it off disables unpacked extensions.
 2. **General** — Choose one of the [supported terminals](#supported-terminals), then use [Open test tab] ([Open test workspace] for cmux) to check that a command opens in a new tab or workspace. This test does not verify that Chrome sent a request or that claude input was delivered.
 3. **After running** — Choose whether a button switches to the new terminal or keeps the current screen in front. Warp always switches to its new tab and shows this choice disabled. For Rex, enable Remote Control before testing **Switch to terminal**. With **Keep current screen**, open Rex first.
-4. **GitHub** — Set the repository base folder if you want commands to look there before cloning an unfamiliar repository. The window shows a notice only when that setting cannot be used. With Rex selected, list runs open one new tab with a pane per row by default, up to 25 rows. Choose **tab** under **Split list runs by** in the GitHub pane to open one tab per row.
+4. **GitHub** — Set the repository folder if you want commands to look there before cloning an unfamiliar repository. In cmux pane or tab placement, leave **Workspace name for the group** blank for a new workspace, or enter a name to reuse a matching workspace or create it. With Rex selected, list runs open one new tab with a pane per row by default, up to 25 rows. Choose **tab** under **When running multiple items** in the GitHub pane to open one tab per row.
 5. **Slack** — Set the work folder and optional claude instruction, then record a shortcut if you want to open Slack threads from the keyboard.
 
 <details>
@@ -72,7 +72,7 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 - **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
-- **Repository base folder** — When it is empty, commands use zoxide. If zoxide has no matching repository, the configured base folder is the fallback; a missing repository is cloned there with `gh`, which must be installed and authenticated.
+- **Repository folder** — When it is empty, commands use zoxide. If zoxide has no matching repository, the configured base folder is the fallback; a missing repository is cloned there with `gh`, which must be installed and authenticated.
 - [Edit GitHub buttons] at the top of GitHub opens the extension options page after the app has received an extension request. The toolbar keeps all three panes available after setup; the checklist can be reopened from Help in General.
 - The app is invisible in daily use — no menu-bar icon, and it appears in the Dock only while the settings window is open. Reopen it from Spotlight (⌘Space) or Launchpad. Pressing an extension button starts the app automatically if it is off.
 - Already using Pull Tab on another machine? If Chrome syncs under the same Google account, your buttons and commands come down automatically after you load the extension — no reconfiguration needed.
@@ -258,9 +258,9 @@ The backup file records which generation of the presets it was written against: 
 
 ### <a name="1-decide-how-commands-find-your-repositories"></a>Getting into the repository
 
-Every preset opens with `{cd}`, the clause that moves into the repository. The app renders it from the **base directory** in the GitHub pane:
+Every preset opens with `{cd}`, the clause that moves into the repository. The app renders it from the **Repository folder** in the GitHub pane:
 
-| Base directory | What `{cd}` becomes |
+| Repository folder | What `{cd}` becomes |
 |:---|:---|
 | not set | the zoxide jump — into the folder zoxide has recorded under exactly the name `{repo}`, ignoring case |
 | `<base>` | the zoxide jump, falling back to `<base>/{repo}` **if that is a git repository**, falling back to `gh repo clone {owner}/{repo} <base>/{repo}` |
@@ -427,7 +427,7 @@ Ad-hoc signing means a build whose code changed also changes the signing identit
 <details>
 <summary><b><code>zoxide has not recorded a directory named …</code>, and nothing after it runs</b></summary>
 
-zoxide has no folder of exactly that name: you haven't `cd`'d into the repository since installing zoxide, or your clone's folder is named differently from the repository. The first clause of the command fails and the `&&` chain stops there. The app can't see this: the command was delivered and died inside your shell, so the button still reports success. Set a **repository base folder** in the GitHub pane and the command falls through to `<base>/<repo>`, cloning it when missing — or `cd` into the repository once by hand, which is what teaches zoxide. See [Getting into the repository](#getting-into-the-repository).
+zoxide has no folder of exactly that name: you haven't `cd`'d into the repository since installing zoxide, or your clone's folder is named differently from the repository. The first clause of the command fails and the `&&` chain stops there. The app can't see this: the command was delivered and died inside your shell, so the button still reports success. Set a **repository folder** in the GitHub pane and the command falls through to `<base>/<repo>`, cloning it when missing — or `cd` into the repository once by hand, which is what teaches zoxide. See [Getting into the repository](#getting-into-the-repository).
 
 </details>
 

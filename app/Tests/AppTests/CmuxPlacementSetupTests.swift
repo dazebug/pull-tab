@@ -117,6 +117,23 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
         super.tearDown()
     }
 
+    func testWorkspaceFieldReadsEffectiveNameWithoutRewritingSavedValues() throws {
+        let cases: [(String?, String?, String)] = [
+            (nil, nil, ""), ("always-new", "", ""), ("always-new", "leftover", ""),
+            ("fixed-name", "", ""), ("fixed-name", "  ", ""), ("fixed-name", " review ", " review "),
+        ]
+        for (mode, rawName, expected) in cases {
+            UserDefaults.standard.set(mode, forKey: CmuxPlacementStorageKey.identityMode)
+            UserDefaults.standard.set(rawName, forKey: CmuxPlacementStorageKey.fixedName)
+            let controller = try makeController(terminal: .cmux)
+            let field = controller.githubPaneForTesting.workspaceNameField
+            XCTAssertEqual(field.stringValue, expected)
+            XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(field.action), to: field.target, from: field))
+            XCTAssertEqual(UserDefaults.standard.string(forKey: CmuxPlacementStorageKey.identityMode), mode)
+            XCTAssertEqual(UserDefaults.standard.string(forKey: CmuxPlacementStorageKey.fixedName), rawName)
+        }
+    }
+
     func testPlacementControlsAppearOnlyForCmuxChannels() throws {
         let controller = try makeController(terminal: .iterm)
         let window = try XCTUnwrap(controller.window)
@@ -136,7 +153,6 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
                 controller.githubPaneForTesting.cmuxSectionIsHiddenForTesting,
                 "placement controls were hidden for \(terminal)"
             )
-            XCTAssertEqual(controller.githubPaneForTesting.identitySegment.segmentCount, 2)
             XCTAssertEqual(controller.githubPaneForTesting.arrangementSegment.segmentCount, 3)
         }
     }
@@ -147,12 +163,11 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
         controller.rootStack.visibleFrameOverride = NSRect(x: 0, y: 0, width: 1600, height: 2000)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        XCTAssertEqual(controller.githubPaneForTesting.identitySegment.selectedSegment, 0)
         XCTAssertEqual(
             controller.githubPaneForTesting.arrangementSegment.selectedSegment,
             0
         )
-        XCTAssertFalse(controller.cmuxPlacementNameFieldForTesting.isEnabled)
+        XCTAssertTrue(controller.cmuxPlacementNameFieldForTesting.isEnabled)
         XCTAssertEqual(
             controller.githubPaneForTesting.effectSentenceForTesting,
             localized("app.setup.github.effect.pane.new")
@@ -161,11 +176,8 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
 
     func testPlacementSegmentsSaveImmediately() throws {
         let controller = try makeController(terminal: .cmux)
-        let identity = controller.githubPaneForTesting.identitySegment
-        identity.selectedSegment = 1
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(identity.action), to: identity.target, from: identity))
 
-        XCTAssertEqual(Settings.cmuxPlacementIdentityMode, "fixed-name")
+        XCTAssertEqual(Settings.cmuxPlacementIdentityMode, "")
         XCTAssertTrue(controller.cmuxPlacementNameFieldForTesting.isEnabled)
 
         let arrangement = controller.githubPaneForTesting.arrangementSegment
@@ -180,9 +192,6 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
     func testPlacementNameUsesBaseDirectoryEditingSaveTiming() throws {
         let controller = try makeController(terminal: .cmux)
         let window = try XCTUnwrap(controller.window)
-        let identity = controller.githubPaneForTesting.identitySegment
-        identity.selectedSegment = 1
-        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(identity.action), to: identity.target, from: identity))
 
         let field = controller.cmuxPlacementNameFieldForTesting
         XCTAssertTrue(field.cell?.sendsActionOnEndEditing == true)
@@ -192,6 +201,12 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
         SetupWindowTestSupport.settle(window)
 
         XCTAssertEqual(Settings.cmuxPlacementFixedName, "group")
+        XCTAssertEqual(Settings.cmuxPlacementIdentityMode, "fixed-name")
+        field.stringValue = "  "
+        XCTAssertTrue(NSApp.sendAction(action, to: field.target, from: field))
+        XCTAssertEqual(Settings.cmuxPlacementIdentityMode, "always-new")
+        XCTAssertEqual(Settings.cmuxPlacementFixedName, "")
+        XCTAssertEqual(field.stringValue, "")
     }
 
     func testPlacementInterpretationLabelUsesCoreParseResult() throws {
@@ -234,11 +249,9 @@ final class CmuxPlacementSetupWindowTests: XCTestCase {
         controller.rootStack.visibleFrameOverride = NSRect(x: 0, y: 0, width: 1600, height: 2000)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        for control in [controller.githubPaneForTesting.identitySegment,
-                        controller.githubPaneForTesting.arrangementSegment] {
-            XCTAssertGreaterThan(control.frame.width, 0)
-            XCTAssertGreaterThan(control.frame.height, 0)
-        }
+        let arrangement = controller.githubPaneForTesting.arrangementSegment
+        XCTAssertGreaterThan(arrangement.frame.width, 0)
+        XCTAssertGreaterThan(arrangement.frame.height, 0)
         XCTAssertGreaterThan(controller.cmuxPlacementNameFieldForTesting.frame.width, 0)
         XCTAssertGreaterThan(controller.githubPaneForTesting.previewCaptionWidthForTesting, 0)
     }

@@ -58,7 +58,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         ))
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        XCTAssertTrue(fixture.pane.baseDirectoryNoticeRowIsHiddenForTesting)
+        XCTAssertEqual(fixture.pane.baseDirectoryNoticeTextForTesting, localized("app.setup.github.baseDirectory.help"))
 
         fixture.pane.update(makeState(
             baseStatus: .unconfigured,
@@ -107,8 +107,6 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         ))
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        XCTAssertTrue(fixture.pane.identitySegment.isEnabled)
-        XCTAssertEqual(fixture.pane.identitySegment.selectedSegment, 1)
         XCTAssertTrue(fixture.pane.workspaceNameField.isEnabled)
         XCTAssertFalse(fixture.pane.workspaceNameField.isHidden)
 
@@ -118,8 +116,6 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
             arrangement: CmuxPlacementArrangement.workspacePerItem.rawValue
         ))
 
-        XCTAssertFalse(fixture.pane.identitySegment.isEnabled)
-        XCTAssertEqual(fixture.pane.identitySegment.selectedSegment, 0)
         XCTAssertFalse(fixture.pane.workspaceNameField.isEnabled)
         XCTAssertTrue(fixture.pane.workspaceNameField.isHidden)
         XCTAssertEqual(fixture.pane.workspaceNameField.stringValue, "named-workspace")
@@ -131,8 +127,6 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
             arrangement: CmuxPlacementArrangement.tabPerItem.rawValue
         ))
 
-        XCTAssertTrue(fixture.pane.identitySegment.isEnabled)
-        XCTAssertEqual(fixture.pane.identitySegment.selectedSegment, 1)
         XCTAssertTrue(fixture.pane.workspaceNameField.isEnabled)
         XCTAssertFalse(fixture.pane.workspaceNameField.isHidden)
         XCTAssertEqual(fixture.pane.workspaceNameField.stringValue, "named-workspace")
@@ -217,7 +211,7 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         XCTAssertEqual(namedTabDescription, fixture.pane.previewView.accessibilityLabel())
         XCTAssertEqual(
             fixture.pane.previewTitleLabel.stringValue,
-            localized("app.setup.preview.github.title.named", "named-workspace")
+            localized("app.setup.preview.github.title.rows")
         )
         XCTAssertEqual(
             namedTabDescription,
@@ -246,14 +240,12 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
         pane.update(makeState(terminal: .rex, identityMode: "fixed-name", fixedName: ""))
         XCTAssertFalse(pane.arrangementSegment.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(pane.arrangementSegment.segmentCount, 2)
-        XCTAssertTrue(pane.identitySegment.isHiddenOrHasHiddenAncestor)
         XCTAssertTrue(pane.workspaceNameField.isHiddenOrHasHiddenAncestor)
         XCTAssertTrue(pane.workspaceNameHintIsHiddenForTesting)
 
         pane.update(namedCmux)
         XCTAssertEqual(pane.arrangementSegment.segmentCount, 3)
         XCTAssertEqual(pane.arrangementSegment.label(forSegment: 2), localized("app.setup.github.batch.workspace"))
-        XCTAssertFalse(pane.identitySegment.isHiddenOrHasHiddenAncestor)
         XCTAssertFalse(pane.workspaceNameField.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(pane.workspaceNameField.stringValue, "unsaved workspace")
     }
@@ -334,7 +326,6 @@ final class SetupWindowGitHubPaneTests: XCTestCase {
             .chooseBaseDirectory: #selector(GitHubPaneActionTarget.chooseBaseDirectory(_:)),
             .baseDirectoryEdited: #selector(GitHubPaneActionTarget.baseDirectoryEdited(_:)),
             .placementArrangementChanged: #selector(GitHubPaneActionTarget.placementArrangementChanged(_:)),
-            .cmuxPlacementIdentityChanged: #selector(GitHubPaneActionTarget.cmuxPlacementIdentityChanged(_:)),
             .cmuxPlacementNameEdited: #selector(GitHubPaneActionTarget.cmuxPlacementNameEdited),
         ]
         let pane = SetupWindowGitHubPane(state: state, target: target, selectors: selectors)
@@ -396,6 +387,5 @@ private final class GitHubPaneActionTarget: NSObject {
     @objc func chooseBaseDirectory(_ sender: NSButton) {}
     @objc func baseDirectoryEdited(_ sender: NSTextField) {}
     @objc func placementArrangementChanged(_ sender: NSSegmentedControl) {}
-    @objc func cmuxPlacementIdentityChanged(_ sender: NSSegmentedControl) {}
     @objc func cmuxPlacementNameEdited() {}
 }

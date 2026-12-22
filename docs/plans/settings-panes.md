@@ -75,7 +75,7 @@ Preserve saved settings, request handling, first-open routing and in-progress dr
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
 | 1 | Window geometry, shared preview card, title, primary action and problem layout | App shell | Inconsistent fixed geometry and no pane-action fallback | `app/Sources/App/SetupWindow*.swift`, `app/Sources/App/Theme.swift`, relevant `app/Tests/AppTests/SetupWindow*.swift` | — | verified | offscreen AppKit 89 tests exit 0 before the commit; red 18 assertions in SetupWindowLayoutTests on the previous tree | |
 | 2 | General and Help | General | Diagnostics crowd controls | General pane, controller, General tests and five app catalogues | 1 | verified | 드라이버 실행: node 435 · locales · Swift CoreTests 603(건너뜀 1) + AppTests 278, 모두 종료 코드 0. 화면 밖 촬영 26장을 시안과 대조. | |
-| 3 | GitHub and placement name | GitHub | Edit action is misplaced and the identity control duplicates the name field | GitHub pane, controller, settings, GitHub and placement tests and five app catalogues | 1 | todo | Pending | |
+| 3 | GitHub and placement name | GitHub | Edit action is misplaced and the identity control duplicates the name field | GitHub pane, controller, settings, GitHub and placement tests and five app catalogues | 1 | verified | 드라이버 게이트: node 435 통과, locales 0, CoreTests 603(건너뜀 1) + AppTests 281, 화면 33장 중 12장 시안 대조 | |
 | 4 | Slack configuration and preview | Slack | Unused Slack looks broken | Slack pane, controller, Slack tests and five app catalogues | 1 | todo | Pending | |
 | 5 | Align instructions and decisions | Docs | Obsolete actions and notice policy | Four root README files, `docs/new-terminal-checklist.md`, `docs/context/setup-window-design.md`, `docs/context/cmux-integration.md` | 2, 3, 4 | todo | Pending | |
 
