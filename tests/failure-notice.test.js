@@ -1462,8 +1462,6 @@ for (const [outcome, roundTrip] of [['opened', false], ['lost', true], ['mixed',
     run('onUrlChange(); paintListResults(rows)');
     assert.ok(context.rows.every(row => !row.anchor.badge?.isConnected));
     assert.ok(!summaryAnchor.summary?.isConnected);
-    assert.equal(button.dataset.phase, '');
-    assert.equal(button.disabled, false);
     assert.equal(run('failureAnnouncement.textContent'), '');
   });
 }
@@ -1568,3 +1566,33 @@ for (const scenario of ['PR reply after issue send', 'PR reply before issue send
     assert.equal(run('failureAnnouncement.children'), nextSpoken);
   });
 }
+
+test('a refusal marker belongs to its own execution, not the previous search result', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const original = context.location.href;
+  context.rows[1].control.checked = false;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const button = run("createCommandButton({face:'Open',label:'Open the selection',command:'echo ok'},0,'pr-list')");
+  const pending = button.events.click(trustedClick);
+  const other = original + '?q=other';
+  context.location.href = other;
+  run('onUrlChange()');
+  reply({ success: true, itemKeys: [context.rows[0].key], batch: { success: true, items: [{ success: true }] } });
+  await pending;
+  context.rows[0].control.checked = false;
+  await button.events.click(trustedClick);
+  assert.equal(button.dataset.phase, 'error');
+  assert.match(summaryAnchor.summary.textContent, /Select at least one row/);
+  context.location.href = original;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(button.dataset.phase, '');
+  assert.equal(button.title, 'Open the selection');
+  assert.equal(button.disabled, false);
+  assert.match(context.rows[0].anchor.badge.textContent, /Opened/);
+  assert.equal(summaryAnchor.summary.isConnected, false);
+  context.location.href = other;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(button.dataset.phase, 'error');
+  assert.match(button.title, /Select at least one row/);
+});

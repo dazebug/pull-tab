@@ -1157,6 +1157,7 @@ function createSplitButtonRuns() {
   let lastToken = 0;
   return {
     phaseOf: identity => runs.get(identity)?.phase ?? null,
+    tokenOf: identity => runs.get(identity)?.token,
     reasonOf: identity => runs.get(identity)?.reason ?? null,
     start(identity) {
       if (runs.get(identity)?.phase === 'busy') return null;

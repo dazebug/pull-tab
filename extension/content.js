@@ -876,7 +876,7 @@ function listRunPending(view, target = pageTargetOfUrl(location.href)) {
 function shownPhase(view, target = pageTargetOfUrl(location.href)) {
   const identity = drawingIdentityOn(view, target);
   const phase = splitButtonRuns.phaseOf(identity);
-  if (view.list && phase !== 'busy' && currentListRun()?.identity !== identity) return null;
+  if (view.list && phase !== 'busy' && currentListRun()?.token !== splitButtonRuns.tokenOf(identity)) return null;
   return phase;
 }
 
@@ -945,7 +945,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       onUrlChange();
       const search = pageURLIdentity(href);
       clearListBatchResult(search);
-      batchRun = { search, identity: run.identity, listKey: listRunKey(target), pending: true };
+      batchRun = { search, token, listKey: listRunKey(target), pending: true };
       listRuns.set(search, batchRun);
       refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
     }
@@ -1003,6 +1003,11 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
     }
     setTimeout(() => {
+      const retained = listRuns.get(batchRun?.search);
+      if (retained?.token === token) {
+        delete retained.token;
+        if (!retained.copy) listRuns.delete(batchRun.search);
+      }
       if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
     }, view.delays[phase]);
@@ -1483,7 +1488,11 @@ function onUrlChange() {
   hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     const departing = pageURLIdentity(lastUrl);
-    if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
+    const shown = listRuns.get(departing);
+    if (shown?.summary !== undefined) {
+      clearListBatchResult(departing);
+      if (shown.token !== undefined) listRuns.set(departing, { token: shown.token });
+    }
     dismissFailureNotice();
     pendingFailureNotice = null;
   }
