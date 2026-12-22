@@ -567,20 +567,37 @@ async function executeListBatch(tab, buttonIndex, shown, clicked, selected, note
 const RUN_BY_KIND = { pr: executeCommand, issue: executeIssueCommand, repo: executeRepoCommand };
 const ACTION_KIND = { execute_command: 'pr', execute_issue_command: 'issue', execute_repo_command: 'repo' };
 
-async function openButtonOptions(kind) {
+async function storeOptionsLocation(value) {
   try {
-    await chrome.storage.session.set({
-      [OPTIONS_KIND_KEY]: Object.hasOwn(BUTTON_KINDS, kind) ? kind : null,
-    });
+    await chrome.storage.session.set({ [OPTIONS_KIND_KEY]: value });
   } catch (error) {
     console.error('Could not store the button editor location:', error);
   }
+}
+
+async function openButtonOptions(kind, windowId) {
+  const requested = Object.hasOwn(BUTTON_KINDS, kind) ? kind : null;
+  try {
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL('options.html') });
+    const local = tabs.filter(tab => tab.windowId === windowId);
+    const candidates = local.length ? local : tabs;
+    const target = candidates.sort((left, right) => (right.lastAccessed ?? 0) - (left.lastAccessed ?? 0))[0];
+    if (target) {
+      await storeOptionsLocation({ kind: requested, tabId: target.id });
+      await chrome.tabs.update(target.id, { active: true });
+      await chrome.windows.update(target.windowId, { focused: true });
+      return;
+    }
+  } catch (error) {
+    console.error('Could not activate an existing button editor:', error);
+  }
+  await storeOptionsLocation(requested);
   await chrome.runtime.openOptionsPage();
 }
 
 chrome.action.onClicked.addListener(async tab => {
   try {
-    await openButtonOptions(parseGitHubUrl(tab?.url)?.kind);
+    await openButtonOptions(parseGitHubUrl(tab?.url)?.kind, tab?.windowId);
   } catch (error) {
     console.error('Could not open button options:', error);
   }
@@ -607,7 +624,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (typeof message?.action !== 'string') return;
 
   if (message.action === 'open_options') {
-    openButtonOptions(message.kind).then(
+    openButtonOptions(message.kind, sender.tab?.windowId).then(
       () => sendResponse({ success: true }),
       () => sendResponse({ success: false }),
     );

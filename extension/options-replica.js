@@ -830,6 +830,12 @@ function showReplicaPage(kind) {
   focusReplicaKey(`page:${kind}`);
 }
 
+function openReplicaLocation(kind) {
+  if (mounted?.pageKind === kind || !selectReplicaPage(kind)) return;
+  renderReplica();
+  focusReplicaButton(kind, mounted.snapshot.buttons?.[kind]?.[0]?.uid);
+}
+
 /** A fresh pointer action means any unobserved drag click did not arrive. */
 function handleReplicaPointerDown(event) {
   if (replicaInteractionIsBlocked(event)) return;
@@ -1159,7 +1165,7 @@ window.optionsReplica = Object.freeze({
   setEditTarget: setReplicaEditTarget,
   /** @param {OptionsButtonKind} kind @param {string} uid */
   focusButton: focusReplicaButton,
-  showPage: showReplicaPage,
+  showPage: openReplicaLocation,
   openDrawer: openReplicaDrawer,
   closeDrawer: closeReplicaDrawer,
   isDrawerOpen: isReplicaDrawerOpen,

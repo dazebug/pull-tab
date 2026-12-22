@@ -264,7 +264,8 @@ const LOADING_MESSAGE = () => tr('ext.status.loading');
 const optionsPageInertReasons = new WeakMap();
 
 let pendingOptionsKind;
-let receivedOptionsKindChange = false;
+let optionsKindRevision = 0;
+let optionsTab;
 
 function applyPendingOptionsKind() {
   if (pendingOptionsKind === undefined || document.getElementById('app').inert) return;
@@ -273,8 +274,18 @@ function applyPendingOptionsKind() {
   window.optionsReplica.showPage(kind);
 }
 
-function receiveOptionsKind(kind) {
-  if (kind === undefined) return;
+async function receiveOptionsKind(request) {
+  if (request === undefined) return;
+  let kind = request;
+  if (request && typeof request === 'object') {
+    const revision = optionsKindRevision;
+    if (request.tabId !== undefined) {
+      optionsTab ??= chrome.tabs.getCurrent();
+      const tab = await optionsTab;
+      if (revision !== optionsKindRevision || request.tabId !== tab?.id) return;
+    }
+    kind = request.kind;
+  }
   if (kind === null || Object.hasOwn(BUTTON_KINDS, kind)) {
     pendingOptionsKind = kind ?? undefined;
     applyPendingOptionsKind();
@@ -1210,8 +1221,11 @@ function showError(message) {
 // what someone is typing right now.
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'session' && Object.hasOwn(changes, OPTIONS_KIND_KEY)) {
-    receivedOptionsKindChange = true;
-    receiveOptionsKind(changes[OPTIONS_KIND_KEY].newValue);
+    const { newValue } = changes[OPTIONS_KIND_KEY];
+    if (newValue !== undefined) {
+      optionsKindRevision += 1;
+      return receiveOptionsKind(newValue).catch(console.error);
+    }
     return;
   }
   if (areaName !== 'sync') return;
@@ -1618,6 +1632,6 @@ window.optionsEditor.mount(document.getElementById('options-editor-root'), windo
 // does not exist.
 updateLoadedGate();
 chrome.storage.session.get(OPTIONS_KIND_KEY).then(values => {
-  if (!receivedOptionsKindChange) receiveOptionsKind(values[OPTIONS_KIND_KEY]);
+  if (!optionsKindRevision) return receiveOptionsKind(values[OPTIONS_KIND_KEY]);
 }).catch(console.error);
 loadSettings();

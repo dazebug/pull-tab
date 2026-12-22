@@ -278,6 +278,28 @@ test('a failed session write still opens the editor from the can and toolbar', a
   }
 });
 
+test('opening options reuses the preferred tab and falls back if activation fails', async () => {
+  const local = { id: 11, windowId: 1, lastAccessed: 10 };
+  const remote = { id: 22, windowId: 2, lastAccessed: 20 };
+  for (const { tabs, chosen, fails, toolbar } of [
+    { tabs: [] },
+    { tabs: [local], chosen: local },
+    { tabs: [remote], chosen: remote },
+    { tabs: [remote, local], chosen: local, toolbar: true },
+    { tabs: [local, remote], chosen: remote, toolbar: true, windowId: 3 },
+    { tabs: [remote], chosen: remote, fails: true },
+  ]) {
+    const worker = loadWorker({ optionsTabs: tabs, activationError: fails && new Error('tab closed') });
+    if (toolbar) await worker.clickIcon({ windowId: tabs[0] === local ? 3 : 1 });
+    else assert.deepEqual(await worker.dispatch({ action: 'open_options', kind: 'pr' }, { windowId: 1 }), { success: true });
+    assert.deepEqual(worker.calls.activations, chosen ? [{
+      id: chosen.id, options: { active: true }, session: { optionsKind: { kind: 'pr', tabId: chosen.id } },
+    }] : []);
+    assert.deepEqual(worker.calls.focusedWindows, chosen && !fails ? [{ id: chosen.windowId, options: { focused: true } }] : []);
+    assert.deepEqual(worker.calls.options, !chosen || fails ? [{ optionsKind: 'pr' }] : []);
+  }
+});
+
 test('the toolbar opens options from the URL without native requests or script injection', async () => {
   for (const [url, kind] of [
     ...Object.entries(PAGES).map(([kind, page]) => [page.href, kind]),

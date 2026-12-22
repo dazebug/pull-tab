@@ -210,7 +210,7 @@ function optionsNavigationHarness() {
       optionsEditor: { mount() {} },
       addEventListener() {},
     },
-    chrome: { i18n: { getMessage: id => id }, storage: {
+    chrome: { tabs: { getCurrent: async () => ({ id: 33 }) }, i18n: { getMessage: id => id }, storage: {
       onChanged: { addListener: fn => { listener = fn; } },
       session: {
         get: () => {
@@ -229,10 +229,21 @@ function optionsNavigationHarness() {
   return {
     selected, removed, run,
     event: newValue => listener({ optionsKind: { newValue } }, 'session'),
-    async startup(kind) { readSession({ optionsKind: kind }); await Promise.resolve(); },
+    async startup(kind) { readSession({ optionsKind: kind }); await Promise.resolve(); await Promise.resolve(); },
     async load() { readSettings({}); await Promise.resolve(); await Promise.resolve(); },
   };
 }
+
+test('only the addressed options tab consumes a targeted session request', async () => {
+  const page = optionsNavigationHarness();
+  await page.load();
+  await page.startup({ kind: 'issue', tabId: 44 });
+  assert.deepEqual(page.selected, []);
+  assert.deepEqual(page.removed, []);
+  await page.event({ kind: 'repo', tabId: 33 });
+  assert.deepEqual(page.selected, ['repo']);
+  assert.deepEqual(page.removed, ['optionsKind']);
+});
 
 test('startup location is consumed and waits for the first settings load', async () => {
   const page = optionsNavigationHarness();

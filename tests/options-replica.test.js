@@ -78,7 +78,7 @@ test('only the trusted drag-generated click for the moved button is suppressed',
     'a new pointer interaction clears a pending drag click when the drag made no click');
 });
 
-test('opening an editor location or selecting its card closes overlays and focuses that card', () => {
+test('an editor location focuses its first edit control and repeating it leaves the editor alone', () => {
   const closed = [];
   const address = {};
   const drawer = { setAttribute() {} };
@@ -89,6 +89,8 @@ test('opening an editor location or selecting its card closes overlays and focus
     focus() { frames.push(this.dataset.pageKind); },
     setAttribute(name, value) { this[name] = value; },
   }));
+  const repoButton = { dataset: { kind: 'repo', uid: 'repo-first' }, classList: { toggle() {} }, focus: () => frames.push('repo-first') };
+  const listAdd = { dataset: { slotKind: 'pr-list' }, focus: () => frames.push('pr-list-add') };
   const root = {
     ownerDocument: { addEventListener() {} },
     addEventListener() {},
@@ -96,6 +98,8 @@ test('opening an editor location or selecting its card closes overlays and focus
       return { '.replica-browser-address': address, '.replica-drawer': drawer }[selector] ?? null;
     },
     querySelectorAll(selector) {
+      if (selector === '[data-replica-button]') return [repoButton];
+      if (selector === '.replica-slot-add') return [listAdd];
       return ['[data-focus-key]', '.replica-page-card'].includes(selector) ? cards : [];
     },
   };
@@ -112,7 +116,7 @@ test('opening an editor location or selecting its card closes overlays and focus
   vm.runInContext(source, runtime);
   const view = runtime.window.optionsReplica;
   let editing = false;
-  view.mount(root, { getSnapshot: () => ({ buttons: {} }), subscribe() {} }, {
+  view.mount(root, { getSnapshot: () => ({ buttons: { repo: [{ uid: 'repo-first', label: 'first' }] } }), subscribe() {} }, {
     isOpen: () => editing,
     close() {
       if (editing) closed.push(address.textContent);
@@ -127,9 +131,16 @@ test('opening an editor location or selecting its card closes overlays and focus
   assert.deepEqual(closed, [previous]);
   assert.equal(drawer.hidden, true);
   assert.equal(cards.find(card => card.dataset.pageKind === 'repo')['aria-current'], 'page');
+  assert.deepEqual(frames, ['repo-first']);
+  editing = true;
+  view.showPage('repo');
+  assert.equal(editing, true);
+  assert.deepEqual(frames, ['repo-first']);
+  view.showPage('pr-list');
+  assert.equal(editing, false);
   root.onclick({ target: new runtime.Element(), preventDefault() {} });
   assert.equal(cards.find(card => card.dataset.pageKind === 'issue')['aria-current'], 'page');
-  assert.deepEqual(frames, ['repo', 'issue']);
+  assert.deepEqual(frames, ['repo-first', 'pr-list-add', 'issue']);
 });
 
 test('a slot\'s + opens the add picker beside it, not the preset drawer', () => {

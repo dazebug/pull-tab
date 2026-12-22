@@ -109,10 +109,10 @@ function everythingRan(message) {
     : { success: true };
 }
 
-function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan, sessionWriteError } = {}) {
+function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan, sessionWriteError, optionsTabs = [], activationError } = {}) {
   const canon = canonOf(extensionDir);
   const state = structuredClone(page);
-  const calls = { options: [], storage: [], scripting: [], native: [], i18n: [] };
+  const calls = { options: [], activations: [], focusedWindows: [], storage: [], scripting: [], native: [], i18n: [] };
   const handedOut = []; // every object storage handed the worker, with its JSON at the moment it did
   const afterAnswer = new Map(); // a read — reader name or storage key — -> hook run once, right after it is answered
   const listeners = { 'runtime.onMessage': null, 'action.onClicked': null };
@@ -149,6 +149,7 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
   let session = {};
   const chrome = {
     runtime: {
+      getURL: file => `chrome-extension://test-extension/${file}`,
       openOptionsPage: async () => calls.options.push(structuredClone(session)),
       onMessage: { addListener: fn => listen('runtime.onMessage', fn) },
       sendNativeMessage: async (host, message) => {
@@ -159,6 +160,17 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
         return JSON.parse(JSON.stringify(reply(JSON.parse(JSON.stringify(message)))));
       },
     },
+    tabs: {
+      query: async query => {
+        if (!sameValue(query, { url: 'chrome-extension://test-extension/options.html' })) throw breach('unexpected options query');
+        return structuredClone(optionsTabs);
+      },
+      update: async (id, options) => {
+        calls.activations.push({ id, options: structuredClone(options), session: structuredClone(session) });
+        if (activationError) throw activationError;
+      },
+    },
+    windows: { update: async (id, options) => calls.focusedWindows.push({ id, options: structuredClone(options) }) },
     action: { onClicked: { addListener: fn => listen('action.onClicked', fn) } },
     storage: {
       session: { set: async values => {
