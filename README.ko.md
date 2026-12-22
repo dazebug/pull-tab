@@ -92,7 +92,7 @@ git pull --ff-only
 
 그런 다음 `chrome://extensions`에서 확장 프로그램을 새로고침하고(확장 프로그램 카드의 ↻), 열려 있는 GitHub 탭도 새로고침하세요. 코드가 바뀐 채로 다시 빌드하면 앱의 ad-hoc 서명 ID도 바뀝니다. 그래서 iTerm2 사용자는 자동화 프롬프트를 한 번 더 허용해야 하고, Warp에서 타이핑 방식의 claude 입력을 쓰는 사용자는 손쉬운 사용 권한을 다시 허용해야 합니다([문제 해결](#문제-해결)). Rex는 macOS 권한이 필요 없으므로 앱을 다시 빌드해도 Rex에는 달라지는 점이 없습니다.
 
-**Terminal Checkout에서 넘어오셨나요?** 위의 두 명령을 그대로 실행하면 됩니다. `install.sh`가 `Pull Tab.app`을 설치하고 `Terminal Checkout.app`을 지웁니다. 버튼, 명령, 앱 설정은 그대로 유지됩니다. 확장 프로그램 카드에는 새로고침하기 전까지 이전 이름이 표시됩니다. 로그인할 때 앱이 열리도록 해 두었다면 Slack 패널에서 **로그인할 때 Pull Tab 열기**가 켜져 있는지 한 번 확인하세요. macOS가 이 설정을 이름이 바뀐 앱으로 이어 주는지는 확인하지 못했습니다. GitHub는 이전 저장소 주소를 새 주소로 연결합니다. clone의 원격 주소를 바꾸려면 `git remote set-url origin https://github.com/dazebug/pull-tab.git`을 실행하세요.
+**Terminal Checkout에서 넘어오셨나요?** 위의 두 명령을 그대로 실행하면 됩니다. `install.sh`가 `Pull Tab.app`을 설치하고 `Terminal Checkout.app`을 지웁니다. 버튼, 명령, 앱 설정은 그대로 유지됩니다. 확장 프로그램 카드에는 새로고침하기 전까지 이전 이름이 표시됩니다. 로그인할 때 앱이 열리도록 해 두었다면 Slack 항목에서 **로그인할 때 Pull Tab 열기**가 켜져 있는지 한 번 확인하세요. macOS가 이 설정을 이름이 바뀐 앱으로 이어 주는지는 확인하지 못했습니다. GitHub는 이전 저장소 주소를 새 주소로 연결합니다. clone의 원격 주소를 바꾸려면 `git remote set-url origin https://github.com/dazebug/pull-tab.git`을 실행하세요.
 
 <details>
 <summary>마지막 저장 이후 프리셋이 개선되었나요?</summary>
