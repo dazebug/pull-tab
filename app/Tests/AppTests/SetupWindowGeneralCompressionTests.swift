@@ -161,9 +161,9 @@ final class SetupWindowGeneralCompressionTests: XCTestCase {
                 try select("general", in: window)
                 _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
                 let pane = controller.generalPaneForTesting
-                pane.sizeConnectionDetails()
+                pane.sizeGeneralHelp()
 
-                let popover = pane.connectionDetailsPopover
+                let popover = pane.generalHelpPopover
                 let root = try XCTUnwrap(popover.contentViewController?.view)
                 XCTAssertEqual(popover.contentSize.width, 356, accuracy: 0.5)
                 XCTAssertEqual(root.bounds.width, 356, accuracy: 0.5)

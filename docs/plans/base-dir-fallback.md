@@ -154,7 +154,7 @@
 
 - 범위: 항목 9의 **문서분만**. 코드 파일 주석 2건(`WarpControl.swift:78`, `CoreTests.swift:1162`)은 Codex가 R1 커밋의 그 파일들을 읽는 중이라 판정 라운드로 이월했다. `git diff --name-only`에 `app/Sources`·`app/Tests`·`extension/defaults.js`·`tests/` 0건 — 검증 대상과 워킹트리가 갈리지 않는다.
 - 수정: `README.md`·`docs/new-terminal-checklist.md`·`CLAUDE.md`·`install.sh`·`extension/options.html`·`extension/options.js`(placeholder 한 줄). 소탕 표의 항목 9 행 9개를 「닫음(R2)」으로 갱신했고, 주석 2건 행만 「열림 — 판정 라운드로 이월」로 남겼다.
-- 설계 판단: `{cd}`를 README에 세 번 설명하는 대신 「Getting into the repository」 절 하나를 만들고 요구사항·설치·변수 표·트러블슈팅이 앵커로 가리키게 했다(리포의 Documentation principle — 같은 사실을 여러 곳에 두지 않는다). 설정 창 4단계 항목의 버튼 이름은 README의 기존 관례대로 영어로 쓰고 `:79`의 한국어 라벨 매핑 표에 2건(`Repository base folder`, `Choose Folder…`)을 추가했다.
+- 설계 판단: `{cd}`를 README에 세 번 설명하는 대신 「Getting into the repository」 절 하나를 만들고 요구사항·설치·변수 표·트러블슈팅이 앵커로 가리키게 했다(리포의 Documentation principle — 같은 사실을 여러 곳에 두지 않는다). 설정 창 4단계 항목의 버튼 이름은 README의 기존 관례대로 영어로 쓰고 `:79`의 한국어 라벨 매핑 표에 2건(`Repository base folder`, `Choose folder…`)을 추가했다.
 - **발견(판정 라운드 처리 대상)**: R0 결정 8의 "설정 창 base dir 카드 설명 문구"에 **기존 사용자 안내가 없다**. `SetupWindowController.swift:245-253`의 문구는 base dir이 무엇인지와 "비워 두면 지금까지와 같다"까지만 말하고, 저장된 버튼이 옛 command를 유지하므로 옵션 페이지에서 프리셋을 다시 적용해야 `{cd}`로 옮겨진다는 사실은 없다. 이번 라운드는 코드 파일을 건드리지 않으므로 기록만 한다. README 쪽 대응은 `:112`에 들어갔다.
 - 실측: `swift test` 208/0 · `node --test` 24/0 · `bash -n install.sh` OK · `app/build.sh` + `app/e2e.sh` PASS 9건. 문서만 바꿨어도 회귀 확인차 3종 전부 재실행했다. 마크다운 위험 점검 — 백틱 밖의 `<base>`/`<repo>` 0건(HTML 태그로 렌더되지 않음), 앵커 `#getting-into-the-repository` 링크 6곳에 대상 헤딩 1개 존재.
 - 판정: 미요청(R1 판정 대기 중). → 이후 R2는 드라이버 대조 후 `a76351a`로 커밋, 항목 9 `verified`.

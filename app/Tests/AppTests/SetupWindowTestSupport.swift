@@ -94,6 +94,17 @@ enum SetupWindowTestSupport {
         )).height
     }
 
+    static func assertFullWrappingHeight(_ label: NSTextField, context: String) throws {
+        let lineLimit = label.maximumNumberOfLines
+        let allocatedHeight = label.frame.height
+        XCTAssertFalse(label.isHiddenOrHasHiddenAncestor, context)
+        XCTAssertEqual(lineLimit, 0, context)
+        label.maximumNumberOfLines = 0
+        defer { label.maximumNumberOfLines = lineLimit }
+        let fullHeight = try XCTUnwrap(wrappedTextHeight(label), context)
+        XCTAssertGreaterThanOrEqual(allocatedHeight + 1, fullHeight, context)
+    }
+
     @discardableResult
     static func settle(
         _ window: NSWindow, file: StaticString = #filePath, line: UInt = #line

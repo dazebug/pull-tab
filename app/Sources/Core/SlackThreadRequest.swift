@@ -33,6 +33,16 @@ public func validateSlackThreadSettings(
     instruction: String,
     directoryIsValid: (String) -> Bool = slackThreadWorkDirectoryIsValid
 ) throws -> SlackThreadSettingsValidation {
+    try SlackThreadSettingsValidation(
+        workDirectory: validatedSlackThreadWorkDirectory(workDirectory, directoryIsValid: directoryIsValid),
+        instruction: validatedSlackThreadInstruction(instruction)
+    )
+}
+
+public func validatedSlackThreadWorkDirectory(
+    _ workDirectory: String?,
+    directoryIsValid: (String) -> Bool = slackThreadWorkDirectoryIsValid
+) throws -> String {
     let normalizedWorkDirectory: String?
     do {
         normalizedWorkDirectory = try normalizedBaseDirectory(workDirectory ?? "")
@@ -46,16 +56,17 @@ public func validateSlackThreadSettings(
         throw SlackThreadRequestError.workDirectoryUnavailable
     }
 
+    return normalizedWorkDirectory
+}
+
+public func validatedSlackThreadInstruction(_ instruction: String) throws -> String {
     do {
         try validateClaudeInputBoundary(instruction, what: "slack instruction")
     } catch {
         throw SlackThreadRequestError.invalidInstruction
     }
 
-    return SlackThreadSettingsValidation(
-        workDirectory: normalizedWorkDirectory,
-        instruction: instruction.trimmingCharacters(in: .whitespaces)
-    )
+    return instruction.trimmingCharacters(in: .whitespaces)
 }
 
 /// Reads the Slack message link the user copied. The whole clipboard text, without surrounding
@@ -81,14 +92,19 @@ public func resolveSlackThreadRequest(
         instruction: instruction,
         directoryIsValid: directoryIsValid
     )
+    return slackThreadRequest(link: link, workDirectory: settings.workDirectory, instruction: settings.instruction)
+}
+
+/// Builds the request from a validated link, work directory and instruction.
+public func slackThreadRequest(link: String, workDirectory: String, instruction: String) -> ResolvedRequest {
     // The link goes first so the input always starts with `h` — an instruction placed first could
     // begin with `!`, `/` or `#` and switch claude's input box into a mode.
-    let input = settings.instruction.isEmpty
+    let input = instruction.isEmpty
         ? link
-        : "\(link) \(settings.instruction)"
+        : "\(link) \(instruction)"
 
     return ResolvedRequest(
-        command: "cd \(settings.workDirectory) && claude",
+        command: "cd \(workDirectory) && claude",
         claudeInputs: [input]
     )
 }

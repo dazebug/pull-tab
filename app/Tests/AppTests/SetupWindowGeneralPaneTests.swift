@@ -21,12 +21,50 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         super.tearDown()
     }
 
-    func testRequestRecordControlsStatusSentenceAndGitHubButtonVisibility() throws {
+    func testExplanatoryTextFitsInEveryLanguageAndRestartState() throws {
+        let savedTerminal = Settings.terminal
+        let restoreMachine = SetupWindowTestSupport.installHealthyMachine()
+        defer {
+            Settings.terminal = savedTerminal
+            restoreMachine()
+        }
+        Settings.terminal = .cmux
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            let result = SetupWindowGeneralTerminalTestResult.failed(.cmux, TerminalError.cmuxSocketDenied)
+            let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present }
+            ))
+            let pane = controller.generalPaneForTesting
+            let window = try XCTUnwrap(controller.window)
+            for change: SetupWindowGeneralLanguageChange in [.changed, .restartBlocked, .restartFailed, .unchanged] {
+                pane.update(makeState(terminal: .cmux, tabActivation: .background, languageChange: change, terminalTestResult: result))
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                let labels = pane.wrappingStatusLabelsForTesting
+                let note = pane.languageNoteLabel
+                XCTAssertEqual(note.isHiddenOrHasHiddenAncestor, change == .unchanged, tag)
+                XCTAssertEqual(note.stringValue, change.message ?? "", tag)
+                if change != .unchanged {
+                    try SetupWindowTestSupport.assertFullWrappingHeight(note, context: "\(tag) \(change)")
+                }
+                for message in [pane.terminalTestResultTextForTesting, pane.previewCaptionForTesting] {
+                    let label = try XCTUnwrap(labels.first { $0.stringValue == message })
+                    try SetupWindowTestSupport.assertFullWrappingHeight(label, context: tag)
+                }
+            }
+        }
+    }
+
+    func testRequestRecordIsTheSameInFooterAndHelp() throws {
         let waiting = makePane(state: makeState())
         let waitingWindow = makeWindow(for: waiting.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(waitingWindow))
         XCTAssertEqual(waiting.pane.requestStatusTextForTesting, localized("app.setup.general.request.waiting"))
-        XCTAssertTrue(waiting.pane.optionsButton.isHidden)
+
+        XCTAssertEqual(waiting.pane.requestStatusTextForTesting, waiting.pane.helpRequestTextForTesting)
+        XCTAssertEqual(waiting.pane.helpVersionForTesting, "Pull Tab v1.2.3")
+        XCTAssertTrue(waiting.pane.guideButton.isHidden)
 
         let recorded = makePane(state: makeState(requestRecorded: true))
         let recordedWindow = makeWindow(for: recorded.pane)
@@ -35,7 +73,26 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             recorded.pane.requestStatusTextForTesting,
             localized("app.setup.general.request.recorded", "3 hours ago")
         )
-        XCTAssertFalse(recorded.pane.optionsButton.isHidden)
+        XCTAssertEqual(recorded.pane.requestStatusTextForTesting, recorded.pane.helpRequestTextForTesting)
+        XCTAssertFalse(recorded.pane.guideButton.isHidden)
+    }
+
+    func testGeneralUsesHelpAndTerminalSpecificTestLabels() {
+        for terminal in Terminal.allCases {
+            for activation in [TabActivation.foreground, .background] {
+                let pane = makePane(state: makeState(terminal: terminal, tabActivation: activation)).pane
+                XCTAssertEqual(pane.helpButton.title, "Help")
+                XCTAssertFalse(pane.helpButton.isBordered)
+                let workspace = terminal.cmuxChannel != nil
+                let foreground = activation == .foreground || terminal == .warp
+                XCTAssertEqual(pane.terminalTestButton.title, workspace ? "Open test workspace" : "Open test tab")
+                let destination = workspace ? "workspace" : "terminal tab"
+                let effect = foreground ? "and comes to the front." : "while you stay on the current screen."
+                XCTAssertEqual(pane.previewCaptionForTesting, "A new \(destination) opens \(effect)")
+                XCTAssertEqual(pane.warpHintIsHiddenForTesting, terminal != .warp)
+                XCTAssertEqual(pane.activationSegment.isEnabled, terminal != .warp)
+            }
+        }
     }
 
     func testRefreshUpdatesTheSameControlsAndPopover() throws {
@@ -43,13 +100,13 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let identities = controlIdentities(fixture.pane)
-        let popoverIdentity = ObjectIdentifier(fixture.pane.connectionDetailsPopover)
+        let popoverIdentity = ObjectIdentifier(fixture.pane.generalHelpPopover)
         let menuItemIdentities = fixture.pane.terminalPopup.itemArray.map(ObjectIdentifier.init)
 
         fixture.pane.update(makeState(terminal: .warp, tabActivation: .background))
 
         XCTAssertEqual(controlIdentities(fixture.pane), identities)
-        XCTAssertEqual(ObjectIdentifier(fixture.pane.connectionDetailsPopover), popoverIdentity)
+        XCTAssertEqual(ObjectIdentifier(fixture.pane.generalHelpPopover), popoverIdentity)
         XCTAssertEqual(fixture.pane.terminalPopup.itemArray.map(ObjectIdentifier.init), menuItemIdentities)
     }
 
@@ -59,6 +116,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
         XCTAssertFalse(fixture.pane.activationSegment.isEnabled)
+        XCTAssertEqual(fixture.pane.activationSegment.accessibilityHelp(), fixture.pane.hintTextForTesting)
         XCTAssertEqual(fixture.pane.activationSegment.selectedSegment, 0)
         XCTAssertEqual(fixture.pane.activationSegment.label(forSegment: 0), localized("app.setup.general.afterAction.terminal"))
         XCTAssertEqual(fixture.pane.savedTabActivationForTesting, .background)
@@ -72,6 +130,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         fixture.pane.update(makeState(terminal: .iterm, tabActivation: .background))
 
         XCTAssertTrue(fixture.pane.activationSegment.isEnabled)
+        XCTAssertNil(fixture.pane.activationSegment.accessibilityHelp())
         XCTAssertEqual(fixture.pane.activationSegment.selectedSegment, 1)
     }
 
@@ -99,6 +158,9 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         XCTAssertFalse(fixture.pane.languageNoteLabel.isHidden)
         XCTAssertFalse(fixture.pane.languageRestartButton.isHidden)
         XCTAssertEqual(fixture.pane.languageNoteLabel.stringValue, localized("app.language.note"))
+        let warning = fixture.pane.languageNoteLabel.superview?.subviews.compactMap { $0 as? SetupStatusGlyph }.first
+        XCTAssertEqual(warning?.tone, .warning)
+        XCTAssertEqual(warning?.isHidden, false)
 
         fixture.pane.update(makeState(languageChange: .restartBlocked))
         XCTAssertEqual(fixture.pane.languageNoteLabel.stringValue, localized("app.language.restartDeferred"))
@@ -116,7 +178,6 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             (fixture.pane.terminalTestButton, .testTerminal),
             (fixture.pane.languagePopup, .languageChanged),
             (fixture.pane.languageRestartButton, .restartForLanguage),
-            (fixture.pane.optionsButton, .openOptionsPage),
             (fixture.pane.guideButton, .reshowInstall),
         ]
 
@@ -153,16 +214,67 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let label = fixture.pane.requestStatusLabel
+        let initialWidth = label.frame.width
+        XCTAssertEqual(label.alignmentRect(forFrame: label.frame).maxX + 8,
+                       fixture.pane.helpButton.alignmentRect(forFrame: fixture.pane.helpButton.frame).minX, accuracy: 0.5)
         let oneLine = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
 
         fixture.pane.update(makeState(requestRecorded: true, requestRelativeTime: "12분 전"))
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
+        XCTAssertEqual(label.frame.width, initialWidth, accuracy: 0.5)
         XCTAssertEqual(label.stringValue, localized("app.setup.general.request.recorded", "12분 전"))
         XCTAssertEqual(
             try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label)), oneLine, accuracy: 0.5,
             "the longer line wraps at the width it was given although its row has room"
         )
+    }
+
+    func testWrappingLabelRegrowsInAnUnconstrainedRow() throws {
+        let frame = NSRect(x: 0, y: 0, width: 2400, height: 100)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        let scroll = NSScrollView(frame: frame)
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .noBorder
+        let stack = FittedContentStackView(frame: frame)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.distribution = .fill
+        stack.widthAnchor.constraint(equalToConstant: frame.width).isActive = true
+        let labels = (0..<4).map { _ in SetupWindowWrappingLabel() }
+        for label in labels {
+            label.translatesAutoresizingMaskIntoConstraints = false
+            stack.addArrangedSubview(label)
+            label.leadingAnchor.constraint(equalTo: stack.leadingAnchor).isActive = true
+            label.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor).isActive = true
+        }
+        scroll.documentView = stack
+        window.contentView = scroll
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            for size: CGFloat in [11, 11.5, 12] {
+                let texts = [
+                    localized("app.setup.general.request.recorded", "12 minutes"),
+                    localized("app.language.restartDeferred"),
+                    localized("app.setup.general.terminalTest.success.workspace"),
+                    localized("app.slack.error.appendedPromptUnavailable"),
+                ]
+                for label in labels {
+                    label.font = Theme.ui(size, .medium)
+                    label.stringValue = "OK"
+                }
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                for (label, text) in zip(labels, texts) { label.stringValue = text }
+                _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                for (label, text) in zip(labels, texts) {
+                    let cell = try XCTUnwrap(label.cell)
+                    let natural = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: 100_000, height: 100_000))
+                    let wrapped = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 100_000))
+                    XCTAssertEqual(wrapped.height, natural.height, accuracy: 0.5,
+                        "\(tag) \(text), font \(size), frame \(label.frame), alignment width \(label.alignmentRect(forFrame: label.frame).width), intrinsic \(label.intrinsicContentSize), cell unlimited \(natural), cell current \(wrapped), preferred width \(label.preferredMaxLayoutWidth), scale \(window.backingScaleFactor)")
+                }
+            }
+        }
     }
 
     func testTerminalTestSuccessUsesACompleteLocalizedSentenceForItsDestination() throws {
@@ -186,7 +298,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        XCTAssertEqual(fixture.pane.connectionDetailsPopover.behavior, .transient)
+        XCTAssertEqual(fixture.pane.generalHelpPopover.behavior, .transient)
         XCTAssertEqual(fixture.pane.cmuxActionButtonRolesForTesting.count, 2)
         XCTAssertEqual(
             fixture.pane.cmuxActionButtonRolesForTesting,
@@ -206,14 +318,14 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let pane = fixture.pane
-        let popover = pane.connectionDetailsPopover
+        let popover = pane.generalHelpPopover
 
         pane.update(makeState(
             terminal: .cmux,
             cmuxFeedback: .fileOpened
         ))
 
-        XCTAssertTrue(popover === pane.connectionDetailsPopover)
+        XCTAssertTrue(popover === pane.generalHelpPopover)
         XCTAssertFalse(pane.cmuxFeedbackIsHiddenForTesting)
         XCTAssertEqual(pane.cmuxFeedbackTextForTesting, localized("app.status.cmux.configOpened"))
 
@@ -289,12 +401,15 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         let fixture = makePane(state: makeState(terminal: .iterm))
         let window = makeWindow(for: fixture.pane)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        let tabsHint = fixture.pane.hintTextForTesting
+        let tabsHint = fixture.pane.helpInputHintForTesting
 
         fixture.pane.update(makeState(terminal: .cmux))
 
         XCTAssertEqual(tabsHint, localized("app.setup.general.hint.tabs"))
-        XCTAssertEqual(fixture.pane.hintTextForTesting, localized("app.setup.general.hint.workspace"))
+        XCTAssertEqual(fixture.pane.helpInputHintForTesting, localized("app.setup.general.hint.workspace"))
+        fixture.pane.update(makeState(terminal: .warp))
+        XCTAssertFalse(fixture.pane.warpHintIsHiddenForTesting)
+        XCTAssertEqual(fixture.pane.hintTextForTesting, localized("app.setup.general.hint.warp"))
     }
 
     private func makePane(state: SetupWindowGeneralPaneState) -> (
@@ -309,7 +424,6 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             .testTerminal: #selector(GeneralPaneActionTarget.testTerminal),
             .languageChanged: #selector(GeneralPaneActionTarget.languageChanged),
             .restartForLanguage: #selector(GeneralPaneActionTarget.restartForLanguage),
-            .openOptionsPage: #selector(GeneralPaneActionTarget.openOptionsPage),
             .reshowInstall: #selector(GeneralPaneActionTarget.reshowInstall),
             .openCmuxConfig: #selector(GeneralPaneActionTarget.openCmuxConfig),
             .refreshCmuxStatus: #selector(GeneralPaneActionTarget.refreshCmuxStatus),
@@ -362,19 +476,19 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
     }
 
     /// Assert horizontal facts only in this window: nothing fits the document stack, so the pane
-    /// has no height (measured 720×0) and labels are squeezed vertically. Vertical geometry needs
+    /// has no height (measured zero height) and labels are squeezed vertically. Vertical geometry needs
     /// the controller's window.
     private func makeWindow(for pane: SetupWindowGeneralPane) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 430),
+            contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 430))
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 430))
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: 720, height: 0))
+        let stack = FittedContentStackView(frame: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 0))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.distribution = .fill
@@ -386,13 +500,12 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
     private func controlIdentities(_ pane: SetupWindowGeneralPane) -> [ObjectIdentifier] {
         [
-            ObjectIdentifier(pane.connectionDetailsButton),
+            ObjectIdentifier(pane.helpButton),
             ObjectIdentifier(pane.terminalPopup),
             ObjectIdentifier(pane.activationSegment),
             ObjectIdentifier(pane.terminalTestButton),
             ObjectIdentifier(pane.languagePopup),
             ObjectIdentifier(pane.languageRestartButton),
-            ObjectIdentifier(pane.optionsButton),
             ObjectIdentifier(pane.guideButton),
             ObjectIdentifier(pane.previewView),
         ]
@@ -405,7 +518,6 @@ private final class GeneralPaneActionTarget: NSObject {
     @objc func testTerminal() {}
     @objc func languageChanged() {}
     @objc func restartForLanguage() {}
-    @objc func openOptionsPage() {}
     @objc func reshowInstall() {}
     @objc func openCmuxConfig() {}
     @objc func refreshCmuxStatus() {}

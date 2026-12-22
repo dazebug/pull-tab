@@ -305,6 +305,7 @@ final class CatalogueOwnershipTests: XCTestCase {
         // substituted into it. The shorter is necessarily a prefix of the longer; that is
         // the shape of the fix, not a duplicate.
         "ext_status_imported": "the two-message split that replaced a substituted clause",
+        "app.setup.preview.slack.title.withoutHotKey": "the Japanese preview heading also forms a clause in the Slack introduction",
     ]
 
     func testOneValueInsideAnotherIsDeclared() throws {

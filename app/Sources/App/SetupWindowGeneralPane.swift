@@ -109,36 +109,32 @@ enum SetupWindowGeneralAction: CaseIterable, Hashable {
     case testTerminal
     case languageChanged
     case restartForLanguage
-    case openOptionsPage
     case reshowInstall
     case openCmuxConfig
     case refreshCmuxStatus
     case refreshRexStatus
 }
 
-final class SetupWindowGeneralPane: NSView {
-    let connectionDetailsButton: NSButton
+final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
+    let helpButton: NSButton
     let terminalPopup: NSPopUpButton
     let activationSegment: NSSegmentedControl
     let terminalTestButton: NSButton
     let languagePopup: NSPopUpButton
     let languageRestartButton: NSButton
-    let optionsButton: NSButton
     let guideButton: NSButton
     let previewView: SetupWindowPreviewView
-    let connectionDetailsPopover: NSPopover
+    let generalHelpPopover: NSPopover
     let requestStatusLabel = makeSetupWindowWrappingLabel()
-    let languageNoteLabel = makeSetupWindowWrappingLabel()
+    private let languageStatusRow = SetupStatusRow()
+    var languageNoteLabel: NSTextField { languageStatusRow.label }
     private(set) var savedTabActivationForTesting: TabActivation = .foreground
 
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowGeneralAction: Selector]
-    private let requestDot = SetupStatusGlyph(frame: .zero)
-    private let popoverRequestDot = SetupStatusGlyph(frame: .zero)
-    private let terminalDot = SetupStatusGlyph(frame: .zero)
-    private let terminalStatusLabel = NSTextField(labelWithString: "")
     private let terminalTestResultStatusRow = SetupStatusRow()
     private var terminalTestResultLabel: SetupWindowWrappingLabel { terminalTestResultStatusRow.label }
+    private let helpInputHint = makeSetupWindowWrappingLabel()
     private let extensionStatusExplanation = makeSetupWindowWrappingLabel()
     private let cmuxFeedbackStatusRow = SetupStatusRow()
     private var cmuxFeedbackLabel: SetupWindowWrappingLabel { cmuxFeedbackStatusRow.label }
@@ -154,14 +150,17 @@ final class SetupWindowGeneralPane: NSView {
     private let mainContentStack = NSStackView()
     private let leftColumn = NSStackView()
     private let languageSection = NSStackView()
-    private let identityIcon = NSImageView()
     private let versionLabel = NSTextField(labelWithString: "")
 
     var requestStatusTextForTesting: String { requestStatusLabel.stringValue }
-    var terminalStatusTextForTesting: String { terminalStatusLabel.stringValue }
-    var terminalStatusColorForTesting: CGColor? { terminalDot.tone.color.cgColor }
+    var terminalStatusTextForTesting: String { terminalDetailRow.valueTextForTesting }
+    var terminalStatusColorForTesting: CGColor? { terminalDetailRow.valueColorForTesting }
     var terminalTestResultTextForTesting: String { terminalTestResultLabel.stringValue }
     var terminalTestResultIsHiddenForTesting: Bool { terminalTestResultStatusRow.isHidden }
+    var helpInputHintForTesting: String { helpInputHint.stringValue }
+    var helpRequestTextForTesting: String { extensionStatusExplanation.stringValue }
+    var helpVersionForTesting: String { versionLabel.stringValue }
+    var warpHintIsHiddenForTesting: Bool { hintLabel.isHidden }
     var hintTextForTesting: String { hintLabel.stringValue }
     var previewCaptionForTesting: String { previewCaption.stringValue }
     var terminalDetailTitleForTesting: String { terminalDetailRow.titleLabel.stringValue }
@@ -178,15 +177,12 @@ final class SetupWindowGeneralPane: NSView {
     }
     var leftColumnForTesting: NSStackView { leftColumn }
     var statusDotFramesForTesting: [NSRect] {
-        [requestDot.frame, popoverRequestDot.frame, terminalDot.frame,
-         nativeHostDetailRow.statusDotForTesting.frame, appSocketDetailRow.statusDotForTesting.frame,
+        [nativeHostDetailRow.statusDotForTesting.frame, appSocketDetailRow.statusDotForTesting.frame,
          terminalDetailRow.statusDotForTesting.frame]
             + toolDetailRows.values.map { $0.statusDotForTesting.frame }
     }
     var statusDotsAreAccessibilityElementsForTesting: [Bool] {
-        [requestDot.isAccessibilityElementForTesting, popoverRequestDot.isAccessibilityElementForTesting,
-         terminalDot.isAccessibilityElementForTesting,
-         nativeHostDetailRow.statusDotIsAccessibilityElementForTesting,
+        [nativeHostDetailRow.statusDotIsAccessibilityElementForTesting,
          appSocketDetailRow.statusDotIsAccessibilityElementForTesting,
          terminalDetailRow.statusDotIsAccessibilityElementForTesting]
             + toolDetailRows.values.map(\.statusDotIsAccessibilityElementForTesting)
@@ -205,17 +201,16 @@ final class SetupWindowGeneralPane: NSView {
         self.selectors = selectors
 
         let detailsButton = NSButton(title: "", target: nil, action: nil)
-        connectionDetailsButton = detailsButton
+        helpButton = detailsButton
         let terminalControl = NSPopUpButton(frame: .zero, pullsDown: false)
         terminalPopup = terminalControl
         activationSegment = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: target, action: selectors[.tabActivationChanged]!)
         terminalTestButton = NSButton(title: "", target: target, action: selectors[.testTerminal]!)
         languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
         languageRestartButton = NSButton(title: "", target: target, action: selectors[.restartForLanguage]!)
-        optionsButton = NSButton(title: "", target: target, action: selectors[.openOptionsPage]!)
         guideButton = NSButton(title: "", target: target, action: selectors[.reshowInstall]!)
         previewView = SetupWindowPreviewView(model: state.presentation.previews.general)
-        connectionDetailsPopover = NSPopover()
+        generalHelpPopover = NSPopover()
         nativeHostDetailRow = SetupWindowGeneralPopoverRow(title: localized("app.setup.general.connection.nativeHost"))
         appSocketDetailRow = SetupWindowGeneralPopoverRow(title: localized("app.setup.general.connection.appSocket"))
         terminalDetailRow = SetupWindowGeneralPopoverRow(title: "")
@@ -226,9 +221,8 @@ final class SetupWindowGeneralPane: NSView {
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 720).isActive = true
+        widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
-        buildIdentityRow()
         buildRequestStatusRow()
         buildTerminalRow()
         buildActivationRow()
@@ -238,18 +232,14 @@ final class SetupWindowGeneralPane: NSView {
         mainContentStack.orientation = .horizontal
         mainContentStack.alignment = .top
         mainContentStack.distribution = .fill
-        mainContentStack.spacing = 14
+        mainContentStack.spacing = SetupWindowGeometry.columnGap
         mainContentStack.translatesAutoresizingMaskIntoConstraints = false
         // Hug below the sections' own 250 so a column shorter than the preview keeps its height;
         // at a tie AppKit stretched the first section instead.
         mainContentStack.setHuggingPriority(NSLayoutConstraint.Priority(240), for: .vertical)
         for view in [
-            identityRow,
-            requestStatusRow,
             terminalRow,
-            terminalTestResultStatusRow,
             activationRow,
-            hintLabel,
             languageSection,
         ] {
             leftColumn.addArrangedSubview(view)
@@ -257,29 +247,33 @@ final class SetupWindowGeneralPane: NSView {
         leftColumn.orientation = .vertical
         leftColumn.alignment = .leading
         leftColumn.distribution = .fill
-        leftColumn.spacing = 13
+        leftColumn.spacing = 19
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
-        leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        leftColumn.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
+        hintLabel.widthAnchor.constraint(lessThanOrEqualTo: leftColumn.widthAnchor).isActive = true
         terminalTestResultStatusRow.widthAnchor.constraint(lessThanOrEqualTo: leftColumn.widthAnchor).isActive = true
-        previewColumn.orientation = .vertical
-        previewColumn.alignment = .leading
-        previewColumn.spacing = 9
-        previewColumn.translatesAutoresizingMaskIntoConstraints = false
-        previewColumn.addArrangedSubview(previewTitle)
-        previewColumn.addArrangedSubview(previewView)
-        previewColumn.addArrangedSubview(previewCaption)
-        previewColumn.widthAnchor.constraint(equalToConstant: 280).isActive = true
-        previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
-        previewView.widthAnchor.constraint(equalTo: previewColumn.widthAnchor).isActive = true
+        buildSetupPreviewCard(in: previewColumn, title: previewTitle, preview: previewView, caption: previewCaption)
         mainContentStack.addArrangedSubview(leftColumn)
         mainContentStack.addArrangedSubview(previewColumn)
-        addSubview(mainContentStack)
+        let divider = NSView()
+        divider.wantsLayer = true
+        divider.layer?.backgroundColor = Theme.border.cgColor
+        divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
+        let body = NSStackView(views: [mainContentStack, divider, requestStatusRow])
+        body.orientation = .vertical
+        body.alignment = .leading
+        body.spacing = 12
+        body.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(body)
+        for view in body.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        }
         NSLayoutConstraint.activate([
-            mainContentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            mainContentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
-            mainContentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
-            mainContentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+            body.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            body.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
+            body.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            body.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])
 
         update(state)
@@ -287,9 +281,8 @@ final class SetupWindowGeneralPane: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private let identityRow = NSStackView()
     private let requestStatusRow = NSStackView()
-    private let terminalRow = NSStackView()
+    let terminalRow = NSStackView()
     private let activationRow = NSStackView()
     private let hintLabel = makeSetupWindowWrappingLabel()
     private let previewColumn = NSStackView()
@@ -305,58 +298,36 @@ final class SetupWindowGeneralPane: NSView {
         updateTestResult(state)
         previewView.update(state.presentation.previews.general)
         previewCaption.stringValue = previewView.effectDescription
-        versionLabel.stringValue = state.appVersion
-    }
-
-    private func buildIdentityRow() {
-        identityIcon.image = NSApp.applicationIconImage
-        identityIcon.imageScaling = .scaleProportionallyUpOrDown
-        identityIcon.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            identityIcon.widthAnchor.constraint(equalToConstant: 34),
-            identityIcon.heightAnchor.constraint(equalToConstant: 34),
-        ])
-
-        let name = NSTextField(labelWithString: appDisplayName)
-        name.font = Theme.ui(15, .semibold)
-        name.textColor = Theme.text
-        versionLabel.font = Theme.ui(11)
-        versionLabel.textColor = Theme.dim
-        let titles = NSStackView(views: [name, versionLabel])
-        titles.orientation = .vertical
-        titles.alignment = .leading
-        titles.spacing = 2
-        identityRow.orientation = .horizontal
-        identityRow.alignment = .centerY
-        identityRow.spacing = 10
-        identityRow.addArrangedSubview(identityIcon)
-        identityRow.addArrangedSubview(titles)
+        versionLabel.stringValue = "\(appDisplayName) \(state.appVersion)"
+        if generalHelpPopover.isShown { sizeGeneralHelp() }
     }
 
     private func buildRequestStatusRow() {
-        requestStatusLabel.font = Theme.ui(12, .medium)
-        requestStatusLabel.textColor = Theme.text
-        connectionDetailsButton.title = localized("app.setup.general.connectionDetails")
-        connectionDetailsButton.bezelStyle = .rounded
-        connectionDetailsButton.target = self
-        connectionDetailsButton.action = #selector(presentConnectionDetails(_:))
-        connectionDetailsButton.identifier = setupWindowControlRole(#selector(presentConnectionDetails(_:)))
+        requestStatusLabel.font = Theme.ui(11)
+        requestStatusLabel.textColor = Theme.dim
+        helpButton.title = localized("app.setup.general.help")
+        helpButton.isBordered = false
+        helpButton.attributedTitle = NSAttributedString(
+            string: helpButton.title,
+            attributes: [.font: Theme.ui(11), .foregroundColor: Theme.dim,
+                         .underlineStyle: NSUnderlineStyle.single.rawValue]
+        )
+        helpButton.target = self
+        helpButton.action = #selector(presentGeneralHelp(_:))
+        helpButton.identifier = setupWindowControlRole(#selector(presentGeneralHelp(_:)))
 
-        let spacer = NSView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        helpButton.setContentHuggingPriority(.required, for: .horizontal)
+        helpButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         requestStatusRow.orientation = .horizontal
+        requestStatusRow.distribution = .fill
         requestStatusRow.alignment = .centerY
         requestStatusRow.spacing = 8
-        requestStatusRow.addArrangedSubview(requestDot)
         requestStatusRow.addArrangedSubview(requestStatusLabel)
-        requestStatusRow.addArrangedSubview(spacer)
-        requestStatusRow.addArrangedSubview(connectionDetailsButton)
+        requestStatusRow.addArrangedSubview(helpButton)
     }
 
     private func buildTerminalRow() {
-        let title = NSTextField(labelWithString: localized("app.setup.general.terminal.title"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.general.terminal.title"))
         title.setContentCompressionResistancePriority(.required, for: .horizontal)
         terminalPopup.target = actionTarget
         terminalPopup.action = selectors[.terminalChanged]
@@ -366,8 +337,6 @@ final class SetupWindowGeneralPane: NSView {
             terminalPopup.addItem(withTitle: terminal.displayName)
             terminalPopup.lastItem?.representedObject = terminal.rawValue
         }
-        terminalStatusLabel.font = Theme.ui(11)
-        terminalStatusLabel.lineBreakMode = .byTruncatingTail
         terminalTestButton.title = localized("app.setup.general.terminalTest.title")
         terminalTestButton.bezelStyle = .rounded
         terminalTestButton.identifier = setupWindowControlRole(selectors[.testTerminal]!)
@@ -375,43 +344,34 @@ final class SetupWindowGeneralPane: NSView {
         terminalTestResultLabel.textColor = Theme.dim
         terminalTestResultStatusRow.isHidden = true
 
-        let indent = NSView()
-        indent.translatesAutoresizingMaskIntoConstraints = false
-        let status = NSStackView(views: [indent, terminalDot, terminalStatusLabel])
-        status.orientation = .horizontal
-        status.alignment = .centerY
-        status.spacing = 5
-        let controls = NSStackView(views: [title, terminalPopup, terminalTestButton])
+        let controls = NSStackView(views: [terminalPopup, terminalTestButton])
         controls.orientation = .horizontal
         controls.alignment = .centerY
         controls.spacing = 7
         terminalRow.orientation = .vertical
         terminalRow.alignment = .leading
-        terminalRow.spacing = 4
+        terminalRow.spacing = 5
+        terminalRow.addArrangedSubview(title)
         terminalRow.addArrangedSubview(controls)
-        terminalRow.addArrangedSubview(status)
-        // The state sits on its own line under the popup: title, popup, state and button on one
-        // row overflowed the 390-point column in English and Japanese.
-        indent.widthAnchor.constraint(equalTo: title.widthAnchor, constant: 6).isActive = true
+        terminalRow.addArrangedSubview(terminalTestResultStatusRow)
     }
 
     private func buildActivationRow() {
-        let title = NSTextField(labelWithString: localized("app.setup.general.afterAction.title"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.general.afterAction.title"))
         activationSegment.setLabel(localized("app.setup.general.afterAction.terminal"), forSegment: 0)
         activationSegment.setLabel(localized("app.setup.general.afterAction.current"), forSegment: 1)
         activationSegment.segmentStyle = .rounded
         activationSegment.identifier = setupWindowControlRole(selectors[.tabActivationChanged]!)
         activationSegment.setAccessibilityLabel(localized("app.setup.general.afterAction.title"))
-        activationRow.orientation = .horizontal
-        activationRow.alignment = .centerY
-        activationRow.spacing = 10
+        activationRow.orientation = .vertical
+        activationRow.alignment = .leading
+        activationRow.spacing = 5
         activationRow.addArrangedSubview(title)
         activationRow.addArrangedSubview(activationSegment)
         hintLabel.font = Theme.ui(11)
         hintLabel.textColor = Theme.dim
-        hintLabel.maximumNumberOfLines = 2
+        hintLabel.maximumNumberOfLines = 0
+        activationRow.addArrangedSubview(hintLabel)
     }
 
     private func buildLanguageAndActions() {
@@ -430,41 +390,31 @@ final class SetupWindowGeneralPane: NSView {
         languageRestartButton.identifier = setupWindowControlRole(selectors[.restartForLanguage]!)
         languageNoteLabel.font = Theme.ui(11)
         languageNoteLabel.textColor = Theme.dim
-        languageNoteLabel.maximumNumberOfLines = 2
-        previewCaption.maximumNumberOfLines = 4
 
-        optionsButton.title = localized("app.setup.general.editGitHubButton")
-        optionsButton.bezelStyle = .rounded
-        optionsButton.identifier = setupWindowControlRole(selectors[.openOptionsPage]!)
         guideButton.title = localized("app.button.showSetupGuide")
         guideButton.bezelStyle = .rounded
         guideButton.identifier = setupWindowControlRole(selectors[.reshowInstall]!)
 
-        let languageTitle = NSTextField(labelWithString: localized("app.card.language.title"))
-        languageTitle.font = Theme.ui(12, .medium)
-        languageTitle.textColor = Theme.text
-        let languageChoice = NSStackView(views: [languageTitle, languagePopup])
-        languageChoice.orientation = .horizontal
-        languageChoice.alignment = .centerY
-        languageChoice.spacing = 8
-        let restartRow = NSStackView(views: [languageNoteLabel, languageRestartButton])
+        let languageTitle = setupControlTitle(localized("app.card.language.title"))
+        let restartRow = NSStackView(views: [languageStatusRow, languageRestartButton])
         restartRow.orientation = .horizontal
         restartRow.alignment = .centerY
         restartRow.spacing = 8
-        let utilityRow = NSStackView(views: [optionsButton, guideButton])
-        utilityRow.orientation = .horizontal
-        utilityRow.alignment = .centerY
-        utilityRow.spacing = 7
+        restartRow.distribution = .fill
+        languageRestartButton.setContentHuggingPriority(.required, for: .horizontal)
+        languageRestartButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         languageSection.orientation = .vertical
         languageSection.alignment = .leading
         languageSection.spacing = 7
-        languageSection.addArrangedSubview(languageChoice)
+        languageSection.addArrangedSubview(languageTitle)
+        languageSection.addArrangedSubview(languagePopup)
         languageSection.addArrangedSubview(restartRow)
-        languageSection.addArrangedSubview(utilityRow)
+        restartRow.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
     }
 
     private func buildConnectionPopover() {
-        connectionDetailsPopover.behavior = .transient
+        generalHelpPopover.behavior = .transient
+        generalHelpPopover.delegate = self
         let controller = NSViewController()
         let content = NSStackView()
         content.orientation = .vertical
@@ -472,13 +422,9 @@ final class SetupWindowGeneralPane: NSView {
         content.spacing = 10
         content.translatesAutoresizingMaskIntoConstraints = false
 
-        let title = NSTextField(labelWithString: localized("app.setup.general.connectionDetails"))
+        let title = NSTextField(labelWithString: localized("app.setup.general.help"))
         title.font = Theme.ui(14, .semibold)
         title.textColor = Theme.text
-        let chromeHeader = NSStackView(views: [popoverRequestDot, NSTextField(labelWithString: localized("app.setup.general.connection.chrome"))])
-        chromeHeader.orientation = .horizontal
-        chromeHeader.alignment = .centerY
-        chromeHeader.spacing = 7
         extensionStatusExplanation.font = Theme.ui(11)
         extensionStatusExplanation.textColor = Theme.dim
         extensionStatusExplanation.maximumNumberOfLines = 0
@@ -500,7 +446,10 @@ final class SetupWindowGeneralPane: NSView {
         cmuxActionsRow.addArrangedSubview(cmuxRefresh)
 
         content.addArrangedSubview(title)
-        content.addArrangedSubview(chromeHeader)
+        versionLabel.font = Theme.ui(11)
+        versionLabel.textColor = Theme.dim
+        content.addArrangedSubview(versionLabel)
+        content.addArrangedSubview(guideButton)
         content.addArrangedSubview(extensionStatusExplanation)
         content.addArrangedSubview(nativeHostDetailRow)
         content.addArrangedSubview(appSocketDetailRow)
@@ -517,6 +466,12 @@ final class SetupWindowGeneralPane: NSView {
         content.addArrangedSubview(cmuxActionsRow)
         content.addArrangedSubview(rexRefreshButton)
 
+        content.addArrangedSubview(helpInputHint)
+        helpInputHint.font = Theme.ui(11)
+        helpInputHint.textColor = Theme.dim
+        helpInputHint.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        extensionStatusExplanation.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 356, height: 370))
         root.addSubview(content)
         NSLayoutConstraint.activate([
@@ -527,8 +482,8 @@ final class SetupWindowGeneralPane: NSView {
             content.widthAnchor.constraint(equalToConstant: 326),
         ])
         controller.view = root
-        connectionDetailsPopover.contentViewController = controller
-        connectionDetailsPopover.contentSize = NSSize(width: 356, height: 370)
+        generalHelpPopover.contentViewController = controller
+        generalHelpPopover.contentSize = NSSize(width: 356, height: 370)
     }
 
     private func generalButton(
@@ -545,15 +500,11 @@ final class SetupWindowGeneralPane: NSView {
     private func updateRequestStatus(_ state: SetupWindowGeneralPaneState) {
         switch state.presentation.connectionSentence {
         case .waitingForFirstRequest:
-            requestDot.update(tone: .warning)
             requestStatusLabel.stringValue = localized("app.setup.general.request.waiting")
-            extensionStatusExplanation.stringValue = localized("app.setup.general.connection.chrome.waiting")
         case .requestRecorded:
-            requestDot.update(tone: .success)
             requestStatusLabel.stringValue = localized("app.setup.general.request.recorded", state.requestRelativeTime ?? "")
-            extensionStatusExplanation.stringValue = localized("app.setup.general.connection.chrome.recorded", state.requestRelativeTime ?? "")
         }
-        optionsButton.isHidden = !Self.hasRequestRecord(state.presentation)
+        extensionStatusExplanation.stringValue = requestStatusLabel.stringValue
     }
 
     private func updateTerminalControls(_ state: SetupWindowGeneralPaneState) {
@@ -572,15 +523,12 @@ final class SetupWindowGeneralPane: NSView {
         if let index = Terminal.allCases.firstIndex(of: state.terminal) {
             terminalPopup.selectItem(at: index)
         }
-        terminalStatusLabel.stringValue = state.terminalStatus.text
-        terminalDot.update(tone: state.terminalStatus.tone)
-        if state.terminal == .warp {
-            hintLabel.stringValue = localized("app.setup.general.hint.warp")
-        } else if state.terminal.cmuxChannel == nil {
-            hintLabel.stringValue = localized("app.setup.general.hint.tabs")
-        } else {
-            hintLabel.stringValue = localized("app.setup.general.hint.workspace")
-        }
+        terminalTestButton.title = localized(state.terminal.cmuxChannel == nil
+            ? "app.setup.general.terminalTest.title" : "app.setup.general.terminalTest.workspaceTitle")
+        hintLabel.isHidden = state.terminal != .warp
+        helpInputHint.stringValue = localized(state.terminal.cmuxChannel == nil
+            ? "app.setup.general.hint.tabs" : "app.setup.general.hint.workspace")
+        hintLabel.stringValue = state.terminal == .warp ? localized("app.setup.general.hint.warp") : ""
     }
 
     private func updateActivation(_ state: SetupWindowGeneralPaneState) {
@@ -592,6 +540,7 @@ final class SetupWindowGeneralPane: NSView {
             activationSegment.selectedSegment = state.savedTabActivation == .background ? 1 : 0
             activationSegment.isEnabled = true
         }
+        activationSegment.setAccessibilityHelp(state.terminal == .warp ? hintLabel.stringValue : nil)
         styleSetupSegments(activationSegment)
         activationSegment.setAccessibilityValue(
             activationSegment.label(forSegment: activationSegment.selectedSegment)
@@ -607,6 +556,14 @@ final class SetupWindowGeneralPane: NSView {
         ))
         languageNoteLabel.stringValue = state.languageChange.message ?? ""
         let showRestart = state.languageChange != .unchanged
+        let tone: SetupWindowGeneralStatusTone = switch state.languageChange {
+        case .changed, .restartBlocked: .warning
+        case .restartFailed: .error
+        default: .neutral
+        }
+        languageStatusRow.showStatus(tone)
+        languageNoteLabel.textColor = tone == .neutral ? Theme.dim : tone.color
+        languageStatusRow.isHidden = !showRestart
         languageNoteLabel.isHidden = !showRestart
         languageRestartButton.isHidden = !showRestart
     }
@@ -643,8 +600,7 @@ final class SetupWindowGeneralPane: NSView {
             }
             toolDetailRows[name]?.update(status)
         }
-        let requestRecorded = Self.hasRequestRecord(state.presentation)
-        popoverRequestDot.update(tone: requestRecorded ? .success : .warning)
+        guideButton.isHidden = state.presentation.showsFirstInstallChecklist
         cmuxActionsRow.isHidden = state.terminal.cmuxChannel == nil
         rexRefreshButton.isHidden = state.terminal != .rex
     }
@@ -682,24 +638,27 @@ final class SetupWindowGeneralPane: NSView {
         }
     }
 
-    func sizeConnectionDetails() {
-        guard let root = connectionDetailsPopover.contentViewController?.view else { return }
+    func sizeGeneralHelp() {
+        guard let root = generalHelpPopover.contentViewController?.view else { return }
         root.setFrameSize(NSSize(width: 356, height: root.frame.height))
         root.layoutSubtreeIfNeeded()
         root.layoutSubtreeIfNeeded()
-        connectionDetailsPopover.contentSize = NSSize(width: 356, height: root.fittingSize.height)
-        root.setFrameSize(connectionDetailsPopover.contentSize)
+        generalHelpPopover.contentSize = NSSize(width: 356, height: root.fittingSize.height)
+        root.setFrameSize(generalHelpPopover.contentSize)
         root.layoutSubtreeIfNeeded()
     }
 
-    @objc private func presentConnectionDetails(_ sender: NSButton) {
-        sizeConnectionDetails()
-        connectionDetailsPopover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+    @objc private func presentGeneralHelp(_ sender: NSButton) {
+        showHelp()
     }
 
-    private static func hasRequestRecord(_ presentation: SetupWindowPresentation) -> Bool {
-        if case .requestRecorded = presentation.connectionSentence { return true }
-        return false
+    func showHelp() {
+        sizeGeneralHelp()
+        generalHelpPopover.show(relativeTo: helpButton.bounds, of: helpButton, preferredEdge: .maxY)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        if !isHidden { window?.makeFirstResponder(helpButton) }
     }
 
     private static let languageMenuTitles = [
@@ -715,6 +674,7 @@ private final class SetupWindowGeneralPopoverRow: NSStackView {
     let titleLabel: NSTextField
     private let dot = SetupStatusGlyph(frame: .zero)
     private let valueLabel = makeSetupWindowWrappingLabel()
+    var valueColorForTesting: CGColor? { dot.tone.color.cgColor }
     var valueTextForTesting: String { valueLabel.stringValue }
     var statusDotForTesting: NSView { dot }
     var statusDotIsAccessibilityElementForTesting: Bool { dot.isAccessibilityElementForTesting }

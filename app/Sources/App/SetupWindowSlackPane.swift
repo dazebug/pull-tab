@@ -1,22 +1,35 @@
 import AppKit
 import Core
 
-enum SetupWindowSlackValidationNotice {
-    case workDirectory(String)
-    case instruction(String)
+struct SetupWindowSlackField {
+    let raw: String
+    let value: String?
+    let notice: String
+
+    init(_ raw: String, validate: (String) throws -> String) {
+        self.raw = raw
+        do {
+            value = try validate(raw)
+            notice = ""
+        } catch {
+            value = nil
+            notice = slackThreadRequestErrorMessage(error)
+        }
+    }
 }
 
 struct SetupWindowSlackPaneState {
-    let presentation: SetupWindowPresentation
-    let storedWorkDirectory: String
-    let storedInstruction: String
-    let validationNotice: SetupWindowSlackValidationNotice?
+    let workDirectory: SetupWindowSlackField
+    let instruction: SetupWindowSlackField
     let hotKeyDisplayString: String?
-    let isRecordingHotKey: Bool
+    var isRecordingHotKey: Bool
     let needsModifierWarning: Bool
     let registrationFailureStatus: Int32?
     let loginItemStatus: LoginItemStatus
     let loginItemFailureMessage: String?
+    var claudeIsExecutable = true
+
+    var canRecordHotKey: Bool { workDirectory.value != nil || hotKeyDisplayString != nil }
 }
 
 enum SetupWindowSlackAction: CaseIterable, Hashable {
@@ -27,18 +40,9 @@ enum SetupWindowSlackAction: CaseIterable, Hashable {
     case slackLoginItemToggled
 }
 
-func setupWindowSlackPreviewCaption(_ sentence: SetupWindowEffectSentence) -> String {
-    switch sentence {
-    case .slackClaudeInWorkingFolder:
-        return localized("app.setup.preview.slack.caption")
-    case .general, .githubRowsOpenNewTabs, .githubRowsOpenPanesInNewTab, .githubCmuxBatch:
-        preconditionFailure("the Slack pane received a non-Slack effect sentence")
-    }
-}
-
 final class SetupWindowSlackPane: NSView {
     let workDirectoryField = NSTextField(string: "")
-    let chooseWorkDirectoryButton = NSButton(title: "", target: nil, action: nil)
+    let chooseWorkDirectoryButton = SetupPrimaryButton(title: "", target: nil, action: nil)
     let workDirectoryValidationStatusRow = SetupStatusRow()
     var workDirectoryValidationLabel: SetupWindowWrappingLabel { workDirectoryValidationStatusRow.label }
     let instructionField = NSTextField(string: "")
@@ -52,15 +56,26 @@ final class SetupWindowSlackPane: NSView {
     let loginItemFeedbackRow = SetupStatusRow()
     var loginItemStatusLabel: SetupWindowWrappingLabel { loginItemFeedbackRow.label }
     let previewTitleLabel = makeSetupWindowWrappingLabel()
-    let previewView: SetupWindowPreviewView
+    let previewView = NSStackView()
+    let previewFolder = makeSetupWindowWrappingLabel()
+    private var previewCard: NSStackView!
+    private let previewWarning = SetupStatusRow()
+    let previewInstruction = makeSetupWindowWrappingLabel()
+    let previewLink = makeSetupWindowWrappingLabel("https://example.slack.com/archives/C0123456789/p1766000000000000")
+    let shortcutBadge = NSTextField(labelWithString: "")
+    private let shortcutCap = NSStackView()
+    private let shortcutDisabledHint = makeSetupWindowWrappingLabel()
+    var panePrimaryAction: SetupPrimaryButton? {
+        workDirectoryField.stringValue.isEmpty ? chooseWorkDirectoryButton : nil
+    }
     let previewCaptionLabel = makeSetupWindowWrappingLabel()
 
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowSlackAction: Selector]
     private let contentStack = NSStackView()
     private let leftColumn = NSStackView()
-    private let workDirectorySection = NSStackView()
-    private let instructionSection = NSStackView()
+    let workDirectorySection = NSStackView()
+    let instructionSection = NSStackView()
     private let hotKeySection = NSStackView()
     private let loginItemSection = NSStackView()
     private let previewColumn = NSStackView()
@@ -77,7 +92,7 @@ final class SetupWindowSlackPane: NSView {
     var leftColumnForTesting: NSStackView { leftColumn }
     var wrappingStatusLabelsForTesting: [NSTextField] {
         [workDirectoryValidationLabel, instructionValidationLabel, hotKeyStatusLabel,
-         loginItemStatusLabel, previewTitleLabel, previewCaptionLabel]
+         loginItemStatusLabel, previewTitleLabel, previewCaptionLabel, previewWarning.label, previewFolder, previewInstruction, previewLink]
     }
 
     var actionControlsForTesting: [(NSControl, SetupWindowSlackAction, String?)] {
@@ -91,10 +106,13 @@ final class SetupWindowSlackPane: NSView {
         ]
     }
 
+    private let loginShellPathProvider: () -> String
+
     init(
         state: SetupWindowSlackPaneState,
         target: AnyObject,
-        selectors: [SetupWindowSlackAction: Selector]
+        selectors: [SetupWindowSlackAction: Selector],
+        loginShellPathProvider: @escaping () -> String
     ) {
         precondition(
             SetupWindowSlackAction.allCases.allSatisfy { selectors[$0] != nil },
@@ -102,11 +120,11 @@ final class SetupWindowSlackPane: NSView {
         )
         actionTarget = target
         self.selectors = selectors
-        previewView = SetupWindowPreviewView(slackModel: state.presentation.previews.slack)
+        self.loginShellPathProvider = loginShellPathProvider
 
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 720).isActive = true
+        widthAnchor.constraint(equalToConstant: SetupWindowGeometry.windowWidth).isActive = true
 
         buildWorkDirectorySection()
         buildInstructionSection()
@@ -119,38 +137,48 @@ final class SetupWindowSlackPane: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func update(_ state: SetupWindowSlackPaneState) {
+    func update(_ state: SetupWindowSlackPaneState, revealInstruction: Bool = false) {
         updateDraft(
             workDirectoryField,
-            storedValue: state.storedWorkDirectory,
+            storedValue: state.workDirectory.raw,
             drawnValue: &drawnWorkDirectory
         )
         updateDraft(
             instructionField,
-            storedValue: state.storedInstruction,
+            storedValue: state.instruction.raw,
             drawnValue: &drawnInstruction
         )
 
-        workDirectoryValidationLabel.stringValue = ""
-        instructionValidationLabel.stringValue = ""
-        workDirectoryValidationStatusRow.isHidden = true
-        instructionValidationStatusRow.isHidden = true
-        switch state.validationNotice {
-        case .workDirectory(let message):
-            workDirectoryValidationLabel.stringValue = message
-            workDirectoryValidationStatusRow.isHidden = message.isEmpty
-        case .instruction(let message):
-            instructionValidationLabel.stringValue = message
-            instructionValidationStatusRow.isHidden = message.isEmpty
-        case nil:
-            break
-        }
+        workDirectoryValidationLabel.stringValue = state.workDirectory.notice
+        instructionValidationLabel.stringValue = state.instruction.notice
+        workDirectoryValidationStatusRow.isHidden = state.workDirectory.notice.isEmpty
+            || (state.workDirectory.raw.isEmpty && state.hotKeyDisplayString == nil)
+        instructionValidationStatusRow.isHidden = state.instruction.notice.isEmpty
 
         updateHotKey(state)
         updateLoginItem(state)
+        instructionSection.isHidden = !revealInstruction && !isEditing(instructionField)
+            && state.workDirectory.raw.isEmpty && state.instruction.raw.isEmpty
+        loginItemSection.isHidden = state.hotKeyDisplayString == nil && state.loginItemStatus == .disabled
+            && state.loginItemFailureMessage?.isEmpty != false
+        let folder = state.workDirectory.value
+        previewFolder.stringValue = folder.map { localized("app.setup.preview.slack.folder", $0) } ?? ""
+        previewFolder.isHidden = folder == nil
+        let message = state.instruction.value
+        let hasFieldError = !workDirectoryValidationStatusRow.isHidden || !instructionValidationStatusRow.isHidden
+        let cannotAppend: Bool
+        if let folder, let message {
+            let request = slackThreadRequest(link: previewLink.stringValue, workDirectory: folder, instruction: message)
+            cannotAppend = appendedClaudeOpeningMessage(request, loginShell: loginShellPathProvider(),
+                                                       claudeIsExecutable: state.claudeIsExecutable) == nil
+        } else {
+            cannotAppend = false
+        }
+        previewWarning.isHidden = !cannotAppend
+        previewCard.isHidden = hasFieldError || cannotAppend
+        previewInstruction.stringValue = message ?? ""
+        previewInstruction.isHidden = message?.isEmpty != false
 
-        let preview = state.presentation.previews.slack
-        previewView.update(slackModel: preview)
         if let hotKeyDisplayString = state.hotKeyDisplayString {
             previewTitleLabel.stringValue = localized(
                 "app.setup.preview.slack.title.withHotKey",
@@ -159,7 +187,7 @@ final class SetupWindowSlackPane: NSView {
         } else {
             previewTitleLabel.stringValue = localized("app.setup.preview.slack.title.withoutHotKey")
         }
-        previewCaptionLabel.stringValue = setupWindowSlackPreviewCaption(preview.effectSentence)
+        previewCaptionLabel.stringValue = localized("app.setup.preview.slack.caption")
     }
 
     private func updateDraft(_ field: NSTextField, storedValue: String, drawnValue: inout String?) {
@@ -178,14 +206,16 @@ final class SetupWindowSlackPane: NSView {
     }
 
     private func updateHotKey(_ state: SetupWindowSlackPaneState) {
-        if state.isRecordingHotKey {
-            hotKeyButton.title = localized("app.slack.hotKey.recording")
-        } else if let hotKeyDisplayString = state.hotKeyDisplayString {
-            hotKeyButton.title = hotKeyDisplayString
-        } else {
-            hotKeyButton.title = localized("app.slack.hotKey.set")
-        }
-        clearHotKeyButton.isHidden = state.isRecordingHotKey || state.hotKeyDisplayString == nil
+        let hasShortcut = state.hotKeyDisplayString != nil
+
+        hotKeyButton.title = state.isRecordingHotKey ? localized("app.slack.hotKey.recording")
+            : hasShortcut ? localized("app.slack.hotKey.change") : localized("app.slack.hotKey.set")
+        hotKeyButton.isEnabled = state.isRecordingHotKey || state.canRecordHotKey
+        shortcutDisabledHint.isHidden = hotKeyButton.isEnabled
+        hotKeyButton.setAccessibilityHelp(shortcutDisabledHint.isHidden ? nil : shortcutDisabledHint.stringValue)
+        shortcutBadge.stringValue = state.hotKeyDisplayString ?? ""
+        shortcutCap.isHidden = !hasShortcut
+        clearHotKeyButton.isHidden = state.isRecordingHotKey || !hasShortcut
 
         if state.isRecordingHotKey, state.needsModifierWarning {
             hotKeyStatusLabel.stringValue = localized("app.slack.hotKey.needsModifier")
@@ -222,9 +252,7 @@ final class SetupWindowSlackPane: NSView {
     }
 
     private func buildWorkDirectorySection() {
-        let title = NSTextField(labelWithString: localized("app.setup.slack.workDirectory.label"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.slack.workDirectory.label"))
         workDirectoryField.font = Theme.mono(11.5)
         workDirectoryField.placeholderString = localized("app.slack.workDirectory.placeholder")
         workDirectoryField.target = actionTarget
@@ -234,10 +262,11 @@ final class SetupWindowSlackPane: NSView {
             selectors[.slackThreadSettingsEdited]!, "workDirectory"
         )
         workDirectoryField.cell?.sendsActionOnEndEditing = true
-        workDirectoryField.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        workDirectoryField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         chooseWorkDirectoryButton.title = localized("app.button.chooseFolder")
         chooseWorkDirectoryButton.bezelStyle = .rounded
+        chooseWorkDirectoryButton.setContentHuggingPriority(.required, for: .horizontal)
         chooseWorkDirectoryButton.target = actionTarget
         chooseWorkDirectoryButton.action = selectors[.chooseSlackWorkDirectory]
         chooseWorkDirectoryButton.identifier = setupWindowControlRole(
@@ -252,23 +281,20 @@ final class SetupWindowSlackPane: NSView {
         workDirectoryValidationLabel.font = Theme.ui(11)
         workDirectoryValidationLabel.textColor = Theme.err
         workDirectoryValidationStatusRow.showStatus(.error)
-        workDirectoryValidationLabel.maximumNumberOfLines = 2
         workDirectoryValidationStatusRow.isHidden = true
         workDirectorySection.orientation = .vertical
         workDirectorySection.alignment = .leading
         workDirectorySection.spacing = 6
         workDirectorySection.addArrangedSubview(title)
         workDirectorySection.addArrangedSubview(row)
+        row.widthAnchor.constraint(equalTo: workDirectorySection.widthAnchor).isActive = true
         workDirectorySection.addArrangedSubview(workDirectoryValidationStatusRow)
         workDirectoryValidationStatusRow.widthAnchor.constraint(lessThanOrEqualTo: workDirectorySection.widthAnchor).isActive = true
     }
 
     private func buildInstructionSection() {
-        let title = NSTextField(labelWithString: localized("app.setup.slack.instruction.label"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.setup.slack.instruction.label"))
         instructionField.font = Theme.mono(11.5)
-        instructionField.placeholderString = localized("app.slack.instruction.help")
         instructionField.target = actionTarget
         instructionField.action = selectors[.slackThreadSettingsEdited]
         instructionField.delegate = actionTarget as? NSTextFieldDelegate
@@ -276,25 +302,27 @@ final class SetupWindowSlackPane: NSView {
             selectors[.slackThreadSettingsEdited]!, "instruction"
         )
         instructionField.cell?.sendsActionOnEndEditing = true
-        instructionField.widthAnchor.constraint(equalToConstant: 374).isActive = true
         instructionValidationLabel.font = Theme.ui(11)
         instructionValidationLabel.textColor = Theme.err
         instructionValidationStatusRow.showStatus(.error)
-        instructionValidationLabel.maximumNumberOfLines = 2
         instructionValidationStatusRow.isHidden = true
         instructionSection.orientation = .vertical
         instructionSection.alignment = .leading
         instructionSection.spacing = 6
         instructionSection.addArrangedSubview(title)
         instructionSection.addArrangedSubview(instructionField)
+        instructionField.widthAnchor.constraint(equalTo: instructionSection.widthAnchor).isActive = true
+        let hint = makeSetupWindowWrappingLabel(localized("app.slack.instruction.help"))
+        hint.font = Theme.ui(11)
+        hint.textColor = Theme.dim
+        instructionSection.addArrangedSubview(hint)
+        hint.widthAnchor.constraint(lessThanOrEqualTo: instructionSection.widthAnchor).isActive = true
         instructionSection.addArrangedSubview(instructionValidationStatusRow)
         instructionValidationStatusRow.widthAnchor.constraint(lessThanOrEqualTo: instructionSection.widthAnchor).isActive = true
     }
 
     private func buildHotKeySection() {
-        let title = NSTextField(labelWithString: localized("app.slack.hotKey.label"))
-        title.font = Theme.ui(12, .medium)
-        title.textColor = Theme.text
+        let title = setupControlTitle(localized("app.slack.hotKey.label"))
 
         hotKeyButton.bezelStyle = .rounded
         hotKeyButton.target = actionTarget
@@ -307,17 +335,38 @@ final class SetupWindowSlackPane: NSView {
         clearHotKeyButton.action = selectors[.clearSlackHotKey]
         clearHotKeyButton.identifier = setupWindowControlRole(selectors[.clearSlackHotKey]!)
 
-        let row = NSStackView(views: [title, hotKeyButton, clearHotKeyButton])
+        shortcutBadge.font = Theme.ui(11, .medium)
+        shortcutBadge.textColor = Theme.text
+        shortcutCap.addArrangedSubview(shortcutBadge)
+        shortcutCap.edgeInsets = NSEdgeInsets(top: 3, left: 8, bottom: 4, right: 8)
+        styleSlackBox(shortcutCap, fill: Theme.chip, border: Theme.outline)
+        let bottomEdge = NSView()
+        bottomEdge.wantsLayer = true
+        bottomEdge.layer?.backgroundColor = Theme.outline.cgColor
+        bottomEdge.translatesAutoresizingMaskIntoConstraints = false
+        shortcutCap.addSubview(bottomEdge)
+        NSLayoutConstraint.activate([
+            bottomEdge.leadingAnchor.constraint(equalTo: shortcutCap.leadingAnchor, constant: 2),
+            bottomEdge.trailingAnchor.constraint(equalTo: shortcutCap.trailingAnchor, constant: -2),
+            bottomEdge.bottomAnchor.constraint(equalTo: shortcutCap.bottomAnchor, constant: -1),
+            bottomEdge.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        shortcutDisabledHint.stringValue = localized("app.slack.hotKey.needsFolder")
+        shortcutDisabledHint.font = Theme.ui(11)
+        shortcutDisabledHint.textColor = Theme.dim
+        let row = NSStackView(views: [shortcutCap, hotKeyButton, clearHotKeyButton])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 8
         hotKeyStatusLabel.font = Theme.ui(11)
-        hotKeyStatusLabel.maximumNumberOfLines = 2
         hotKeyFeedbackRow.isHidden = true
         hotKeySection.orientation = .vertical
         hotKeySection.alignment = .leading
         hotKeySection.spacing = 6
+        hotKeySection.addArrangedSubview(title)
         hotKeySection.addArrangedSubview(row)
+        hotKeySection.addArrangedSubview(shortcutDisabledHint)
+        shortcutDisabledHint.widthAnchor.constraint(lessThanOrEqualTo: hotKeySection.widthAnchor).isActive = true
         hotKeySection.addArrangedSubview(hotKeyFeedbackRow)
         hotKeyFeedbackRow.widthAnchor.constraint(lessThanOrEqualTo: hotKeySection.widthAnchor).isActive = true
     }
@@ -328,9 +377,8 @@ final class SetupWindowSlackPane: NSView {
         loginItemCheckbox.action = selectors[.slackLoginItemToggled]
         loginItemCheckbox.identifier = setupWindowControlRole(selectors[.slackLoginItemToggled]!)
 
-        let hint = makeSetupWindowWrappingLabel(localized("app.slack.loginItem.help"))
-        hint.font = Theme.ui(10.5)
-        hint.textColor = Theme.dim
+        loginItemCheckbox.toolTip = localized("app.slack.loginItem.help")
+        loginItemCheckbox.setAccessibilityHelp(loginItemCheckbox.toolTip)
         loginItemStatusLabel.font = Theme.ui(11)
         loginItemFeedbackRow.isHidden = true
         loginItemSection.orientation = .vertical
@@ -339,33 +387,66 @@ final class SetupWindowSlackPane: NSView {
         loginItemSection.addArrangedSubview(loginItemCheckbox)
         loginItemSection.addArrangedSubview(loginItemFeedbackRow)
         loginItemFeedbackRow.widthAnchor.constraint(lessThanOrEqualTo: loginItemSection.widthAnchor).isActive = true
-        loginItemSection.addArrangedSubview(hint)
     }
 
     private func buildPreviewColumn() {
-        previewTitleLabel.font = Theme.ui(11, .semibold)
-        previewTitleLabel.textColor = Theme.dim
-        previewTitleLabel.maximumNumberOfLines = 2
-        previewView.heightAnchor.constraint(equalToConstant: 236).isActive = true
-        previewCaptionLabel.font = Theme.ui(10)
-        previewCaptionLabel.textColor = Theme.dim
-        previewCaptionLabel.maximumNumberOfLines = 4
-        previewColumn.orientation = .vertical
-        previewColumn.alignment = .leading
-        previewColumn.spacing = 8
-        previewColumn.addArrangedSubview(previewTitleLabel)
-        previewColumn.addArrangedSubview(previewView)
-        previewColumn.addArrangedSubview(previewCaptionLabel)
+        let heading = makeSetupWindowWrappingLabel(localized("app.setup.preview.slack.firstMessage"))
+        for label in [heading, previewFolder, previewLink, previewInstruction] {
+            label.font = Theme.ui(11)
+            label.textColor = Theme.dim
+        }
+        previewFolder.lineBreakMode = .byCharWrapping
+        previewLink.font = Theme.mono(11)
+        previewLink.lineBreakMode = .byCharWrapping
+        previewInstruction.textColor = Theme.text
+        previewInstruction.lineBreakMode = .byCharWrapping
+        let message = NSStackView(views: [heading, previewLink, previewInstruction])
+        message.orientation = .vertical
+        message.alignment = .leading
+        message.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        styleSlackBox(message, fill: Theme.chip, border: Theme.border)
+
+        previewView.orientation = .vertical
+        previewView.alignment = .leading
+        previewView.spacing = 8
+        previewView.addArrangedSubview(previewFolder)
+        previewView.addArrangedSubview(message)
+        for label in message.arrangedSubviews {
+            label.widthAnchor.constraint(equalTo: message.widthAnchor, constant: -20).isActive = true
+        }
+        for row in previewView.arrangedSubviews {
+            row.widthAnchor.constraint(equalTo: previewView.widthAnchor).isActive = true
+        }
+        previewCard = buildSetupPreviewCard(in: previewColumn, title: previewTitleLabel, body: previewView, caption: previewCaptionLabel)
+        previewWarning.label.font = Theme.ui(11)
+        previewWarning.label.textColor = Theme.warn
+        previewWarning.label.stringValue = localized("app.slack.error.appendedPromptUnavailable")
+        previewWarning.showStatus(.warning)
+        previewColumn.insertArrangedSubview(previewWarning, at: 1)
+        previewWarning.widthAnchor.constraint(equalTo: previewColumn.widthAnchor).isActive = true
+    }
+
+    private func styleSlackBox(_ view: NSView, fill: NSColor, border: NSColor) {
+        view.wantsLayer = true
+        view.layer?.backgroundColor = fill.cgColor
+        view.layer?.borderColor = border.cgColor
+        view.layer?.borderWidth = 1
+        view.layer?.cornerRadius = 6
     }
 
     private func buildLayout() {
+        let intro = makeSetupWindowWrappingLabel(localized("app.setup.slack.intro"))
+        intro.font = Theme.ui(12)
+        intro.textColor = Theme.text
         for view in [
+            intro,
             workDirectorySection,
-            instructionSection,
             hotKeySection,
+            instructionSection,
             loginItemSection,
         ] {
             leftColumn.addArrangedSubview(view)
+            view.widthAnchor.constraint(equalTo: leftColumn.widthAnchor).isActive = true
         }
         leftColumn.orientation = .vertical
         leftColumn.alignment = .leading
@@ -373,12 +454,12 @@ final class SetupWindowSlackPane: NSView {
         leftColumn.spacing = 15
         leftColumn.translatesAutoresizingMaskIntoConstraints = false
         leftColumn.setHuggingPriority(.required, for: .vertical)
-        leftColumn.widthAnchor.constraint(equalToConstant: 390).isActive = true
+        leftColumn.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
 
         contentStack.orientation = .horizontal
         contentStack.alignment = .top
         contentStack.distribution = .fill
-        contentStack.spacing = 14
+        contentStack.spacing = SetupWindowGeometry.columnGap
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         // Hug below the sections' own 250 so a column shorter than the preview keeps its height;
         // at a tie AppKit stretched the first section instead.
@@ -387,12 +468,10 @@ final class SetupWindowSlackPane: NSView {
         contentStack.addArrangedSubview(previewColumn)
         addSubview(contentStack)
         NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
+            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
+            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
             contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            previewColumn.widthAnchor.constraint(equalToConstant: 280),
-            previewView.widthAnchor.constraint(equalTo: previewColumn.widthAnchor),
         ])
     }
 
