@@ -666,32 +666,11 @@ function invalidateButtons(kind) {
   buttonRevisions.set(kind, buttonRevision(kind) + 1);
 }
 
-function moveNoteSlots(kind, { oldValue, newValue }) {
-  const { defaults } = BUTTON_KINDS[kind];
-  const fingerprints = value => new Set(readStoredButtons(value, defaults).map(buttonFingerprint));
-  const before = fingerprints(oldValue);
-  const after = fingerprints(newValue);
-  const removed = [...before].filter(shown => !after.has(shown));
-  const added = [...after].filter(shown => !before.has(shown));
-  if (removed.length !== 1 || added.length !== 1) return;
-  for (const [key, slot] of noteSlots) {
-    if (slot.kind !== kind || slot.shown !== removed[0]) continue;
-    const destination = splitButtonIdentity(slot.target, kind, added[0]);
-    if (noteSlotText(noteSlots.get(destination))) continue;
-    noteSlots.delete(key);
-    slot.shown = added[0];
-    noteSlots.set(destination, slot);
-  }
-}
-
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'sync') return;
   const kinds = Object.keys(BUTTON_KINDS).filter(kind => Object.hasOwn(changes, BUTTON_KINDS[kind].storageKey));
   if (!kinds.length) return;
-  for (const kind of kinds) {
-    moveNoteSlots(kind, changes[BUTTON_KINDS[kind].storageKey]);
-    invalidateButtons(kind);
-  }
+  for (const kind of kinds) invalidateButtons(kind);
   return tryInsertButton();
 });
 
@@ -971,18 +950,19 @@ const splitButtonRuns = createSplitButtonRuns();
 const drawnSplitButtons = new Set();
 // What a closed or failed popover leaves typed, by the identity of the page it was opened for, for the
 // next time it opens
-const noteSlots = new Map();
+const noteDrafts = new Map();
 let notePopover = null;
 
-function noteSlot(target, kind, shown) {
-  const key = splitButtonIdentity(target, kind, shown);
-  if (!noteSlots.has(key)) noteSlots.set(key, { target, kind, shown, text: '', origin: shown });
-  return noteSlots.get(key);
+function offeredNote(drafts, view) {
+  const drawn = buttonDrawings.get(findButtonGroup(view.kind))?.views ?? [view];
+  return drafts.findLast(entry => entry.shown === view.shown)
+    ?? drafts.findLast(entry => !drawn.some(candidate => candidate.shown === entry.shown));
 }
 
-function noteSlotText(slot) {
-  if (slot && notePopover?.slot === slot && !notePopover.sending) return notePopover.input.value;
-  return slot?.text ?? '';
+function removeOfferedNote(popover) {
+  const index = popover.drafts.indexOf(popover.offered);
+  if (index !== -1) popover.drafts.splice(index, 1);
+  popover.offered = undefined;
 }
 
 // A header or list button around its body. Returns the node to insert: the body, or the split button.
@@ -1131,7 +1111,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       };
       batch = { items: [], refusal };
     } else {
-      if (popover) startNoteSend(popover, typed);
+      if (popover) startNoteSend(popover);
       repaintSplitButtons();
       if (view.phaseNode) announcePhase(tr('ext.button.phase.busy'));
       try {
@@ -1267,7 +1247,10 @@ function toggleNotePopover(view) {
 // refused by the worker rather than sent to. Its draft is kept under that page's identity.
 function openNotePopover(view) {
   const target = pageTargetOfUrl(location.href);
-  const identity = drawingIdentityOn(view, target);
+  const key = splitButtonIdentity(target, view.kind);
+  if (!noteDrafts.has(key)) noteDrafts.set(key, []);
+  const drafts = noteDrafts.get(key);
+  const offered = offeredNote(drafts, view);
   const root = document.createElement('div');
   applyElementLanguage(root);
   root.className = NOTE_POPOVER_CLASS;
@@ -1279,8 +1262,7 @@ function openNotePopover(view) {
   input.placeholder = tr('ext.claudeNote.placeholder');
   input.setAttribute('aria-label', tr('ext.claudeNote.input'));
   input.className = 'terminal-note-input';
-  const slot = noteSlot(target, view.kind, view.shown);
-  input.value = slot.text;
+  input.value = offered?.text ?? '';
   const send = document.createElement('button');
   send.type = 'button';
   send.textContent = tr('ext.claudeNote.send');
@@ -1297,7 +1279,7 @@ function openNotePopover(view) {
   if (view.before.length) root.append(noteBeforeList(view.before));
   root.append(row, status);
 
-  const popover = { view, caret: view.caret, target, identity, slot, initialText: slot.text, root, input, send, status, sending: false };
+  const popover = { view, caret: view.caret, target, drafts, offered, root, input, send, status, sending: false };
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
@@ -1445,12 +1427,11 @@ function syncNoteSend(popover) {
   popover.send.disabled = off;
 }
 
-function startNoteSend(popover, typed) {
-  popover.sentOrigin = typed === popover.initialText ? popover.slot.origin : popover.slot.shown;
-  popover.slot.text = '';
-  popover.initialText = '';
+function startNoteSend(popover) {
+  removeOfferedNote(popover);
   popover.sending = true;
   popover.input.readOnly = true;
+  if (document.activeElement === popover.send) popover.input.focus();
   popover.send.textContent = '⏳';
   showNoteStatus(popover, '', false);
   syncNoteSend(popover);
@@ -1463,21 +1444,10 @@ function settleNoteSend(popover, phase, typed) {
   if (notePopover === popover && (popover.view.list || phase === 'done')) closeNotePopover();
   popover.sending = false;
   if (phase === 'done') return;
-  if (sending && notePopover !== popover) {
-    const slot = noteSlotText(popover.slot)
-      ? noteSlot(popover.target, popover.view.kind, popover.sentOrigin)
-      : popover.slot;
-    if (!noteSlotText(slot)) {
-      slot.text = typed;
-      slot.origin = popover.sentOrigin;
-      if (notePopover?.slot === slot && !notePopover.sending) {
-        notePopover.input.value = typed;
-        notePopover.initialText = typed;
-        syncNoteSend(notePopover);
-      }
-    }
+  if (notePopover !== popover) {
+    if (sending) popover.drafts.push({ shown: popover.view.shown, text: typed });
+    return;
   }
-  if (notePopover !== popover) return;
   popover.input.readOnly = false;
   popover.send.textContent = failureControls.send();
   syncNoteSend(popover);
@@ -1487,9 +1457,9 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
   const popover = notePopover;
   if (!popover) return;
   notePopover = null;
-  if (!popover.sending && popover.input.value !== popover.initialText) {
-    popover.slot.text = popover.input.value;
-    popover.slot.origin = popover.slot.shown;
+  if (!popover.sending && popover.input.value !== (popover.offered?.text ?? '')) {
+    removeOfferedNote(popover);
+    if (popover.input.value) popover.drafts.push({ shown: popover.view.shown, text: popover.input.value });
   }
   popover.onSizeChange.disconnect();
   popover.root.remove();

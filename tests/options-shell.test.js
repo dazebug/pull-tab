@@ -217,3 +217,67 @@ test('a clean save bar uses a state label, not the successful-save announcement'
     assert.notEqual(messages.ext_d_shell_saved.message, messages.ext_status_saved.message, `${locale} event copy`);
   }
 });
+
+test('a confirmed discard or reset releases the waiting editor location after settling', async () => {
+  for (const action of ['discard', 'reset', 'failed discard']) {
+    const nodes = [];
+    const app = {};
+    const document = {
+      activeElement: null,
+      createElement() {
+        const node = {
+          events: {}, dataset: {}, classList: { toggle() {} }, isConnected: true,
+          append() {}, appendChild() {}, replaceChildren() {}, insertAdjacentHTML() {}, setAttribute() {}, closest: () => null,
+          addEventListener(type, callback) { this.events[type] = callback; },
+          focus() { document.activeElement = this; },
+        };
+        nodes.push(node);
+        return node;
+      },
+      getElementById: () => app,
+      addEventListener() {},
+    };
+    const snapshot = {
+      load: { loaded: true, inFlight: 0 }, save: { canSave: true, hasUnsavedWork: true },
+      sync: {}, migration: {}, status: { type: 'idle' }, validation: { overrides: [] },
+      globalSettings: { defaultMain: 'main', repoMainBranch: [] },
+    };
+    let settle;
+    let locked;
+    let waiting = false;
+    let applied = false;
+    const editorButton = document.createElement();
+    const engine = {
+      getSnapshot: () => snapshot,
+      subscribe() {},
+      setInertReason(reason, _, active) {
+        if (reason !== 'confirmation') return;
+        locked = active;
+        if (!active && waiting && !snapshot.load.errorMessage) queueMicrotask(() => {
+          applied = true;
+          editorButton.focus();
+        });
+      },
+      async dispatch(request) {
+        if (request.type === 'discard' && !request.confirmed) return { ok: false, reason: 'needs-confirmation' };
+        assert.equal(request.type, action === 'reset' ? 'reset' : 'discard');
+        return new Promise(resolve => { settle = resolve; });
+      },
+    };
+    const context = vm.createContext({ window: {}, document, tr: key => key, tHTML: key => key, STATUS_GLYPH_PATHS: new Map() });
+    vm.runInContext(source, context);
+    context.window.optionsShell.mount(document.createElement(), engine, document.createElement());
+    const byId = id => nodes.find(node => node.id === id);
+    byId(action === 'reset' ? 'shell-reset' : 'shell-discard').events.click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(locked, true, action);
+    waiting = true;
+    const done = byId('shell-confirm-accept').events.click();
+    assert.equal(locked, true, action);
+    assert.equal(applied, false, action);
+    if (action === 'failed discard') Object.assign(snapshot.load, { retryAvailable: true, errorMessage: 'read failed' });
+    settle({ ok: action !== 'failed discard' });
+    await done;
+    assert.equal(document.activeElement, action === 'failed discard' ? byId('shell-retry') : editorButton);
+  }
+});

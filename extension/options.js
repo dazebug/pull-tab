@@ -268,7 +268,7 @@ let optionsKindRevision = 0;
 let optionsTab;
 
 function applyPendingOptionsKind() {
-  if (pendingOptionsKind === undefined || document.getElementById('app').inert) return;
+  if (pendingOptionsKind === undefined || state.loadErrorMessage || document.getElementById('app').inert) return;
   const kind = pendingOptionsKind;
   pendingOptionsKind = undefined;
   window.optionsReplica.showPage(kind);
@@ -1386,7 +1386,7 @@ function getOptionsEngineSnapshot() {
       appliedGeneration: state.appliedGeneration,
       inFlight: state.loadsInFlight,
       errorMessage: state.loadErrorMessage,
-      retryAvailable: !state.loaded && loadError,
+      retryAvailable: loadError,
     },
     save: {
       status: saveStatus,
@@ -1504,9 +1504,13 @@ async function dispatchOptionsEngineAction(action) {
         outcome = await discardOptionsEdits(action.confirmed);
         break;
       case 'retry-load': {
-        const appliedBefore = state.appliedGeneration;
-        await retrySettingsLoad();
-        outcome = state.appliedGeneration !== appliedBefore ? { ok: true } : rejectedEdit('failed');
+        if (state.loaded) {
+          outcome = await discardOptionsEdits(action.confirmed);
+        } else {
+          const appliedBefore = state.appliedGeneration;
+          await retrySettingsLoad();
+          outcome = state.appliedGeneration !== appliedBefore ? { ok: true } : rejectedEdit('failed');
+        }
         break;
       }
       case 'reload-latest': {

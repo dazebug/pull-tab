@@ -37,7 +37,7 @@ function optionsShellViewState(snapshot) {
     saveState,
     saveDisabled: !save.canSave || save.saving,
     discardDisabled: !load.loaded || !save.hasUnsavedWork || save.saving || Boolean(save.importing),
-    showLoadError: !load.loaded && load.status === 'error' && load.retryAvailable,
+    showLoadError: load.retryAvailable,
     retryDisabled: !load.retryAvailable || load.inFlight > 0,
     showStaleBanner: snapshot.sync.staleSinceLoad,
     showMigration: snapshot.migration.pending,
@@ -497,12 +497,16 @@ window.optionsShell = Object.freeze({
       const action = pendingConfirmation.type === 'reset'
         ? pendingConfirmation
         : { ...pendingConfirmation, confirmed: true };
-      closeConfirmation();
-      const result = await runAction(action);
-      if (!canRestoreFocus(returnFocus)) {
-        if (!result.ok && engine.getSnapshot().load.retryAvailable) retry.focus();
-        else save.focus();
+      pendingConfirmation = null;
+      confirmation.hidden = true;
+      let result;
+      try {
+        result = await runAction(action);
+      } finally {
+        closeConfirmation(false);
       }
+      if (!result.ok && engine.getSnapshot().load.retryAvailable) retry.focus();
+      else (canRestoreFocus(returnFocus) ? returnFocus : save).focus();
     });
     document.addEventListener('keydown', event => {
       if (event.isComposing || event.keyCode === 229) return;

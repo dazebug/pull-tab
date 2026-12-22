@@ -211,8 +211,7 @@ test('an open note retains its draft and shows the same typed failure inline', a
     note.view = view;
     note.target = pageTargetOfUrl(location.href);
     note.identity = drawingIdentityOn(view, note.target);
-    note.slot = noteSlot(note.target, view.kind, view.shown);
-    note.initialText = note.slot.text;
+    note.drafts = [];
     notePopover = note;
     submitNote(note, true);
   `);
@@ -1826,57 +1825,87 @@ test('list refresh keeps selection, count and summary while the replacement wait
   assert.equal(run('[...listRuns.values()].filter(record => record.pending).length'), 0);
 });
 
-test('closing a note refreshes immediately without lending deleted drafts to surviving buttons', async () => {
-  for (const mode of ['vacant', 'occupied', 'no-note']) {
-    const harness = page(async () => ({ success: true }));
-    const { run } = harness;
-    const a = savedButton('a'), b = savedButton('b');
-    const mount = mountSavedGroup(harness, 'pr', [a, b]);
-    const original = mount.views()[0];
-    if (mode === 'occupied') {
-      mount.views()[1].children[1].events.click(realClick);
-      run("notePopover.input.value = 'destination draft'; closeNotePopover()");
-    }
-    original.children[1].events.click(realClick);
-    run("notePopover.input.value = 'source draft'");
-    const replacement = mode === 'no-note' ? savedButton('shell', 'echo test') : mode === 'occupied' ? b : savedButton('c');
-    await mount.change(mode === 'vacant' ? [replacement, b] : [replacement]);
-    assert.equal(mount.views()[0], original);
-    await run('closeNotePopover()');
-    assert.notEqual(mount.views()[0], original);
-    if (mode !== 'no-note') {
-      mount.views()[0].children[1].events.click(realClick);
-      assert.equal(run('notePopover.input.value'), mode === 'occupied' ? 'destination draft' : 'source draft');
-      await run('closeNotePopover()');
-    }
-    await mount.change([a, b]);
-    mount.views()[0].children[1].events.click(realClick);
-    if (mode !== 'vacant') assert.equal(run('notePopover.input.value'), 'source draft');
+async function readDraft(harness, mount, index, write) {
+  mount.views()[index].children[1].events.click(realClick);
+  const text = harness.run('notePopover.input.value');
+  if (write !== undefined) {
+    harness.context.draftText = write;
+    harness.run('notePopover.input.value = draftText');
+  }
+  await harness.run('closeNotePopover()');
+  return text;
+}
+
+async function sendDraft(harness, mount, text) {
+  mount.views()[0].children[1].events.click(realClick);
+  if (text !== undefined) {
+    harness.context.draftText = text;
+    harness.run('notePopover.input.value = draftText');
+  }
+  const pending = harness.run('submitNote(notePopover)');
+  await harness.run('closeNotePopover()');
+  return { pending };
+}
+
+test('sending from the Send button keeps focus on the read-only note and ignores held Enter', async () => {
+  let reply;
+  let sent = 0;
+  const harness = page(() => { sent++; return new Promise(resolve => { reply = resolve; }); });
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft'; syncNoteSend(notePopover); notePopover.send.focus()");
+  const note = run('notePopover');
+  const pending = note.send.events.click(realClick);
+  assert.equal(harness.focused(), note.input);
+  assert.equal(note.input.readOnly, true);
+  note.input.events.keydown({ key: 'Enter', repeat: true, isTrusted: true, preventDefault() {} });
+  reply({ success: false, error: 'failed' });
+  await pending;
+  note.input.events.keydown({ key: 'Enter', repeat: true, isTrusted: true, preventDefault() {} });
+  assert.equal(sent, 1);
+  assert.equal(harness.focused(), note.input);
+});
+
+test('an unchanged orphan draft can be read from either replacement, but a drawn button keeps its own draft', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    const harness = kind === 'pr' ? page() : listPage();
+    const [a, b, c] = ['a', 'b', 'c'].map(name => savedButton(name));
+    const mount = mountSavedGroup(harness, kind, [a, b]);
+    await readDraft(harness, mount, 0, 'A draft');
+    await mount.change([b, c]);
+    assert.equal(await readDraft(harness, mount, 0), 'A draft');
+    assert.equal(await readDraft(harness, mount, 1), 'A draft');
+    await mount.change([b, c, a]);
+    assert.equal(await readDraft(harness, mount, 0), '');
+    assert.equal(await readDraft(harness, mount, 1), '');
+    assert.equal(await readDraft(harness, mount, 2), 'A draft');
   }
 });
 
-test('a failed send preserves a newer draft in the edited button and returns to its original command', async () => {
-  let reply;
-  const harness = page(() => new Promise(resolve => { reply = resolve; }));
-  const { run } = harness;
-  const a = savedButton('a'), b = savedButton('b');
-  const mount = mountSavedGroup(harness, 'pr', [a]);
-  const open = index => mount.views()[index].children[1].events.click(realClick);
-  open(0);
-  run("notePopover.input.value = 'older'");
-  const pending = run('submitNote(notePopover)');
-  await run('closeNotePopover()');
-  await mount.change([b]);
-  open(0);
-  assert.equal(run('notePopover.input.value'), '');
-  run("notePopover.input.value = 'newer'");
-  reply({ success: false, error: 'rejected' });
-  await pending;
-  assert.equal(run('notePopover.input.value'), 'newer');
-  await run('closeNotePopover()');
-  await mount.change([b, a]);
-  open(1);
-  assert.equal(run('notePopover.input.value'), 'older');
+test('two failed sends retain both texts and consuming B reveals A', async () => {
+  for (const consume of ['clear', 'send']) {
+    const replies = [];
+    const harness = page(() => new Promise(resolve => replies.push(resolve)));
+    const { run } = harness;
+    const mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+    const first = await sendDraft(harness, mount, 'older');
+    await mount.change([savedButton('b')]);
+    const second = await sendDraft(harness, mount, 'newer');
+    for (const started of [first, second]) {
+      replies.shift()({ success: false, error: 'rejected' });
+      await started.pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'newer');
+    if (consume === 'clear') await readDraft(harness, mount, 0, '');
+    else {
+      const third = await sendDraft(harness, mount);
+      replies.shift()({ success: true });
+      await third.pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'older');
+    assert.equal(run('notePopover'), null);
+  }
 });
 
 test('a failure on a duplicate fingerprint stays under the pressed button', async () => {
@@ -1903,7 +1932,9 @@ test('a note sent before redraw clears on success and moves after failure', asyn
     assert.equal(run('notePopover.input.value'), '');
     reply(success ? { success: true } : { success: false, error: 'rejected' });
     await pending;
-    assert.equal(run('notePopover.input.value'), success ? '' : 'in flight');
+    assert.equal(run('notePopover.input.value'), '');
+    await run('closeNotePopover()');
+    assert.equal(await readDraft(harness, mount, 0), success ? '' : 'in flight');
   }
 });
 
@@ -2404,70 +2435,55 @@ test('saving after a list reply keeps its rows and summary and moves the mark on
   assert.deepEqual(context.rows.map(row => row.anchor.badge), badges);
 });
 
-test('draft slots only move for one-for-one edits and survive a round trip without copying', async () => {
-  const harness = page();
-  const { run } = harness;
-  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(name => savedButton(name));
-  const mount = mountSavedGroup(harness, 'pr', [a, b]);
-  async function note(index, write) {
-    await mount.views()[index].children[1].events.click(realClick);
-    const text = run('notePopover.input.value');
-    if (write !== undefined) {
-      harness.context.text = write;
-      run('notePopover.input.value = text');
+test('an open box or in-flight send survives deleting its button and reusing its fingerprint', async () => {
+  for (const send of [false, true]) {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { run } = harness;
+    const a = savedButton('a'), b = savedButton('b');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    await readDraft(harness, mount, 0, 'A draft');
+    mount.views()[1].children[1].events.click(realClick);
+    let pending;
+    if (send) {
+      run("notePopover.input.value = 'B draft'");
+      pending = run('submitNote(notePopover)');
     }
+    await mount.change([a]);
+    await mount.change([b]);
+    if (!send) run("notePopover.input.value = 'B draft'");
     await run('closeNotePopover()');
-    return text;
+    if (send) {
+      reply({ success: false, error: 'rejected' });
+      await pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'B draft');
+    assert.equal(await readDraft(harness, mount, 0, ''), 'B draft');
+    assert.equal(await readDraft(harness, mount, 0), 'A draft');
   }
-  await note(0, 'A draft');
-  await note(1, 'B draft');
-  await mount.change([d, c]);
-  assert.equal(await note(0), '');
-  assert.equal(await note(1), '');
-  await mount.change([a, b]);
-  assert.equal(await note(0), 'A draft');
-  assert.equal(await note(1), 'B draft');
-  await mount.change([a, a]);
-  assert.equal(await note(1), 'A draft');
-  await mount.change([a, b]);
-  assert.equal(await note(1), 'B draft');
-  await mount.change([c, b]);
-  await mount.change([c, a]);
-  await mount.change([c, d]);
-  assert.equal(await note(0), 'A draft');
-  assert.equal(await note(1), 'B draft');
-  await note(1, '');
-  await mount.change([c]);
-  await mount.change([b]);
-  assert.equal(await note(0), 'A draft');
-  await mount.change([d]);
-  await mount.change([b]);
-  assert.equal(await note(0), 'A draft');
-  await mount.change([b, a]);
-  assert.equal(await note(1), '');
 });
 
-test('a successful send from an edited button leaves a new draft on the original command', async () => {
-  let reply;
-  const harness = page(() => new Promise(resolve => { reply = resolve; }));
-  const { run } = harness;
-  const a = savedButton('a'), b = savedButton('b');
-  const mount = mountSavedGroup(harness, 'pr', [a]);
-  const open = index => mount.views()[index].children[1].events.click(realClick);
-  open(0);
-  run("notePopover.input.value = 'old draft'; closeNotePopover()");
-  await mount.change([b]);
-  open(0);
-  assert.equal(run('notePopover.input.value'), 'old draft');
-  const pending = run('submitNote(notePopover)');
-  await run('closeNotePopover()');
-  await mount.change([b, a]);
-  open(1);
-  run("notePopover.input.value = 'new draft'; closeNotePopover()");
-  reply({ success: true });
-  await pending;
-  open(1);
-  assert.equal(run('notePopover.input.value'), 'new draft');
+test('a draft offered after an edit is consumed by success or clearing', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    for (const consume of ['clear', 'send']) {
+      const harness = kind === 'pr' ? page() : listPage();
+      harness.context.chrome.runtime.sendMessage = async message => ({
+        success: true,
+        ...(kind === 'pr-list' ? { itemKeys: Array.from(message.selected, row => row.key),
+          batch: { success: true, items: Array.from(message.selected, () => ({ success: true })) } } : {}),
+      });
+      const mount = mountSavedGroup(harness, kind, [savedButton('a')]);
+      await readDraft(harness, mount, 0, 'draft');
+      await mount.change([savedButton('b')]);
+      assert.equal(await readDraft(harness, mount, 0), 'draft');
+      if (consume === 'clear') await readDraft(harness, mount, 0, '');
+      else {
+        mount.views()[0].children[1].events.click(realClick);
+        await harness.run('submitNote(notePopover)');
+      }
+      assert.equal(await readDraft(harness, mount, 0), '');
+    }
+  }
 });
 
 test('a detail run still announces completion after its command changes while another run waits', async () => {
