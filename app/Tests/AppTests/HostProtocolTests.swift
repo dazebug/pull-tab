@@ -1362,6 +1362,61 @@ final class HostProtocolTests: XCTestCase {
         )
     }
 
+    func testDrainAllowsAcceptedBatchToStartClaudeAndWaitsPastReply() throws {
+        let defaults = UserDefaults.standard
+        let originalTerminal = defaults.object(forKey: "terminal")
+        defer { defaults.set(originalTerminal, forKey: "terminal") }
+        defaults.set(Terminal.cmux.rawValue, forKey: "terminal")
+        let directory = "/tmp/tc-drain-\(UUID().uuidString.prefix(8))"
+        let path = directory + "/s.sock"
+        let canonical = CanonicalSocketOverride(path)
+        let drain = WorkDrain()
+        let releaseDelivery = DispatchSemaphore(value: 0)
+        defer {
+            releaseDelivery.signal()
+            releaseDelivery.signal()
+        }
+        let startedDelivery = expectation(description: "accepted work starts Claude delivery")
+        startedDelivery.expectedFulfillmentCount = 2
+        let drained = expectation(description: "delivery and its reply have completed")
+        let server = HostServer(
+            socketPath: path, drain: drain,
+            runCmuxBatch: { request in
+                CmuxGroupedExecution(
+                    results: request.prepared.map { _ in .success(.none) },
+                    path: .layoutCreate, didFallbackToTabs: false
+                )
+            },
+            deliverGroupedClaudeInputs: { _, _, _, admission in
+                startedDelivery.fulfill()
+                _ = releaseDelivery.wait(timeout: .now() + 15)
+                admission.end()
+            },
+            beforeExecQueueAdmission: { drain.close { drained.fulfill() } }
+        )
+        try server.start()
+        defer {
+            server.stop()
+            _ = canonical
+            try? FileManager.default.removeItem(atPath: directory)
+        }
+
+        let variables: [String: Any] = [:]
+        let relay = RelayAtTheDoor()
+        relay.connectAndAsk([
+            "command": "echo batch",
+            "claude_inputs": ["!echo input"],
+            "items": [["variables": variables], ["variables": variables]],
+        ], at: path, givingUp: 10)
+        XCTAssertEqual(try answer(for: relay)["success"] as? Bool, true)
+        wait(for: [startedDelivery], timeout: 2)
+        XCTAssertFalse(drain.claimExit(), "the reply is complete, but Claude still owns child slots")
+        releaseDelivery.signal()
+        releaseDelivery.signal()
+        wait(for: [drained], timeout: 2)
+        XCTAssertTrue(drain.claimExit())
+    }
+
     func testCmuxGroupedAdmissionRefusalStartsNoSideEffect() throws {
         XCTAssertTrue(ClaudeDelivery.admitRestart())
         defer { ClaudeDelivery.withdrawRestartAdmission() }

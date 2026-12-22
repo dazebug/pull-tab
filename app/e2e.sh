@@ -180,4 +180,115 @@ if set(response) != {"success", "error"} or response["success"] is not False or 
     raise SystemExit(f"FAIL: headless settings request — got: {response!r}")
 PYTEST
 echo "PASS: headless settings request"
-echo "e2e: all 14 cases passed"
+python3 - "$TERMINAL_CHECKOUT_SOCKET" <<'PYTEST'
+import json
+import socket
+import struct
+import sys
+
+path = sys.argv[1]
+payload = b'{"action":"open_settings","failure_code":"repo_directory_unusable"}'
+request = struct.pack("=I", len(payload)) + payload
+for _ in range(200):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(path)
+        sock.shutdown(socket.SHUT_RD)
+        sock.sendall(request)
+
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.settimeout(5)
+    sock.connect(path)
+    sock.sendall(request)
+    with sock.makefile("rb") as reply:
+        length, = struct.unpack("=I", reply.read(4))
+        response = json.loads(reply.read(length))
+    assert response == {"success": False, "error": "Settings window is unavailable"}, response
+PYTEST
+echo "PASS: abandoned replies leave the server available"
+
+python3 - "$SERVER_PID" "$TERMINAL_CHECKOUT_SOCKET" <<'PYTEST'
+import os
+import signal
+import sys
+import time
+
+os.kill(int(sys.argv[1]), signal.SIGTERM)
+deadline = time.monotonic() + 5
+while os.path.exists(sys.argv[2]) and time.monotonic() < deadline:
+    time.sleep(0.02)
+assert not os.path.exists(sys.argv[2]), "idle shutdown left the socket behind"
+PYTEST
+wait "$SERVER_PID"
+trap 'rm -f "$TERMINAL_CHECKOUT_SOCKET"' EXIT
+echo "PASS: idle SIGTERM exits cleanly"
+
+python3 - "$APP_DIR/Contents/MacOS/TerminalCheckout" <<'PYTEST'
+import json
+import os
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+path = os.environ["TERMINAL_CHECKOUT_SOCKET"]
+
+def line(server, expected):
+    assert select.select([server.stdout], [], [], 5)[0], f"timed out waiting for {expected}"
+    assert server.stdout.readline().startswith(expected)
+
+def connect(request):
+    sock = socket.socket(socket.AF_UNIX)
+    sock.settimeout(5)
+    sock.connect(path)
+    payload = json.dumps(request).encode()
+    sock.sendall(struct.pack("=I", len(payload)) + payload)
+    return sock
+
+def reply(sock):
+    with sock.makefile("rb") as stream:
+        length, = struct.unpack("=I", stream.read(4))
+        return json.loads(stream.read(length))
+
+settings = {"action": "open_settings", "failure_code": "repo_directory_unusable"}
+with subprocess.Popen(
+    [sys.argv[1], "--headless-server", "--hold-first-request"],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+) as server:
+    try:
+        line(server, b"listening ")
+        with connect({"command_template": "git checkout {main}", "variables": {"repo": "r"}}) as first:
+            line(server, b"request admitted")
+            server.send_signal(signal.SIGTERM)
+            deadline = time.monotonic() + 5
+            while True:
+                with connect(settings) as second:
+                    rejection = reply(second)
+                assert set(rejection) == {"success", "error"} and rejection["success"] is False
+                if rejection["error"] != "Settings window is unavailable":
+                    break
+                assert time.monotonic() < deadline, "shutdown never closed admission"
+                time.sleep(0.02)
+            for request in ({"command": "echo never"}, {"items": [], "command": "echo never"}):
+                with connect(request) as second:
+                    rejection = reply(second)
+                assert rejection["success"] is False
+                assert rejection["failure_code"] == "app_shutting_down"
+                assert rejection["command_not_sent"] is True
+                assert rejection["terminal_name"]
+            server.send_signal(signal.SIGTERM)
+            server.stdin.write(b"release\n")
+            response = reply(first)
+            assert response["failure_code"] == "variable_missing", response
+        assert server.wait(timeout=5) == 0
+        assert not os.path.exists(path)
+    finally:
+        if server.poll() is None:
+            server.kill()
+        server.wait()
+PYTEST
+echo "PASS: busy SIGTERM drains the reply and rejects new requests"
+echo "e2e: all 17 cases passed"

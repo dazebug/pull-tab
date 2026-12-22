@@ -307,17 +307,35 @@ final class LocaleRestartTests: XCTestCase {
     /// a process on the user's machine and the other is ours to lose. This is a source-order lint,
     /// not a runtime termination proof, because invoking the path would stop the test process.
     func testTerminationDismissesHelpersBeforeStoppingOurOwnServer() throws {
-        let source = try auditSource(
-            Self.appSource("AppDelegate.swift"), claim: .sourceOrder
-        ).text
-        let function = try XCTUnwrap(source.range(of: "func applicationWillTerminate("))
-        let body = source[function.upperBound...]
+        let source = try auditSource(Self.appSource("WorkDrain.swift"), claim: .sourceOrder).text
+        let cleanup = try XCTUnwrap(source.range(of: "func cleanUpBeforeExit("))
+        let cleanupEnd = try XCTUnwrap(source.range(of: "\n}", range: cleanup.upperBound..<source.endIndex))
+        let body = source[cleanup.upperBound..<cleanupEnd.lowerBound]
+        let depart = try XCTUnwrap(body.range(of: "let departure = ClaudeDelivery.depart()")).lowerBound
         let helpers = try XCTUnwrap(
             body.range(of: "ClaudeDelivery.endEveryHelper(departure)"),
             "termination no longer dismisses helpers"
         ).lowerBound
         let stop = try XCTUnwrap(body.range(of: "server?.stop()")).lowerBound
+        XCTAssertLessThan(depart, helpers)
         XCTAssertLessThan(helpers, stop)
+
+        let delegate = try auditSource(Self.appSource("AppDelegate.swift"), claim: .sourceOrder).text
+        let terminate = try XCTUnwrap(delegate.range(of: "func applicationWillTerminate("))
+        let terminateEnd = try XCTUnwrap(delegate.range(of: "\n    }", range: terminate.upperBound..<delegate.endIndex))
+        XCTAssertTrue(delegate[terminate.upperBound..<terminateEnd.lowerBound].contains("cleanUpBeforeExit(server: server)"))
+
+        let install = try XCTUnwrap(delegate.range(of: "terminationSignal = installTerminationSignal(drain: .app)"))
+        let start = try XCTUnwrap(delegate.range(of: "startServer()", range: install.upperBound..<delegate.endIndex))
+        XCTAssertTrue(delegate[install.upperBound..<start.lowerBound].contains("cleanUpBeforeExit(server: self?.server)"))
+
+        let signal = try XCTUnwrap(source.range(of: "source.setEventHandler"))
+        let signalBody = source[signal.upperBound..<cleanup.lowerBound]
+        let claim = try XCTUnwrap(signalBody.range(of: "guard drain.claimExit() else { return }")).lowerBound
+        let call = try XCTUnwrap(signalBody.range(of: "cleanup()")).lowerBound
+        let exit = try XCTUnwrap(signalBody.range(of: "exit(0)")).lowerBound
+        XCTAssertLessThan(claim, call)
+        XCTAssertLessThan(call, exit)
     }
 
     // MARK: - Paths

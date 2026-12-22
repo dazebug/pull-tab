@@ -201,22 +201,18 @@ extension Notification.Name {
     static let terminalCheckoutLanguageChanged = Notification.Name("TerminalCheckoutLanguageChanged")
 }
 
-/// Whether restarting right now would cut something off.
-///
-/// A language restart must not run while claude input is still being delivered: that delivery is
-/// asynchronous, and the Warp injection helper's **only** defence is its lifetime — a restart that
-/// orphans it breaks the trust boundary `CLAUDE.md` sets out.
-///
-/// The answer comes from `ClaudeDelivery`, which is kept by the delivery itself rather than by
-/// whoever starts one: a flag maintained outside the interval it describes is a second state, and
-/// two states drift.
+/// WorkDrain counts requests, Slack launches, and terminal tests. ClaudeDelivery owns the
+/// helpers. A restart closes both gates until exit or an explicit call to withdrawAdmission.
 enum LocaleRestartGate {
-    /// **Admission, not a question.** Granting now latches: every later `ClaudeDelivery.admit()` is
-    /// refused until it is withdrawn.
-    ///
-    /// Injectable so a test can drive the consumer's branches without a delivery running; the
-    /// default is the real operation, so nothing has to remember to wire it up at launch.
-    static var admitRestart: () -> Bool = { ClaudeDelivery.admitRestart() }
-    /// Given back when the restart it was granted for did not happen.
-    static var withdrawAdmission: () -> Void = { ClaudeDelivery.withdrawRestartAdmission() }
+    static var admitRestart: () -> Bool = {
+        guard WorkDrain.app.admitRestart() else { return false }
+        if ClaudeDelivery.admitRestart() { return true }
+        WorkDrain.app.withdrawRestart()
+        return false
+    }
+
+    static var withdrawAdmission: () -> Void = {
+        ClaudeDelivery.withdrawRestartAdmission()
+        WorkDrain.app.withdrawRestart()
+    }
 }

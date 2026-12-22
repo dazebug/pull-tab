@@ -2,6 +2,7 @@ import AppKit
 import Core
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var terminationSignal: DispatchSourceSignal?
     private var server: HostServer?
     private var setupWindow: SetupWindowController?
     private var languageObserver: NSObjectProtocol?
@@ -34,6 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Older extensions cannot explain the rejection, so the window opens automatically.
         ClaudeInputGuidance.present = { [weak self] blocker in
             DispatchQueue.main.async { self?.showSetupWindowInForeground(claudeBlocker: blocker) }
+        }
+        terminationSignal = installTerminationSignal(drain: .app) { [weak self] in
+            cleanUpBeforeExit(server: self?.server)
         }
         startServer()
         Installer.autoSetup()
@@ -93,15 +97,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// a request already accepted on the socket queue must not launch a helper after cleanup has run;
     /// the gate and cleanup preserve that ordering and hand back the proof the farewell asks for.
     func applicationWillTerminate(_ notification: Notification) {
-        let departure = ClaudeDelivery.depart()
-        ClaudeDelivery.endEveryHelper(departure)
-        server?.stop()
+        cleanUpBeforeExit(server: server)
     }
 
     /// Starts the socket server after the app has adopted its stored language. Binding is the
     /// process's ownership check; request handling is the only work the socket path performs.
     private func startServer() {
-        let server = HostServer(socketPath: defaultSocketPath(), openSettings: { [weak self] code in
+        let server = HostServer(socketPath: defaultSocketPath(), drain: .app, openSettings: { [weak self] code in
             self?.showSetupWindowInForeground(pane: setupPane(for: code))
         })
         do {

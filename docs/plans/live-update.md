@@ -2,8 +2,8 @@
 
 - 절차 정본 · drive-agent-loop의 plan-template.md
 - 대상 · Pull Tab의 설치 스크립트, macOS 앱, Chrome 확장
-- 시작 커밋 · daf9d918fe3d81019dccacf7ca34ac88005f5c6e
-- 기준 트리 · 현재 clone의 daf9d91, 확장 선행 트리 ../pull-tab-options-panel-work 의 options-panel-work 0bd537e, 앱 선행 트리 ../pull-tab-settings-panes 의 settings-panes cc7b9c4
+- 시작 커밋 · 7386ae5bd58b9eb7ad7734c6c60345a8736dc379
+- 기준 트리 · 현재 clone의 7386ae5, 확장 선행 트리 ../pull-tab-options-panel-work 의 options-panel-work 0bd537e, 앱 선행 트리 ../pull-tab-settings-panes 의 settings-panes cc7b9c4
 - 작업 트리 · /Users/choongjaelee/Codes/pull-tab-live-update-work (live-update-work)
 - 현재 · R0 초안 · 리뷰 없음 · 게이트 미실행
 - 최근 검증자 판정 · 미요청
@@ -61,14 +61,14 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 | 점검 | 결과 |
 |:--|:--|
 | worktree ignore · baseRef · overlay · cmux · 의존성 · env · 리뷰 시간 | 드라이버 미측정 |
-| 에이전트 첫 보고 | /Users/choongjaelee/Codes/pull-tab-live-update-work · live-update-work · daf9d91 feat: a failed button press says what happened and what to do next, on the page and per list row (#120) · be8078c feat: Pull Tab's colors in the settings window and the options page, with one orange action at a time and states that differ in shape (#119) |
+| 에이전트 첫 보고 | /Users/choongjaelee/Codes/pull-tab-live-update-work · live-update-work · 4bf577d docs: plan for updates that finish running work and reach open tabs · 7386ae5 feat: the settings window leads with what you choose and what to do next, and keeps diagnostics in Help (#121) |
 | 병렬 구현자 | N/A. 초안은 직접 작성 |
 
 ## 작업 항목
 
 | # | 항목 | 부류 | 확정 결함 | 파일 집합 | 의존 | 상태 | 근거 | 승격 |
 |:--|:--|:--|:--|:--|:--|:--|:--|:--|
-| 1 | Drain accepted work and stage the installer swap | Lifecycle | (a) immediate termination (b) cold-start race | install.sh · uninstall.sh · sourceable installer functions · app/Sources/App/{main,AppDelegate,HostServer,Settings,SetupWindowController}.swift · app/Sources/Core/ClaudeInjector.swift · app/Tests/ · app/e2e.sh | 선행 앱과 main의 실패/설정 요청 계약 | todo | | |
+| 1 | Drain accepted work and stage the installer swap | Lifecycle | (a) immediate termination (b) cold-start race | install.sh · uninstall.sh · sourceable installer functions · app/Sources/App/{main,AppDelegate,HostServer,Settings,SetupWindowController}.swift · app/Sources/Core/ClaudeInjector.swift · app/Tests/ · app/e2e.sh | main에 합쳐진 앱·실패/설정 요청 계약 | (a) claimed, (b) todo | `bash .git/build-drain.sh` → exit 0, Build complete. `xcrun xctest -XCTest AppTests.WorkDrainTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 0, 4 tests. `xcrun xctest -XCTest AppTests.LocaleRestartTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 1, 11 tests, the fixture helper could not bind. `xcrun xctest -XCTest AppTests.HostProtocolTests .git/tc-swift-build/out/Products/Debug/AppTests.xctest` → exit 1, 22 tests, creating the socket failed: Operation not permitted. `node --test` → exit 0, 521 tests passed. | |
 | 2 | Build the extension identity, receive hello and render the warning | Compatibility | — | app/{build,verify-bundle,e2e}.sh · app/Sources/App/{Installer,HostServer,Settings,SetupWindowPresentation,SetupWindowSharedPanel,SetupWindowController}.swift · app/Sources/App/Resources/*.lproj/Localizable.strings · extension/background.js · app/Tests/ · tests/worker-*.js | 1의 HostServer admission/응답 계약 | todo | | |
 | 3 | Reinject open tabs and transfer draft and uncertainty | Content lifecycle | (a) stale UI (b) duplicate injection (c) state loss | extension/{background,content,layout,defaults,i18n}.js · extension/page.css · tests/{worker-*,failure-notice.test,buttons.test}.js | 2의 onInstalled 진입점, 3∼5번 선행 확장 | todo | | |
 | 4 | Describe the update and record decisions | Documentation | — | install.sh · README.md · README.ko.md · README.ja.md · README.zh-Hant.md · CLAUDE.md · docs/context/ | 1∼3의 확정 동작 및 실측 | todo | | |
@@ -77,10 +77,10 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 
 | 하던 일 | 시작 | 끝 |
 |---|---|---|
-| 소켓 프레임, 설정 요청과 hello 포함 | 완성된 프레임 직후, 파싱·큐 진입 전 admission. 부분 프레임은 작업 수에 넣지 않는다. 선행 앱 app/Sources/App/HostServer.swift:239∼254, main app/Sources/App/HostServer.swift:242∼262 | 응답 프레임 전체 쓰기 또는 쓰기 실패가 확정된 때. 선행 앱 app/Sources/App/HostServer.swift:349∼352. 거절 응답도 종료 전에 송신할 수 있도록 수신 종료와 짧은 응답 쓰기를 조정한다 |
-| Slack | enqueue 전. app/Sources/App/HostServer.swift:358∼363 | 완료 콜백 이후. app/Sources/App/HostServer.swift:391∼395 |
-| Claude | 부모 admission이 살아 있는 동안, helper를 만들기 전에 자식 예약. app/Sources/App/HostServer.swift:416∼435, :503∼550 | 실제 전달 및 helper 정리 후, 또는 launch 실패 시 예약 반환. app/Sources/Core/ClaudeInjector.swift:871∼876, :1108∼1193 |
-| 터미널 테스트 | 버튼에서 비동기 제출 전. app/Sources/App/SetupWindowController.swift:1473∼1482 | 실행과 메인 큐 완료 처리 이후. app/Sources/App/SetupWindowController.swift:1482∼1497 |
+| 소켓 프레임, 설정 요청과 hello 포함 | 완성된 프레임 직후, 파싱·큐 진입 전 admission. 부분 프레임은 작업 수에 넣지 않는다. app/Sources/App/HostServer.swift:265∼269 | 응답 프레임 전체 쓰기 또는 쓰기 실패가 확정된 때. app/Sources/App/HostServer.swift:287∼291 · :402. 종료가 확정되기 전까지 거절 프레임도 쓰기 동안 표를 보유한다 |
+| Slack | enqueue 전. app/Sources/App/HostServer.swift:409∼419 | 완료 콜백 이후. app/Sources/App/HostServer.swift:420 · :442∼446 |
+| Claude | 부모가 helper 준비를 보호하고 비동기 전달 제출 전 자식 예약. app/Sources/App/HostServer.swift:490 · :607 | 전달 및 helper 정리 후 자식 표 반환. 제출 전 실패는 ClaudeDelivery 예약만 반환. app/Sources/App/HostServer.swift:492 · :609 · app/Sources/Core/ClaudeInjector.swift:1110∼1116 |
+| 터미널 테스트 | 버튼에서 비동기 제출 전. app/Sources/App/SetupWindowController.swift:1492∼1507 | 실행과 메인 큐 완료 처리 이후. app/Sources/App/SetupWindowController.swift:1510∼1516 |
 
 300초는 요청 완료 보장이 아닌 설치 대기 정책이다. relay의 응답 읽기 제한은 180초이고, Claude 준비만 120초이며 Warp 전달은 수십 분 걸릴 수 있다. app/Sources/Relay/main.swift:41 · app/Sources/Core/ClaudeInjector.swift:1105 · app/Sources/WarpHelper/main.swift:50
 
@@ -112,7 +112,7 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 
 | # | 유형 | 주장/위험 | 결정 | 근거 | 잔여 불확실성 |
 |:--|:--|:--|:--|:--|:--|
-| D1 | 사용자 | 종료 transport | SIGTERM. 소켓 종료 요청과 종료 Apple event 기각 | 배정 A · app/Sources/App/HostServer.swift:239∼245 | 구형 relay 경쟁 |
+| D1 | 사용자 | 종료 transport | SIGTERM. 소켓 종료 요청과 종료 Apple event 기각 | 배정 A · app/Sources/App/HostServer.swift:265∼274 | 구형 relay 경쟁 |
 | D2 | 사용자 | ↻ 이후 상태 | 초안과 실행 결과 미확인 보존, 자동 재전송 금지 | 배정 D · 전체 계획 7·10번 | 구형 DOM과 CSS 실측 |
 
 | D3 | 드라이버 | 설치 순서와 재기동 | Stage → 종료 대기 → 두 rename → 그 자리에서 돌고 있으면 같은 함수로 한 번 더 종료 대기 → open. 공용 잠금 없이 relay 변경 0줄 | install.sh:143∼180 · app/Sources/Relay/main.swift:14∼30 | 두 번째 확인 뒤 늦게 나타나는 LaunchServices 실행은 문서에 한 문장 |
@@ -120,7 +120,7 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 | D5 | 드라이버 | LaunchServices가 종료를 늦게 인식 | open을 짧게 여러 번 재시도. 계속 실패하면 설치 성공으로 끝내고 수동 열기 안내 | install.sh:237 | 실제 지연 실측 |
 | D6 | 드라이버 | uninstall의 즉시 종료 | 앱 신호만 KILL. helper 신호 유지 | uninstall.sh:19∼26 | |
 | D7 | 드라이버 | 자식이 SIGTERM 무시를 상속 | SIG_IGN 대신 빈 처리기와 dispatch source. exec한 자식이 SIGTERM으로 종료됨을 검사. --headless-server에도 동일 처리 | runProcess의 시간 초과 종료 계약 | |
-| D8 | 드라이버 | 일관된 종료 판정과 거절 | 소켓은 app_shutting_down과 command_not_sent: true. Slack·터미널 테스트는 기존 실패 자리에 같은 문구. 언어 재시작은 공통 원장, ClaudeDelivery의 helper 소유권과 depart() 유지 | app/Sources/App/Settings.swift:210∼221 · app/Sources/App/HostServer.swift:358 · app/Sources/App/SetupWindowController.swift:1473 | |
+| D8 | 드라이버 | 일관된 종료 판정과 거절 | 소켓은 app_shutting_down과 command_not_sent: true. Slack·터미널 테스트는 기존 실패 자리에 같은 문구. 언어 재시작은 공통 원장, ClaudeDelivery의 helper 소유권과 depart() 유지 | app/Sources/App/Settings.swift:210∼221 · app/Sources/App/HostServer.swift:409 · app/Sources/App/SetupWindowController.swift:1492 | |
 | D9 | 드라이버 | 실제 셸 검사 | 읽어 들일 수 있는 함수 파일 우선 검토. 가짜 앱과 임시 INSTALL_DIR 사용 | 설치 스크립트의 검사용 분기 불필요 | |
 | D10 | 드라이버 | 확장 지문 | 번들 복사 후 서명 전, 정렬한 상대 경로의 shasum -a 256 출력 줄을 다시 해시하여 앞 8자리 사용. 원본 manifest 유지 | app/build.sh:31∼38 | |
 | D11 | 드라이버 | 버전 증거 | hello와 모든 실행에 로드된 version_name 또는 unknown. 버전 없는 실행은 레거시. 마지막 관측은 버전과 시각 한 쌍. 깨진 프레임과 설정 요청은 버전 기록 유지. hello만 lastRequestAt 제외, 실행 큐 밖에서 답하고 실패는 무음 | 후속 안내는 열린 뒤 수신 시각만 비교 | Chrome 재시작 후 첫 실행 전까지 주의가 남을 수 있고 ↻도 무해함을 문서화 |
@@ -128,15 +128,15 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 | D13 | 드라이버 | 열린 탭 주입 | manifest 목록 그대로, 탭당 실행 확인 한 번. 문서 ID와 예약 없음. 탐색 경쟁에서 최상위 const 충돌이 두 번째 사본을 막는다. 잠든 탭 제외, 얼어 있는 탭은 독립 처리 | extension/manifest.json · extension/background.js | 카드 오류 실측 |
 | D14 | 드라이버 | 넘겨받기 | 읽기 완료 뒤 한 동기 구간에서 DOM 이벤트 → runtime?.id 없는 옛 스크립트만 observer·타이머·이벤트·늦은 답을 중지하고 JSON을 남긴 뒤 자기 요소 제거 → 평소 그리기 함수 사용. DOM에서 상태 역추적 금지 | 초안과 미확인만 이월 | 페이지가 JSON을 꾸밀 수 있으므로 글은 채우기만 하고 미확인은 내장 문구만 표시 |
 | D15 | 드라이버 | 신호 이전 버전과 CSS | 옛 버튼만 제거. 5350bfc가 다시 그리면 해당 탭 주입 대신 이번 업데이트만 탭 한 번 새로고침. CSS는 뒤에 삽입하고 제거·이름 공간 변경 없음 | 구형 메모와 안내는 기존 × 유지 | 구형 observer와 시트 잔류 실측 |
-| D16 | 드라이버 | 착수 시점 | 선행 네 PR 머지 뒤 구현. 현재 계획만 커밋 | 배정 r1 | |
+| D16 | 드라이버 | 착수 시점 | 앱 쪽 두 PR이 머지되어 작업 항목 1은 바로 시작한다. 2∼4는 확장 PR 머지 뒤에 시작한다 | 배정 r1 | |
 
 ## 전수 소탕 표
 
 | 대상 | 판정 | 코드로 알 수 없는 이유 또는 파일:행 |
 |:--|:--|:--|
-| relay 제한을 종료 상한으로 사용 | 반박 | app/Sources/Relay/main.swift:41∼49 · app/Sources/App/HostServer.swift:430∼439 |
-| locale의 기존 ClaudeDelivery 판정만 사용 | 반박 | app/Sources/App/Settings.swift:210∼221 · app/Sources/App/HostServer.swift:349∼366 · app/Sources/App/SetupWindowController.swift:1473∼1497 |
-| 모든 프레임을 첫 요청으로 기록 | hello 예외 | app/Sources/App/HostServer.swift:239∼245 · main app/Sources/App/HostServer.swift:260∼262 |
+| relay 제한을 종료 상한으로 사용 | 반박 | app/Sources/Relay/main.swift:41∼49 · app/Sources/App/HostServer.swift:485∼497 |
+| locale의 기존 ClaudeDelivery 판정만 사용 | 반박 | app/Sources/App/Settings.swift:210∼221 · app/Sources/App/HostServer.swift:397∼402 · app/Sources/App/SetupWindowController.swift:1492∼1516 |
+| 모든 프레임을 첫 요청으로 기록 | hello 예외 | app/Sources/App/HostServer.swift:265∼274 |
 | 기존 설정 요청에 버전 추가 | 기각 | main app/Sources/Core/SettingsRequest.swift:12∼17 |
 | 버튼 재삽입만으로 모든 상태 이월 | 반박 | extension/content.js:661 · :941∼957 · :1136∼1160 · :1766∼1798 |
 | 구형 타이머·observer, CSS | 실측 | extension/content.js:1599 · :1862∼1870. 구형 CSS의 실제 Chrome 문서 수명과 최신 cascade는 드라이버 실측 |

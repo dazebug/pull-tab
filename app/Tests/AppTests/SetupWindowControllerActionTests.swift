@@ -103,6 +103,19 @@ final class SetupWindowControllerActionTests: XCTestCase {
         }
     }
 
+    func testTerminalTestShowsGoingAwayWhenAdmissionIsClosed() throws {
+        let drain = WorkDrain()
+        drain.close {}
+        let effects = SetupWindowControllerEffectsStub()
+        effects.terminalRunner = { _, _, _ in XCTFail("A rejected test must not launch a terminal") }
+        let controller = makeController(.wezterm, effects: effects.dependencies, workDrain: drain)
+        let window = try XCTUnwrap(controller.window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let pane = controller.generalPaneForTesting
+        sendAction(pane.terminalTestButton)
+        XCTAssertTrue(pane.terminalTestResultTextForTesting.contains(localizedErrorMessage(TerminalError.goingAway)))
+    }
+
     func testTerminalTestResultStaysWithTestedTerminalWhenSelectionChangesAndOldRunFinishesLate() throws {
         let effects = SetupWindowControllerEffectsStub()
         let wezTermStarted = DispatchSemaphore(value: 0)
@@ -194,7 +207,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
 
     private func makeController(
         _ terminal: Terminal,
-        effects: SetupWindowControllerEffects
+        effects: SetupWindowControllerEffects,
+        workDrain: WorkDrain = .app
     ) -> SetupWindowController {
         Settings.terminal = terminal
         Settings.lastRequestAt = nil
@@ -206,7 +220,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
             loginItem: StubLoginItem(),
             manifestStatusProvider: { .registered },
             extensionFolderStatusProvider: { .present },
-            effects: effects
+            effects: effects,
+            workDrain: workDrain
         ))
     }
 

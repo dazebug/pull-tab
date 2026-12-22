@@ -47,6 +47,7 @@ final class HostServer {
         }
     }
 
+    private let drain: WorkDrain
     private let socketPath: String
     /// Everything this instance owns, or nothing. Three separate properties is what let a teardown
     /// see half of a startup.
@@ -82,6 +83,7 @@ final class HostServer {
 
     init(
         socketPath: String,
+        drain: WorkDrain = WorkDrain(),
         runInTerminal: @escaping (
             _ command: String, _ terminal: Terminal, _ claudeInput: ClaudeDelivery.Admission?,
             _ activation: TabActivation
@@ -120,6 +122,7 @@ final class HostServer {
         claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
         openSettings: ((FailureCode) -> Void)? = nil
     ) {
+        self.drain = drain
         self.socketPath = socketPath
         self.openSettings = openSettings
         self.runInTerminalFactory = runInTerminal
@@ -235,6 +238,13 @@ final class HostServer {
                 close(fd)
                 continue
             }
+            // A relay that disconnects turns the reply into a write failure, not a process signal.
+            var noSigPipe: Int32 = 1
+            guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe,
+                             socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                close(fd)
+                continue
+            }
             DispatchQueue.global().async { [weak self] in self?.serve(fd: fd) }
         }
     }
@@ -255,11 +265,29 @@ final class HostServer {
     private func serve(fd: Int32) {
         defer { close(fd) }
         while let data = readFramedMessage(fromFD: fd) {
+            guard let accepted = drain.beginFrame() else { return }
+            defer { drain.end() }
             // Whatever the request goes on to do, its arrival is the evidence that the
             // Chrome → relay → socket path works
             Settings.recordRequestEvidence()
             let json = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any]) ?? [:]
-            if let request = parseSettingsRequest(json) {
+            let settingsRequest = parseSettingsRequest(json)
+            if !accepted {
+                let error = TerminalError.goingAway
+                let response: [String: Any]
+                if settingsRequest != nil {
+                    response = ["success": false, "error": localizedErrorMessage(error)]
+                } else {
+                    response = failureResponse(
+                        CommandNotSent(error), terminalName: Settings.terminal.displayName,
+                        message: localizedErrorMessage
+                    )
+                }
+                guard let payload = try? JSONSerialization.data(withJSONObject: response),
+                      writeFramedMessage(payload, toFD: fd) else { return }
+                continue
+            }
+            if let request = settingsRequest {
                 guard writeFramedMessage(settingsReply(request), toFD: fd) else { return }
                 continue
             }
@@ -376,15 +404,19 @@ final class HostServer {
     }
 
     /// Sends the Slack link the shortcut read from the clipboard through the same serial queue and
-    /// terminal launch function as socket requests. Completion runs on the execution queue and
-    /// reports failures to the caller.
+    /// terminal launch function as socket requests. Accepted work completes on the execution
+    /// queue. A closed gate reports its rejection immediately on the caller’s thread.
     func enqueueSlackThread(
         clipboardText: String?,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
+        guard drain.begin() else {
+            completion(.failure(TerminalError.goingAway))
+            return
+        }
         let requestArrival = now()
-        execQueue.async { [weak self] in
-            guard let self else { return }
+        execQueue.async {
+            defer { self.drain.end() }
             do {
                 let settings = self.slackThreadSettings()
                 let resolved = try resolveSlackThreadRequest(
@@ -455,7 +487,9 @@ final class HostServer {
             // as the tab is spawned and the watch runs outside the serial execQueue,
             // which would otherwise hold up both that queue and Chrome's answer
             deliveryStarted = true
-            DispatchQueue.global(qos: .utility).async {
+            drain.beginChild()
+            DispatchQueue.global(qos: .utility).async { [drain] in
+                defer { drain.end() }
                 deliverClaudeInputs(
                     prepared.claudeInputs, to: handle, timeline: timeline,
                     admission: admission
@@ -570,7 +604,9 @@ final class HostServer {
                 if let admission = admissions[index] {
                     let inputs = preparedItems[index].claudeInputs
                     let timeline = timelines[index]
-                    DispatchQueue.global(qos: .utility).async { [deliverGroupedClaudeInputs] in
+                    drain.beginChild()
+                    DispatchQueue.global(qos: .utility).async { [deliverGroupedClaudeInputs, drain] in
+                        defer { drain.end() }
                         deliverGroupedClaudeInputs(inputs, handle, timeline, admission)
                     }
                 }

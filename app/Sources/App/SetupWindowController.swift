@@ -418,6 +418,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private var loginShellPathProvider: () -> String = Core.loginShellPath
 
+    private var workDrain = WorkDrain.app
     private let testCommand: ShellPayload = "echo 'Pull Tab: connection OK'"
 
     convenience init(
@@ -428,6 +429,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         manifestStatusProvider: (() -> SetupWindowManifestStatus)? = nil,
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
         effects: SetupWindowControllerEffects = .live,
+        workDrain: WorkDrain = .app,
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath
     ) {
         let window = NSWindow(
@@ -448,6 +450,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         self.manifestStatusProvider = manifestStatusProvider
         self.extensionFolderStatusProvider = extensionFolderStatusProvider
         self.effects = effects
+        self.workDrain = workDrain
         self.loginShellPathProvider = loginShellPathProvider
         if let openingBlocker { appendOpeningReason(.claudeInputRejected(blocker: openingBlocker, arrivalOrder: nextArrival())) }
         if let slackRequestFailure {
@@ -1492,6 +1495,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let command = testCommand.command
         terminalTestAttempt += 1
         let attempt = terminalTestAttempt
+        let drain = workDrain
+        guard drain.begin() else {
+            terminalTestResult = .failed(terminal, TerminalError.goingAway)
+            refresh()
+            return
+        }
         terminalTestResult = .running(terminal)
         refresh()
         let runTerminal = effects.runTerminal
@@ -1499,6 +1508,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             var failure: Error?
             do { try runTerminal(command, terminal, activation) } catch { failure = error }
             DispatchQueue.main.async {
+                defer { drain.end() }
                 guard let self, self.terminalTestAttempt == attempt else { return }
                 if let failure { self.terminalTestResult = .failed(terminal, failure) }
                 else { self.terminalTestResult = .succeeded(terminal) }

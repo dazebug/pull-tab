@@ -16,7 +16,7 @@ echo ""
 
 # 1. Quit the running app + delete the app
 if pgrep -x TerminalCheckout >/dev/null 2>&1; then
-    pkill -x TerminalCheckout || true
+    pkill -KILL -x TerminalCheckout || true
     sleep 1
 fi
 # The injection helper that runs inside a Warp pane is not a child of the app — it hangs off the

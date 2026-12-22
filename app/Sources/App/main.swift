@@ -5,7 +5,15 @@ import ServiceManagement
 
 // Headless mode for tests: the socket server only, with no UI (this is what `e2e.sh` drives)
 if CommandLine.arguments.contains("--headless-server") {
-    let server = HostServer(socketPath: defaultSocketPath())
+    let drain = WorkDrain.app
+    let shouldHold = CommandLine.arguments.contains("--hold-first-request")
+    let server = HostServer(socketPath: defaultSocketPath(), drain: drain, beforeExecQueueAdmission: shouldHold ? {
+        FileHandle.standardOutput.write(Data("request admitted\n".utf8))
+        _ = readLine()
+    } : nil)
+    let terminationSignal = installTerminationSignal(drain: drain) {
+        cleanUpBeforeExit(server: server)
+    }
     do {
         try server.start()
     } catch {
@@ -13,7 +21,7 @@ if CommandLine.arguments.contains("--headless-server") {
         exit(1)
     }
     FileHandle.standardOutput.write(Data("listening \(defaultSocketPath())\n".utf8))
-    RunLoop.main.run()
+    withExtendedLifetime(terminationSignal) { RunLoop.main.run() }
     exit(0)
 }
 
