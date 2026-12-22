@@ -132,6 +132,8 @@ echo "[2/3] Building the app..."
 mkdir -p "$INSTALL_DIR"
 FORMER_APP_PATH="$INSTALL_DIR/$FORMER_APP_NAME"
 PREVIOUS_CDHASH=""
+# Compare with the former bundle if it is still here: an earlier upgrade may have stopped
+# before the permission check, and the bundle under the new name is then already the new build.
 if [ -d "$FORMER_APP_PATH" ]; then
     PREVIOUS_CDHASH="$(cdhash_of "$FORMER_APP_PATH")"
 fi

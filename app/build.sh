@@ -9,7 +9,7 @@ swift build -c release
 APP="build/Pull Tab.app"
 BIN=".build/release"
 
-# The former build shares this bundle ID and can still be found by LaunchServices.
+# Also remove a build under the former name: it shares this bundle ID, so macOS could open it instead.
 rm -rf "$APP" "build/Terminal Checkout.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
