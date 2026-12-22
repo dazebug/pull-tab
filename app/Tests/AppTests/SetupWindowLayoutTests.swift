@@ -503,19 +503,79 @@ final class SetupWindowLayoutTests: XCTestCase {
         assertVerticalStacksFit(controller.slackPaneForTesting.leftColumnForTesting)
     }
 
-    func testPreviewWindowsFillTheSharedCardInteriorAcrossAllThreePanes() throws {
+    func testSlackFolderActionIsPrimaryOnlyWhileEmptyAndVisible() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        Settings.slackThreadWorkDirectory = ""
+        Settings.slackThreadInstruction = ""
+        Settings.lastRequestAt = Date()
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("slack", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let pane = controller.slackPaneForTesting
+        XCTAssertTrue(pane.chooseWorkDirectoryButton.isPrimary)
+        XCTAssertEqual(pane.chooseWorkDirectoryButton.keyEquivalent, "")
+        XCTAssertFalse(pane.instructionField.canBecomeKeyView)
+        XCTAssertFalse(pane.loginItemCheckbox.canBecomeKeyView)
+        XCTAssertFalse(pane.hotKeyButton.isEnabled)
+        XCTAssertEqual(pane.hotKeyButton.accessibilityHelp(), localized("app.slack.hotKey.needsFolder"))
+
+        let field = pane.workDirectoryField
+        field.stringValue = NSHomeDirectory()
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(field.action), to: field.target, from: field))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        XCTAssertFalse(pane.chooseWorkDirectoryButton.isPrimary)
+        XCTAssertTrue(pane.hotKeyButton.isEnabled)
+    }
+
+    func testSlackTextPreviewFitsLongUnbrokenContentAcrossLocales() throws {
+        let savedFolder = Settings.slackThreadWorkDirectory
+        let savedMessage = Settings.slackThreadInstruction
+        defer {
+            Settings.slackThreadWorkDirectory = savedFolder
+            Settings.slackThreadInstruction = savedMessage
+        }
+        let folder = "/" + String(repeating: "p", count: 199)
+        let message = String(repeating: "ReadAndSummarizeThisThread", count: 12)
+        Settings.slackThreadWorkDirectory = folder
+        Settings.slackThreadInstruction = message
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        for tag in Self.populatedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            controller.rebuildForLanguageChange()
+            try select("slack", in: window)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let pane = controller.slackPaneForTesting
+            XCTAssertEqual(pane.instructionField.frame.width, 390, accuracy: 0.5, tag)
+            XCTAssertTrue(pane.previewFolder.stringValue.contains(folder))
+            XCTAssertEqual(pane.previewInstruction.stringValue, message)
+            for label in [pane.previewFolder, pane.previewLink, pane.previewInstruction] {
+                let height = try XCTUnwrap(SetupWindowTestSupport.wrappedTextHeight(label))
+                XCTAssertGreaterThanOrEqual(label.frame.height + 0.75, height, tag)
+                let parent = try XCTUnwrap(label.superview)
+                let alignment = label.alignmentRect(forFrame: label.frame)
+                XCTAssertGreaterThanOrEqual(alignment.minX, parent.bounds.minX - 0.5, tag)
+                XCTAssertLessThanOrEqual(alignment.maxX, parent.bounds.maxX + 0.5, tag)
+            }
+        }
+    }
+
+    func testTerminalPreviewWindowsFillTheSharedCardInterior() throws {
         let controller = makeController()
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
-        for pane in ["general", "github", "slack"] {
+        for pane in ["general", "github"] {
             try select(pane, in: window)
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-            let preview = switch pane {
-            case "general": controller.generalPaneForTesting.previewView
-            case "github": controller.githubPaneForTesting.previewView
-            default: controller.slackPaneForTesting.previewView
-            }
+            let preview = pane == "general"
+                ? controller.generalPaneForTesting.previewView : controller.githubPaneForTesting.previewView
             let card = try XCTUnwrap(preview.superview)
             let frame = preview.convert(preview.previewWindowFrameForTesting, to: card)
             XCTAssertEqual(frame.minX - card.bounds.minX, 12.5, accuracy: 0.5, pane)

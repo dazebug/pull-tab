@@ -40,7 +40,7 @@ func setupWindowGitHubEffectSentence(_ sentence: SetupWindowEffectSentence) -> S
             // Core's effectiveIdentityMode makes this branch unreachable for workspace-per-item.
             preconditionFailure("workspace-per-item must use a new identity")
         }
-    case .general, .slackClaudeInWorkingFolder:
+    case .general:
         preconditionFailure("the GitHub pane received a non-GitHub effect sentence")
     }
 }

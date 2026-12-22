@@ -145,6 +145,9 @@ final class SlackThreadSettingsTests: XCTestCase {
         AppLocalization.tagOverrideForTesting = "en"
         let restore = preserveHotKeySetting()
         defer { restore() }
+        let savedFolder = Settings.slackThreadWorkDirectory
+        defer { Settings.slackThreadWorkDirectory = savedFolder }
+        Settings.slackThreadWorkDirectory = NSHomeDirectory()
         Settings.slackThreadHotKey = nil
         let hotKey = StubSlackThreadHotKey()
         let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: StubLoginItem()))
@@ -170,7 +173,8 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.applied, [combination])
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
         XCTAssertEqual(hotKey.calls, ["suspend", "apply", "resume"])
-        XCTAssertEqual(button.title, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
+        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
         XCTAssertFalse(clear.isHidden)
         XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
 
@@ -204,7 +208,8 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.calls, ["suspend", "resume"])
         XCTAssertEqual(hotKey.applied.count, 0)
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
-        XCTAssertEqual(button.title, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
+        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
     }
 
     func testRefusedRegistrationIsShownAndClearsWhenTheStateRecovers() throws {
@@ -228,10 +233,34 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
     }
 
-    func testLoginItemCheckboxShowsTheServiceStateNotTheClick() {
+    func testClearingShortcutStillAllowsDisablingLoginItem() throws {
+        let restore = preserveHotKeySetting()
+        defer { restore() }
+        let shortcut = try XCTUnwrap(HotKeyCombination(keyCode: UInt32(kVK_ANSI_C), modifiers: [.command]))
+        Settings.slackThreadHotKey = shortcut
+        let hotKey = StubSlackThreadHotKey()
+        hotKey.combination = shortcut
+        hotKey.state = .active(shortcut)
+        let login = StubLoginItem(status: .enabled)
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: login))
+        let window = try XCTUnwrap(controller.window)
+        select("slack", in: window)
+        let pane = controller.slackPaneForTesting
+        pane.clearHotKeyButton.performClick(nil)
+        XCTAssertNil(hotKey.combination)
+        XCTAssertFalse(pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor)
+        pane.loginItemCheckbox.performClick(nil)
+        XCTAssertEqual(login.requests, [false])
+        XCTAssertTrue(pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor)
+        XCTAssertFalse(pane.loginItemCheckbox.canBecomeKeyView)
+    }
+
+    func testLoginItemCheckboxShowsTheServiceStateNotTheClick() throws {
         AppLocalization.tagOverrideForTesting = "en"
         let loginItem = StubLoginItem(status: .disabled)
-        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: StubSlackThreadHotKey(), loginItem: loginItem))
+        let hotKey = StubSlackThreadHotKey()
+        hotKey.combination = try XCTUnwrap(HotKeyCombination(keyCode: UInt32(kVK_ANSI_C), modifiers: [.command]))
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(slackHotKey: hotKey, loginItem: loginItem))
         let checkbox = controller.slackPaneForTesting.loginItemCheckbox
         let status = controller.slackPaneForTesting.loginItemStatusLabel
         XCTAssertEqual(checkbox.state, .off)

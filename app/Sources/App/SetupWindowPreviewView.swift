@@ -6,7 +6,6 @@ import Core
 final class SetupWindowPreviewView: NSView {
     private var generalModel: SetupWindowGeneralPreview?
     private var githubModel: SetupWindowGitHubPreview?
-    private var slackModel: SetupWindowSlackPreview?
     private(set) var effectDescription: String
     var githubTerminalForTesting: Terminal? { githubModel?.terminal }
     var previewWindowFrameForTesting: NSRect { Self.outerWindowFrame(in: bounds) }
@@ -18,7 +17,6 @@ final class SetupWindowPreviewView: NSView {
     init(model: SetupWindowGeneralPreview) {
         generalModel = model
         githubModel = nil
-        slackModel = nil
         effectDescription = Self.description(for: model)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -31,21 +29,7 @@ final class SetupWindowPreviewView: NSView {
     init(githubModel: SetupWindowGitHubPreview) {
         self.generalModel = nil
         self.githubModel = githubModel
-        self.slackModel = nil
         effectDescription = Self.description(for: githubModel)
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        setAccessibilityElement(true)
-        setAccessibilityRole(.image)
-        setAccessibilityLabel(effectDescription)
-        setAccessibilityHelp(effectDescription)
-    }
-
-    init(slackModel: SetupWindowSlackPreview) {
-        generalModel = nil
-        githubModel = nil
-        self.slackModel = slackModel
-        effectDescription = Self.description(for: slackModel)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true)
@@ -61,7 +45,6 @@ final class SetupWindowPreviewView: NSView {
     func update(_ model: SetupWindowGeneralPreview) {
         generalModel = model
         githubModel = nil
-        slackModel = nil
         effectDescription = Self.description(for: model)
         setAccessibilityLabel(effectDescription)
         setAccessibilityHelp(effectDescription)
@@ -71,18 +54,7 @@ final class SetupWindowPreviewView: NSView {
     func update(githubModel: SetupWindowGitHubPreview) {
         generalModel = nil
         self.githubModel = githubModel
-        slackModel = nil
         effectDescription = Self.description(for: githubModel)
-        setAccessibilityLabel(effectDescription)
-        setAccessibilityHelp(effectDescription)
-        needsDisplay = true
-    }
-
-    func update(slackModel: SetupWindowSlackPreview) {
-        generalModel = nil
-        githubModel = nil
-        self.slackModel = slackModel
-        effectDescription = Self.description(for: slackModel)
         setAccessibilityLabel(effectDescription)
         setAccessibilityHelp(effectDescription)
         needsDisplay = true
@@ -98,8 +70,6 @@ final class SetupWindowPreviewView: NSView {
             drawTerminalWindow(in: Self.outerWindowFrame(in: bounds), model: generalModel)
         } else if let githubModel {
             drawGitHubPreview(githubModel)
-        } else if let slackModel {
-            drawSlackPreview(slackModel)
         }
     }
 
@@ -150,37 +120,6 @@ final class SetupWindowPreviewView: NSView {
             color.setFill()
             circle.fill()
         }
-    }
-
-    private func drawSelectedTab(in rect: NSRect) {
-        let tab = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
-        Theme.selected.setFill()
-        tab.fill()
-        Theme.outline.setStroke()
-        tab.stroke()
-    }
-
-    private func drawTabStrip(in content: inout NSRect, newTabIsFront: Bool) {
-        let height: CGFloat = 17
-        let tabBar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: content.width, height: height), xRadius: 4, yRadius: 4)
-        Theme.panel.setFill()
-        tabBar.fill()
-        drawSelectedTab(in: NSRect(
-            x: content.minX + (newTabIsFront ? content.width * 0.4 : 0), y: content.minY,
-            width: content.width * (newTabIsFront ? 0.6 : 0.4), height: height
-        ))
-        drawText(
-            localized("app.setup.preview.general.originalTab"),
-            in: NSRect(x: content.minX + 7, y: content.minY + 2, width: content.width * 0.38, height: 12),
-            color: newTabIsFront ? Theme.faint : Theme.text
-        )
-        drawText(
-            localized("app.setup.preview.general.newTab"),
-            in: NSRect(x: content.minX + content.width * 0.43, y: content.minY + 2, width: content.width * 0.42, height: 12),
-            color: newTabIsFront ? Theme.text : Theme.faint
-        )
-        content.origin.y += height + 4
-        content.size.height -= height + 4
     }
 
     private func drawPreviewTabs(in content: inout NSRect, labels: [String], selectedRow: Int?) {
@@ -278,110 +217,6 @@ final class SetupWindowPreviewView: NSView {
         setupWindowGitHubEffectSentence(model.effectSentence)
     }
 
-    private static func description(for model: SetupWindowSlackPreview) -> String {
-        switch model.destination {
-        case .newTab:
-            return localized("app.setup.preview.slack.accessibility.tab")
-        case .newWorkspace:
-            return localized("app.setup.preview.slack.accessibility.workspace")
-        }
-    }
-
-    private func drawSlackWorkspaceSidebar(in content: inout NSRect) {
-        let width = min(62, max(48, content.width * 0.28))
-        let sidebar = NSBezierPath(roundedRect: NSRect(x: content.minX, y: content.minY, width: width, height: content.height), xRadius: 4, yRadius: 4)
-        Theme.panel.setFill()
-        sidebar.fill()
-        for row in 0..<2 {
-            let y = content.minY + 10 + CGFloat(row) * 15
-            let bar = NSBezierPath(roundedRect: NSRect(x: content.minX + 8, y: y, width: width - 16, height: 4), xRadius: 2, yRadius: 2)
-            Theme.faint.withAlphaComponent(0.6).setFill()
-            bar.fill()
-        }
-        let selected = NSBezierPath(roundedRect: NSRect(x: content.minX + 4, y: content.minY + 39, width: width - 8, height: 17), xRadius: 3, yRadius: 3)
-        Theme.selected.setFill()
-        selected.fill()
-        Theme.outline.setStroke()
-        selected.stroke()
-        drawText(
-            localized("app.cmux.placement.identity.alwaysNew"),
-            in: NSRect(x: content.minX + 6, y: content.minY + 42, width: width - 12, height: 12),
-            color: Theme.text
-        )
-        content.origin.x += width + 5
-        content.size.width -= width + 5
-    }
-
-    private func drawSlackPreview(_ model: SetupWindowSlackPreview) {
-        let rect = Self.outerWindowFrame(in: bounds)
-        let window = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
-        Theme.bg.setFill()
-        Theme.border.setStroke()
-        window.lineWidth = 1
-        window.fill()
-        window.stroke()
-
-        let barHeight: CGFloat = 22
-        let bar = NSBezierPath(roundedRect: NSRect(
-            x: rect.minX, y: rect.minY, width: rect.width, height: barHeight
-        ), xRadius: 7, yRadius: 7)
-        Theme.chip.setFill()
-        bar.fill()
-        drawWindowLights(at: NSPoint(x: rect.minX + 10, y: rect.minY + 8))
-        drawText(
-            model.terminal.displayName,
-            in: NSRect(x: rect.minX + 42, y: rect.minY + 4, width: rect.width - 50, height: 14),
-            color: Theme.faint,
-            font: Theme.ui(8, .medium)
-        )
-
-        var content = NSRect(
-            x: rect.minX + 7, y: rect.minY + barHeight + 5,
-            width: rect.width - 14, height: rect.height - barHeight - 12
-        )
-        if model.destination == .newWorkspace {
-            drawSlackWorkspaceSidebar(in: &content)
-        } else {
-            drawTabStrip(in: &content, newTabIsFront: true)
-        }
-
-        let prompt = NSBezierPath(roundedRect: content, xRadius: 4, yRadius: 4)
-        Theme.chip.setFill()
-        prompt.fill()
-        drawText(
-            localized("app.setup.slack.workDirectory.label"),
-            in: NSRect(x: content.minX + 8, y: content.minY + 5, width: content.width - 16, height: 13),
-            color: Theme.faint,
-            font: Theme.ui(8)
-        )
-        drawText(
-            ">_",
-            in: NSRect(x: content.minX + 8, y: content.minY + 22, width: 22, height: 16),
-            color: Theme.dim,
-            font: Theme.mono(10, .semibold)
-        )
-        let commandStyle = NSMutableParagraphStyle()
-        commandStyle.lineBreakMode = .byWordWrapping
-        (localized("app.setup.preview.slack.command") as NSString).draw(
-            in: NSRect(x: content.minX + 8, y: content.minY + 42, width: content.width - 16, height: 27),
-            withAttributes: [
-                .font: Theme.mono(7),
-                .foregroundColor: Theme.text,
-                .paragraphStyle: commandStyle,
-            ]
-        )
-        for index in 0..<2 {
-            let line = NSBezierPath(roundedRect: NSRect(
-                x: content.minX + 9,
-                y: content.minY + 73 + CGFloat(index) * 9,
-                width: content.width * (index == 0 ? 0.68 : 0.44),
-                height: 2
-            ), xRadius: 1, yRadius: 1)
-            Theme.faint.withAlphaComponent(0.42).setFill()
-            line.fill()
-        }
-    }
-
     private func drawGitHubPreview(_ model: SetupWindowGitHubPreview) {
         let labels = model.rowNumbers.map { "#\($0)" }
         let originalTab = localized("app.setup.preview.general.originalTab")
@@ -455,11 +290,18 @@ final class SetupWindowPreviewView: NSView {
 func buildSetupPreviewCard(
     in column: NSStackView, title: NSTextField, preview: SetupWindowPreviewView, caption: NSTextField
 ) {
+    buildSetupPreviewCard(in: column, title: title, body: preview, caption: caption)
+    preview.heightAnchor.constraint(equalToConstant: 162).isActive = true
+}
+
+func buildSetupPreviewCard(
+    in column: NSStackView, title: NSTextField, body: NSView, caption: NSTextField
+) {
     title.font = Theme.ui(11)
     title.textColor = Theme.dim
     caption.font = Theme.ui(11)
     caption.textColor = Theme.dim
-    let card = NSStackView(views: [title, preview])
+    let card = NSStackView(views: [title, body])
     card.orientation = .vertical
     card.alignment = .leading
     card.spacing = 4
@@ -480,7 +322,6 @@ func buildSetupPreviewCard(
         card.widthAnchor.constraint(equalTo: column.widthAnchor),
         title.widthAnchor.constraint(equalTo: card.widthAnchor, constant: -24),
         caption.widthAnchor.constraint(equalTo: column.widthAnchor),
-        preview.widthAnchor.constraint(equalTo: title.widthAnchor),
-        preview.heightAnchor.constraint(equalToConstant: 162),
+        body.widthAnchor.constraint(equalTo: title.widthAnchor),
     ])
 }

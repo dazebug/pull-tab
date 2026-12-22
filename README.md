@@ -63,7 +63,7 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 2. **General** — Choose one of the [supported terminals](#supported-terminals), then use [Open test tab] ([Open test workspace] for cmux) to check that a command opens in a new tab or workspace. This test does not verify that Chrome sent a request or that claude input was delivered.
 3. **After running** — Choose whether a button switches to the new terminal or keeps the current screen in front. Warp always switches to its new tab and shows this choice disabled. For Rex, enable Remote Control before testing **Switch to terminal**. With **Keep current screen**, open Rex first.
 4. **GitHub** — Set the repository folder if you want commands to look there before cloning an unfamiliar repository. In cmux pane or tab placement, leave **Workspace name for the group** blank for a new workspace, or enter a name to reuse a matching workspace or create it. With Rex selected, list runs open one new tab with a pane per row by default, up to 25 rows. Choose **tab** under **When running multiple items** in the GitHub pane to open one tab per row.
-5. **Slack** — Set the work folder and optional claude instruction, then record a shortcut if you want to open Slack threads from the keyboard.
+5. **Slack** — Set the work folder and, optionally, a message to send with the link. Set a shortcut if you want to open Slack threads from the keyboard.
 
 <details>
 <summary>More on the settings window</summary>
@@ -231,12 +231,12 @@ Two things need your shell and filesystem at run time, so the app cannot check t
 
 ### Open a Slack thread in claude
 
-1. In Pull Tab's Slack pane, set the work folder and instruction.
-2. Click **Set Shortcut** and press the key combination you want, such as ⌃⇧⌘C. It must include ⌘, ⌃ or ⌥.
+1. In Pull Tab's Slack pane, set the work folder and, optionally, **Message to send with the link**.
+2. Click **Set shortcut** and press the key combination you want, such as ⌃⇧⌘C. It must include ⌘, ⌃ or ⌥.
 3. Tick **Open Pull Tab at login**. The shortcut works only while the app is running, and this opens the app when you log in.
-4. In Slack, use **Copy link** on a message, then press the shortcut. Pull Tab reads the link from the clipboard, starts claude in the configured folder and passes one opening argument with the link first and the instruction after it if set. claude must be able to use your Slack MCP to read the thread.
+4. In Slack, use **Copy link** on a message, then press the shortcut. Pull Tab reads the link from the clipboard, starts claude in the configured folder and passes one opening argument with the link first and the optional message after it. claude must be able to use your Slack MCP to read the thread.
 
-The shortcut works whichever app is in front, Slack included. The clipboard decides only which Slack message claude reads; the work folder, instruction and command come from Pull Tab's settings.
+The shortcut works whichever app is in front, Slack included. The clipboard decides only which Slack message claude reads; the work folder, the message sent with the link and the command come from Pull Tab's settings.
 
 ## Configuration
 

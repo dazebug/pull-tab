@@ -90,15 +90,6 @@ final class SetupWindowSharedPanelTests: XCTestCase {
                     rowNumbers: [1, 2, 3],
                     destination: .newTabPerRow,
                     effectSentence: .githubRowsOpenNewTabs(rowNumbers: [1, 2, 3])
-                ),
-                slack: .init(
-                    usesWorkingFolder: true,
-                    firstMessage: .slackLinkThenInstruction,
-                    requiresSlackMCP: true,
-                    effectSentence: .slackClaudeInWorkingFolder(
-                        firstMessage: .slackLinkThenInstruction,
-                        requiresSlackMCP: true
-                    )
                 )
             )
         )

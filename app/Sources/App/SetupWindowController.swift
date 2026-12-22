@@ -715,7 +715,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
         githubPane.update(makeGitHubState(environment))
-        slackPane.update(makeSlackState(environment))
+        slackPane.update(makeSlackState())
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
     }
@@ -830,7 +830,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         )
     }
 
-    private func makeSlackState(_ environment: SetupWindowEnvironment) -> SetupWindowSlackPaneState {
+    private func makeSlackState() -> SetupWindowSlackPaneState {
         let workDirectory = slackPane?.workDirectoryField.stringValue ?? Settings.slackThreadWorkDirectory
         let instruction = slackPane?.instructionField.stringValue ?? Settings.slackThreadInstruction
         let notice = slackValidationNotice(workDirectory: workDirectory, instruction: instruction)
@@ -839,7 +839,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let status: Int32?
         if case .failed(_, let code) = slackHotKey.state { status = code } else { status = nil }
         return SetupWindowSlackPaneState(
-            presentation: environment.presentation,
             storedWorkDirectory: Settings.slackThreadWorkDirectory,
             storedInstruction: Settings.slackThreadInstruction,
             validationNotice: notice,
@@ -912,7 +911,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             state: makeGitHubState(environment), target: self, selectors: githubPaneSelectors
         )
         slackPane = SetupWindowSlackPane(
-            state: makeSlackState(environment), target: self, selectors: slackPaneSelectors
+            state: makeSlackState(), target: self, selectors: slackPaneSelectors
         )
         for (identifier, view) in [
             ("panel.shared", sharedPanel as NSView),
@@ -1004,7 +1003,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         generalPane?.isHidden = selectedPane != .general
         githubPane?.isHidden = selectedPane != .github
         slackPane?.isHidden = selectedPane != .slack
-        sharedPanel?.panePrimaryAction = selectedPane == .github ? githubPane?.optionsButton : nil
+        sharedPanel?.panePrimaryAction = switch selectedPane {
+        case .general: nil
+        case .github: githubPane?.optionsButton
+        case .slack: slackPane?.panePrimaryAction
+        }
         window?.recalculateKeyViewLoop()
         rootStack?.needsLayout = true
     }

@@ -22,6 +22,33 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         super.tearDown()
     }
 
+    func testSlackVisibilityMatrix() {
+        for (path, error) in [("", "unset"), ("/valid", nil), ("bad", "invalid"), ("/missing", "missing")] {
+            for hasShortcut in [false, true] {
+                for (login, failure) in [(LoginItemStatus.disabled, nil), (.enabled, nil),
+                                         (.requiresApproval, nil), (.disabled, "refused")] {
+                    for message in ["", "Read this thread"] {
+                        let pane = makePane(state: makeState(
+                            workDirectory: path, instruction: message,
+                            validationNotice: error.map(SetupWindowSlackValidationNotice.workDirectory),
+                            hotKeyDisplayString: hasShortcut ? "⌃⌘S" : nil,
+                            loginItemStatus: login, loginItemFailureMessage: failure
+                        )).pane
+                        let context = "\(path)/\(hasShortcut)/\(login)/\(message)"
+                        XCTAssertEqual(!pane.workDirectoryValidationIsHiddenForTesting,
+                                       error != nil && (!path.isEmpty || hasShortcut), context)
+                        XCTAssertEqual(pane.hotKeyButton.isEnabled, hasShortcut || error == nil, context)
+                        XCTAssertEqual(!pane.previewFolder.isHidden, !path.isEmpty, context)
+                        XCTAssertEqual(!pane.instructionField.isHiddenOrHasHiddenAncestor,
+                                       !path.isEmpty || !message.isEmpty, context)
+                        XCTAssertEqual(!pane.loginItemCheckbox.isHiddenOrHasHiddenAncestor,
+                                       hasShortcut || login != .disabled || failure != nil, context)
+                    }
+                }
+            }
+        }
+    }
+
     func testRefreshKeepsBothFieldDraftsAndTheSameControls() throws {
         let fixture = makePane(state: makeState(workDirectory: "/saved/work", instruction: "saved instruction"))
         XCTAssertEqual(fixture.pane.workDirectoryField.stringValue, "/saved/work")
@@ -49,7 +76,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.workDirectoryValidationIsHiddenForTesting)
         XCTAssertTrue(fixture.pane.instructionValidationIsHiddenForTesting)
 
-        fixture.pane.update(makeState(validationNotice: .workDirectory(
+        fixture.pane.update(makeState(workDirectory: "/invalid", validationNotice: .workDirectory(
             localized("app.slack.error.workDirectoryUnavailable")
         )))
         XCTAssertFalse(fixture.pane.workDirectoryValidationIsHiddenForTesting)
@@ -83,7 +110,8 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.clearHotKeyButton.isHidden)
 
         fixture.pane.update(makeState(hotKeyDisplayString: "⌃⌘C"))
-        XCTAssertEqual(fixture.pane.hotKeyButton.title, "⌃⌘C")
+        XCTAssertEqual(fixture.pane.hotKeyButton.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(fixture.pane.shortcutBadge.stringValue, "⌃⌘C")
         XCTAssertFalse(fixture.pane.clearHotKeyButton.isHidden)
     }
 
@@ -128,32 +156,19 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertEqual(fixture.pane.loginItemStatusTextForTesting, "system refusal")
     }
 
-    func testPreviewTitleUsesTheCombinationAndAccessibilityTracksItsDestination() throws {
-        let fixture = makePane(state: makeState(terminal: .iterm))
-        let window = makeWindow(for: fixture.pane)
-        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-
-        let display = "⌃⌘C"
-        fixture.pane.update(makeState(terminal: .iterm, hotKeyDisplayString: display))
-        XCTAssertEqual(
-            fixture.pane.previewTitleForTesting,
-            localized("app.setup.preview.slack.title.withHotKey", display)
-        )
-        XCTAssertEqual(
-            fixture.pane.previewView.effectDescription,
-            localized("app.setup.preview.slack.accessibility.tab")
-        )
-
-        fixture.pane.update(makeState(terminal: .cmux))
-        XCTAssertEqual(
-            fixture.pane.previewView.effectDescription,
-            localized("app.setup.preview.slack.accessibility.workspace")
-        )
-        fixture.pane.update(makeState(terminal: .iterm))
-        XCTAssertEqual(
-            fixture.pane.previewTitleForTesting,
-            localized("app.setup.preview.slack.title.withoutHotKey")
-        )
+    func testPreviewShowsTheActualShortcutFolderAndFirstMessage() {
+        let pane = makePane(state: makeState()).pane
+        XCTAssertTrue(pane.previewFolder.isHidden)
+        XCTAssertTrue(pane.previewInstruction.isHidden)
+        XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withoutHotKey"))
+        pane.update(makeState(workDirectory: "/saved/work", instruction: "Read this thread",
+                              hotKeyDisplayString: "⌃⌘C"))
+        XCTAssertEqual(pane.previewTitleForTesting, localized("app.setup.preview.slack.title.withHotKey", "⌃⌘C"))
+        XCTAssertFalse(pane.previewFolder.isHidden)
+        XCTAssertTrue(pane.previewFolder.stringValue.contains("/saved/work"))
+        XCTAssertEqual(pane.previewLink.stringValue, "https://example.slack.com/archives/C01/p1766")
+        XCTAssertEqual(pane.previewInstruction.stringValue, "Read this thread")
+        XCTAssertFalse(pane.previewInstruction.isHidden)
     }
 
     func testActionControlsUseTheirExistingSelectorsAndActionDerivedRoles() throws {
@@ -193,7 +208,6 @@ final class SetupWindowSlackPaneTests: XCTestCase {
     }
 
     private func makeState(
-        terminal: Terminal = .iterm,
         workDirectory: String = "",
         instruction: String = "",
         validationNotice: SetupWindowSlackValidationNotice? = nil,
@@ -204,11 +218,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         loginItemStatus: LoginItemStatus = .disabled,
         loginItemFailureMessage: String? = nil
     ) -> SetupWindowSlackPaneState {
-        let presentation = SetupWindowPresentationModel.make(
-            from: SetupWindowSnapshot(selectedTerminal: terminal)
-        )
         return SetupWindowSlackPaneState(
-            presentation: presentation,
             storedWorkDirectory: workDirectory,
             storedInstruction: instruction,
             validationNotice: validationNotice,
