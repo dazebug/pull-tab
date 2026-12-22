@@ -1462,6 +1462,8 @@ for (const [outcome, roundTrip] of [['opened', false], ['lost', true], ['mixed',
     run('onUrlChange(); paintListResults(rows)');
     assert.ok(context.rows.every(row => !row.anchor.badge?.isConnected));
     assert.ok(!summaryAnchor.summary?.isConnected);
+    assert.equal(button.dataset.phase, '');
+    assert.equal(button.disabled, false);
     assert.equal(run('failureAnnouncement.textContent'), '');
   });
 }
@@ -1593,6 +1595,7 @@ test('a refusal marker belongs to its own execution, not the previous search res
   assert.equal(summaryAnchor.summary.isConnected, false);
   context.location.href = other;
   run('onUrlChange(); paintListResults(rows)');
-  assert.equal(button.dataset.phase, 'error');
-  assert.match(button.title, /Select at least one row/);
+  assert.equal(button.dataset.phase, '');
+  assert.ok(!summaryAnchor.summary?.isConnected);
+  assert.equal(run("shownPhase({ list: true, kind: 'pr-list', index: 99 })"), null);
 });

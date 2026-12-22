@@ -1003,11 +1003,6 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       publishFailureNotice({ identity: run.identity, failure: failed, keyboard });
     }
     setTimeout(() => {
-      const retained = listRuns.get(batchRun?.search);
-      if (retained?.token === token) {
-        delete retained.token;
-        if (!retained.copy) listRuns.delete(batchRun.search);
-      }
       if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
     }, view.delays[phase]);
@@ -1488,11 +1483,7 @@ function onUrlChange() {
   hideCanTooltip();
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     const departing = pageURLIdentity(lastUrl);
-    const shown = listRuns.get(departing);
-    if (shown?.summary !== undefined) {
-      clearListBatchResult(departing);
-      if (shown.token !== undefined) listRuns.set(departing, { token: shown.token });
-    }
+    if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
     dismissFailureNotice();
     pendingFailureNotice = null;
   }
