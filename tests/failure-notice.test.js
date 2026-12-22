@@ -1707,3 +1707,18 @@ test('an insertion resumed after a page move does not draw into the old header',
   assert.equal(crumb.children.length, 0);
   assert.equal(run('findButtonGroup("repo")'), null);
 });
+
+test('an all-opened run already shown on rows does not gain a summary when they disappear', async () => {
+  const { run, context, row, summaryAnchor } = listPage();
+  const opened = context.rows.map(entry => ({ key: entry.key, success: true }));
+  context.opened = opened;
+  await run("finishListRun(listRuns.get(sendingSearch), 'pr-list', snapshot, opened)");
+  assert.ok(context.rows.every(entry => entry.anchor.badge?.isConnected));
+  assert.equal(summaryAnchor.summary, undefined);
+  const spoken = run('failureAnnouncement.children');
+  assert.match(run('failureAnnouncement.textContent'), /2 opened/);
+  context.rows = [row('o/r/pr/9', '9')];
+  run('paintListResults(rows)');
+  assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.children'), spoken);
+});

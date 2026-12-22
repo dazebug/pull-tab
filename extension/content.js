@@ -577,7 +577,7 @@ function paintListResults(rows) {
     run.summary.remove();
     run.summary = null;
   }
-  if ((!run.copy.opened || !hasBadge) && !run.summary?.isConnected) {
+  if ((!run.copy.opened || (!hasBadge && run.summary !== null)) && !run.summary?.isConnected) {
     const anchor = listSummaryAnchor(rows);
     if (anchor) {
       const summary = createListSummary(run, run.copy);
