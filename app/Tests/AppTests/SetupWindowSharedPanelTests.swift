@@ -283,7 +283,8 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         XCTAssertEqual(checklist.steps[1].titleLabel.stringValue, localized("app.setup.install.chrome.title"))
         XCTAssertEqual(checklist.steps[1].statusLabel.stringValue, localized("app.setup.install.chrome.folderMissing"))
         XCTAssertEqual(checklist.steps[1].actionButton?.title, localized("app.button.installInChrome"))
-        XCTAssertEqual(checklist.steps[1].actionButton?.keyEquivalent, "\r")
+        XCTAssertEqual(checklist.steps[0].actionButton?.keyEquivalent, "\r")
+        XCTAssertEqual(checklist.steps[1].actionButton?.keyEquivalent, "")
         XCTAssertEqual(checklist.steps[2].titleLabel.stringValue, localized("app.setup.install.github.pendingTitle"))
         XCTAssertFalse(checklist.steps[2].isComplete)
         XCTAssertTrue(checklist.closeGuideButton.isHidden)
@@ -392,10 +393,39 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         XCTAssertFalse(primary.isPrimary)
     }
 
+    func testInstallGuideHighlightsOnlyTheFirstVisibleStepAction() throws {
+        let waiting = presentation(showsFirstInstallChecklist: true)
+        let recorded = presentation(showsFirstInstallChecklist: true,
+                                    connectionSentence: .requestRecorded(at: Date(timeIntervalSince1970: 100)))
+        let panel = try makePanel(presentation: waiting, manifest: .notRegistered)
+        let checklist = try XCTUnwrap(panel.installChecklistView)
+        let registration = try XCTUnwrap(checklist.steps[0].actionButton)
+        let chrome = try XCTUnwrap(checklist.steps[1].actionButton)
+        let cases: [(String, SetupWindowPresentation, SetupWindowManifestStatus, SetupPrimaryButton?)] = [
+            ("missing registration", waiting, .notRegistered, registration),
+            ("waiting for a request", waiting, .registered, chrome),
+            ("broken registration after a request", recorded, .wrongRelayPath, registration),
+            ("complete", recorded, .registered, nil),
+        ]
+
+        for (name, state, manifest, expected) in cases {
+            panel.update(state, manifest: manifest, extensionFolder: .present,
+                         installStepsExpanded: false, installFeedback: nil)
+            let buttons = checklist.steps.compactMap(\.actionButton)
+            XCTAssertEqual(buttons.filter(\.isPrimary).count, expected == nil ? 0 : 1, name)
+            for button in buttons {
+                let isExpected = button === expected
+                XCTAssertEqual(button.isPrimary, isExpected, name)
+                XCTAssertEqual(button.keyEquivalent, isExpected ? "\r" : "", name)
+                if isExpected { XCTAssertFalse(button.isHidden, name) }
+            }
+        }
+    }
+
     func testChromeChecklistButtonIsThePrimaryReturnActionAndStepCopyWraps() throws {
         let panel = try makePanel(
             presentation: presentation(showsFirstInstallChecklist: true),
-            manifest: .wrongRelayPath,
+            manifest: .registered,
             extensionFolder: .present
         )
         let checklist = try XCTUnwrap(panel.installChecklistView)

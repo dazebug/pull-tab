@@ -146,6 +146,10 @@ The two strands share the palette table. Each owns its surface's tests and conte
 - App — corrected the inner status marks, wrapped-line alignment, preview tab selection and title bar. Driver checked 12 captures and ran swift test → exit 0, CoreTests 603 (1 skipped), AppTests 271. Five fault injections each failed the matching test.
 - Options page — corrected glyphs overlapping the start of text. Driver ran node --test → exit 0, 436. Captures in five locales showed no page errors, no horizontal overflow and one orange action at a time.
 
+### R2
+
+- Cold review of bf2a377 by a new reader: not agreed. Assigned: Save stays orange while a newer stored state refuses it; the install guide's orange action is fixed to the second step. Recorded without a change: the preset question inside the editor is not modal and Save writes the commands as they stand; Chrome 111 is the declared minimum because color-mix() needs it; the check mark widens a segmented control by 13 pt; a status line that no longer fits wraps.
+
 ## 열린 질문
 
 - None from design review. Stop and ask if a status requires new localized wording.

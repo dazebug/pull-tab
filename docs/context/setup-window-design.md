@@ -83,7 +83,7 @@ The General toolbar item and General header use the app icon so its identity app
 **Source:** `app/Sources/App/SetupWindowSharedPanel.swift` and offscreen AppKit design review
 **Revisit when:** AppKit can preserve the primary colors in both window states
 
-The first visible error action takes priority over the current installation action, which takes priority over the first visible warning action. Only the installation action takes Return while primary. The native bezel tint drew white text with insufficient contrast on orange. An attributed ink title improved the active window, but the native bezel turned gray in an inactive window. Drawing the primary bezel and title in a button cell preserves that treatment across both window states and keeps native sizing and interaction.
+The first visible error action takes priority over the first visible installation step action, which takes priority over the first visible warning action. Only the installation action takes Return while primary. The native bezel tint drew white text with insufficient contrast on orange. An attributed ink title improved the active window, but the native bezel turned gray in an inactive window. Drawing the primary bezel and title in a button cell preserves that treatment across both window states and keeps native sizing and interaction.
 
 ## Segment selection has a persistent mark
 

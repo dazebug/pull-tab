@@ -234,14 +234,14 @@ final class SetupWindowSharedPanel: NSView {
         for block in blocksByRole.values where !ordered.contains(where: { $0 === block }) {
             block.isHidden = true
         }
-        let install = installChecklistView?.steps[1].actionButton
-        let guide = presentation.showsFirstInstallChecklist && install?.isHidden == false ? install : nil
+        let installButtons = installChecklistView?.steps.compactMap(\.actionButton) ?? []
+        let guide = presentation.showsFirstInstallChecklist ? installButtons.first(where: { !$0.isHidden }) : nil
         func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
             ordered.filter { $0.problem.severity == severity }
                 .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
         }
         let primary = setupPrimaryAction(errors: actions(for: .error), guide: guide, warnings: actions(for: .warning))
-        install?.setPrimary(false)
+        for button in installButtons { button.setPrimary(false) }
         for block in blocksByRole.values {
             for button in block.actionButtons { button.setPrimary(false) }
         }
