@@ -681,13 +681,14 @@ test('the editor locale block follows its anchor in the same order in all five c
 async function loadOptionsEngine(initialSettings) {
   const { context } = loadEditor();
   let stored = initialSettings;
+  let writes = 0;
   let storageChanged;
   Object.assign(context, {
     TextEncoder,
     applyDocumentLanguage() {},
     document: { getElementById: () => null },
     chrome: { storage: {
-      sync: { get: async () => stored, set: async payload => { stored = payload; } },
+      sync: { get: async () => stored, set: async payload => { writes += 1; stored = payload; } },
       onChanged: { addListener(listener) { storageChanged = listener; } },
     } },
     queueMicrotask,
@@ -706,6 +707,7 @@ async function loadOptionsEngine(initialSettings) {
     context,
     engine: context.window.optionsEngine,
     stored: () => stored,
+    writes: () => writes,
     remoteSave(version) {
       const oldValue = stored.version;
       stored = { ...stored, version };
@@ -739,6 +741,7 @@ test('saving with a pending preset replacement writes the current command', asyn
 async function loadSaveAccentScenario(version) {
   const scenario = await loadOptionsEngine({
     version,
+    buttons: [{ face: 'PR', label: 'Checkout', command: 'echo existing' }],
     prListButtons: [{ face: 'PR', label: 'Checkout', command: 'gh pr checkout {pr}' }],
   });
   const { context, engine } = scenario;
@@ -772,14 +775,6 @@ test('Save accent follows migration decisions, not opening and closing the notic
   await apply.act('save');
   assert.equal(apply.stored().prListButtons[0].command, 'gh pr checkout {number}');
   assert.equal(apply.accented(), false);
-
-  const keep = await loadSaveAccentScenario(2);
-  await keep.act('migration-keep');
-  assert.equal(keep.accented(), true);
-  await keep.act('save');
-  assert.equal(keep.stored().version, 3);
-  assert.equal(keep.stored().prListButtons[0].command, 'gh pr checkout {pr}');
-  assert.equal(keep.accented(), false);
 });
 
 test('Save accent follows remote conflicts and the adopted settings version', async () => {
@@ -788,10 +783,7 @@ test('Save accent follows remote conflicts and the adopted settings version', as
     kind: 'pr-list', uid: scenario.engine.getSnapshot().buttons['pr-list'][0].uid, patch: { command },
   });
   await edit('echo local edit');
-  assert.equal(scenario.accented(), true);
   scenario.remoteSave(4);
-  assert.equal(scenario.engine.getSnapshot().sync.staleSinceLoad, true);
-  assert.equal(scenario.accented(), false);
   await scenario.act('adopt-latest', { confirmed: true });
   assert.equal(scenario.engine.getSnapshot().save.loadedVersion, 4);
   await edit('echo edit after adopting version four');
@@ -801,4 +793,46 @@ test('Save accent follows remote conflicts and the adopted settings version', as
   assert.equal(scenario.engine.getSnapshot().save.loadedVersion, 3);
   await edit('echo edit after adopting version three');
   assert.equal(scenario.accented(), true);
+});
+
+test('Save accent agrees with whether pressing Save writes to sync storage', async t => {
+  const patch = (scenario, patch) => scenario.act('button-patch', {
+    kind: 'pr', uid: scenario.engine.getSnapshot().buttons.pr[0].uid, patch,
+  });
+  const addOverride = async (scenario, index, patch) => {
+    await scenario.act('override-add');
+    await scenario.act('override-patch', { index, patch });
+  };
+  const cases = [
+    ['no edits', 3, async () => {}],
+    ['ordinary edit', 3, scenario => patch(scenario, { command: 'echo edited' })],
+    ['blank command', 3, scenario => patch(scenario, { command: '' })],
+    ['blank face', 3, scenario => patch(scenario, { face: '' })],
+    ['incomplete branch override', 3, scenario => addOverride(scenario, 0, { repo: 'owner/repo' })],
+    ['duplicate repository', 3, async scenario => {
+      await addOverride(scenario, 0, { repo: 'owner/repo', branch: 'main' });
+      await addOverride(scenario, 1, { repo: 'owner/repo', branch: 'other' });
+    }],
+    ['oversized command', 3, scenario => patch(scenario, { command: 'echo ' + 'x'.repeat(6200) })],
+    ['keep the existing commands', 2, scenario => scenario.act('migration-keep')],
+    ['another device saved', 3, async scenario => {
+      await patch(scenario, { command: 'echo local edit' });
+      scenario.remoteSave(4);
+    }],
+    ['unknown settings version', 4, scenario => patch(scenario, { command: 'echo local edit' })],
+  ];
+
+  for (const [name, version, arrange] of cases) {
+    await t.test(name, async () => {
+      const scenario = await loadSaveAccentScenario(version);
+      await arrange(scenario);
+      const accented = scenario.accented();
+      await scenario.engine.dispatch({ type: 'save' });
+      assert.equal(accented, scenario.writes() > 0, 'accent before Save versus a storage write');
+      if (name === 'keep the existing commands') {
+        assert.equal(scenario.stored().version, 3);
+        assert.equal(scenario.stored().prListButtons[0].command, 'gh pr checkout {pr}');
+      }
+    });
+  }
 });

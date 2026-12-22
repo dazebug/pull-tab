@@ -766,51 +766,18 @@ async function loadSettings() {
   return true;
 }
 
-async function saveSettings() {
-  // Nothing may be written before the first load answers: the edit state is empty until then, and
-  // writing it would delete every command and mark the migration as reviewed in the same breath.
-  if (!requireLoaded()) return false;
-  // One page-changing task at a time. Two saves would each capture the same world, each find it
-  // unchanged, and the later write would land carrying what was true before the earlier one; a save
-  // started while a load is outstanding builds its payload from a form that answer is about to
-  // replace.
-  if (!shouldStartPageTask({ loaded: state.loaded, ...pageTasks() })) {
-    showStatus('info', pageBusyMessage(pageTasks()));
-    return false;
-  }
-
-  const validation = validateEditState();
+function prepareSave(validation = validateEditState()) {
   const invalidButton = validateButtons(validation);
-  if (invalidButton) {
-    showError(invalidButton.message);
-    return false;
-  }
+  if (invalidButton) return { reason: 'invalid', message: invalidButton.message };
 
   const overrides = serializeOverrides(validation);
-  if (overrides.error) {
-    showError(overrides.error.message);
-    return false;
-  }
+  if (overrides.error) return { reason: 'invalid', message: overrides.error.message };
 
   // toStoredButton is what decides the stored shape — including dropping the runtime uid
   const cleaned = Object.fromEntries(SECTIONS.map(({ kind }) => [
     kind, state.buttons[kind].map(toStoredButton),
   ]));
   const defaultMain = state.defaultMain.trim() || DEFAULT_MAIN;
-
-  // The world this save starts in, captured once. Everything below settles against these values and
-  // never against `state`, which moves underneath: adoption of a remote change is not a user action
-  // and bumps no revision, so it used to replace `state.loadedSnapshot` mid-save and the comparison
-  // became "the remote settings against the remote settings" — no conflict, and this payload went
-  // over the top of them.
-  const savedRevision = state.revision;
-  const appliedGenerationAtStart = state.appliedGeneration;
-  const capturedSnapshot = state.loadedSnapshot;
-  // A change event that arrived *before* this save is exactly as disqualifying as one that arrives
-  // during it: either way the store moved and this page has not caught up, so the payload describes
-  // the world before it. Latching it at the start is what makes the refusal independent of what the
-  // live read happens to return.
-  const staleAtStart = state.staleSinceLoad;
 
   // The version moves only when the user decided something (applied, declined, acknowledged, or
   // reset). Stamping the current version on every save would clear the notice for someone who only
@@ -823,6 +790,42 @@ async function saveSettings() {
     [VERSION_KEY]: versionToSave({ loadedVersion: state.loadedVersion, reviewed: state.reviewed }),
   };
 
+  const refusal = knownSaveRefusal({
+    payload, loadedVersion: state.loadedVersion, staleSinceLoad: state.staleSinceLoad,
+  });
+  if (refusal) return { reason: 'failed', message: refusal.message };
+  if (!state.dirty && !state.reviewed) return {};
+  return { payload, cleaned, defaultMain, overrides };
+}
+
+async function saveSettings() {
+  // Nothing may be written before the first load answers: the edit state is empty until then, and
+  // writing it would delete every command and mark the migration as reviewed in the same breath.
+  if (!state.loaded) return rejectedEdit('not-loaded');
+  // One page-changing task at a time. Two saves would each capture the same world, each find it
+  // unchanged, and the later write would land carrying what was true before the earlier one; a save
+  // started while a load is outstanding builds its payload from a form that answer is about to
+  // replace.
+  if (!shouldStartPageTask({ loaded: state.loaded, ...pageTasks() })) {
+    return rejectedEdit('busy');
+  }
+
+  const prepared = prepareSave();
+  if (prepared.reason) {
+    showError(prepared.message);
+    return rejectedEdit(prepared.reason);
+  }
+  if (!prepared.payload) return { ok: true };
+  const { payload, cleaned, defaultMain, overrides } = prepared;
+
+  // The world this save starts in, captured once. Everything below settles against these values and
+  // never against `state`, which moves underneath: adoption of a remote change is not a user action
+  // and bumps no revision, so it used to replace `state.loadedSnapshot` mid-save and the comparison
+  // became "the remote settings against the remote settings" — no conflict, and this payload went
+  // over the top of them.
+  const savedRevision = state.revision;
+  const appliedGenerationAtStart = state.appliedGeneration;
+  const capturedSnapshot = state.loadedSnapshot;
   state.saving = true;
   state.changedDuringSave = false;
   scheduleOptionsEngineNotify();
@@ -843,7 +846,7 @@ async function saveSettings() {
       // The read that decides whether writing is safe failed, so writing is not safe. It used to
       // reject unhandled: no status, no refusal, and the save simply evaporated.
       showStatus('error', tr('ext.status.saveFailed', error.message));
-      return false;
+      return rejectedEdit('failed');
     }
     const outcome = planSave({
       capturedSnapshot,
@@ -851,21 +854,15 @@ async function saveSettings() {
       payload,
       appliedGenerationAtStart,
       appliedGenerationNow: state.appliedGeneration,
-      // Before or during — either way an owned change arrived that this page has not adopted. A
-      // change event is a stronger fact than the live read, which can be answered from before the
-      // remote write committed.
-      storeMovedSinceLoad: staleAtStart || state.changedDuringSave,
-      // Settings from a generation we do not understand are readable and exportable, never
-      // writable. The storage-version contract should keep this unreachable; it is insurance if it
-      // does not.
-      loadedVersion: state.loadedVersion,
+      // An event during the read can arrive before the remote write is visible to this page.
+      storeMovedSinceLoad: state.changedDuringSave,
     });
     if (outcome.refused) {
       // Only a conflict means the page is behind the store. After a reload it has just caught up,
       // and a banner there would be telling the user about a gap that no longer exists.
       if (outcome.stale) markStale();
       showStatus('error', outcome.message);
-      return false;
+      return rejectedEdit('failed');
     }
 
     try {
@@ -875,10 +872,10 @@ async function saveSettings() {
       await chrome.storage.sync.set(outcome.write);
     } catch (error) {
       showStatus('error', tr('ext.status.saveFailed', error.message));
-      return false;
+      return rejectedEdit('failed');
     }
     settleSave({ payload, cleaned, defaultMain, overrides, savedRevision });
-    return true;
+    return { ok: true };
   } finally {
     state.saving = false;
     state.pendingWrite = null;
@@ -1364,8 +1361,7 @@ function getOptionsEngineSnapshot() {
       dirty: state.dirty,
       reviewTouched: state.reviewTouched,
       hasUnsavedWork: editsInProgress(),
-      hasChangesToWrite: (state.dirty || state.reviewed)
-        && !state.staleSinceLoad && state.loadedVersion <= SETTINGS_VERSION,
+      hasChangesToWrite: (state.dirty || state.reviewed) && Boolean(prepareSave(editValidation).payload),
       canSave: !saveBlocked && !state.saving,
       loadedVersion: state.loadedVersion,
       versionToWrite: state.loaded ? versionToSave({ loadedVersion: state.loadedVersion, reviewed: state.reviewed }) : null,
@@ -1466,20 +1462,9 @@ async function dispatchOptionsEngineAction(action) {
   try {
     let outcome;
     switch (type) {
-      case 'save': {
-        if (!state.loaded) outcome = rejectedEdit('not-loaded');
-        else if (!shouldStartPageTask({ loaded: state.loaded, ...pageTasks() })) outcome = rejectedEdit('busy');
-        else {
-          const validation = validateEditState();
-          if (validation.buttons.some(button => button.errors.length)
-            || validation.overrides.some(row => row.errors.length)) {
-            await saveSettings();
-            outcome = rejectedEdit('invalid');
-          }
-          else outcome = await saveSettings() ? { ok: true } : rejectedEdit('failed');
-        }
+      case 'save':
+        outcome = await saveSettings();
         break;
-      }
       case 'discard':
       case 'adopt-latest':
         outcome = await discardOptionsEdits(action.confirmed);

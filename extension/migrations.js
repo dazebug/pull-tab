@@ -527,22 +527,7 @@ const SAVE_BUSY_MESSAGE = () => tr('ext.error.saveBusy');
 // before a remote write committed, so "the read agrees with my capture" is not proof that nothing
 // moved. An event is proof that something did.
 //
-// `appliedGeneration` — did a load *apply* under this save? The counter that used to be compared
-// here counted load *requests*, which cannot answer that: a load requested before the save started
-// and applied halfway through never moved it, and the write went out describing a form that had
-// already been replaced.
-//
-// `capturedSnapshot` versus the live read — the original optimistic check. `capturedSnapshot` is
-// what the store held when *this save* started, taken once and never re-read from the page, because
-// adoption is not a user action and bumps no revision: a change adopted mid-save used to be pulled
-// into `loadedSnapshot` and the comparison became S1 against S1.
-//
-// `stale` says whether the banner should be up afterwards. A conflict means the page is behind the
-// store; a reload means it has just caught up, and warning there would be a lie.
-function planSave({
-  capturedSnapshot, liveSnapshot, payload,
-  appliedGenerationAtStart, appliedGenerationNow, storeMovedSinceLoad, loadedVersion,
-}) {
+function knownSaveRefusal({ payload, loadedVersion, staleSinceLoad }) {
   // First, because no retry and no reload changes it: settings from a generation this extension does
   // not understand may be read, shown and exported, but never written over.
   if (loadedVersion > SETTINGS_VERSION) {
@@ -560,6 +545,26 @@ function planSave({
       message: `${SETTINGS_TOO_LARGE_MESSAGE()} (${oversized} > ${MAX_STORED_ITEM_BYTES} bytes)`,
     };
   }
+  if (staleSinceLoad) return { refused: true, message: SAVE_CONFLICT_MESSAGE(), stale: true };
+  return null;
+}
+
+// `appliedGeneration` — did a load *apply* under this save? The counter that used to be compared
+// here counted load *requests*, which cannot answer that: a load requested before the save started
+// and applied halfway through never moved it, and the write went out describing a form that had
+// already been replaced.
+//
+// `capturedSnapshot` versus the live read — the original optimistic check. `capturedSnapshot` is
+// what the store held when *this save* started, taken once and never re-read from the page, because
+// adoption is not a user action and bumps no revision: a change adopted mid-save used to be pulled
+// into `loadedSnapshot` and the comparison became S1 against S1.
+//
+// `stale` says whether the banner should be up afterwards. A conflict means the page is behind the
+// store; a reload means it has just caught up, and warning there would be a lie.
+function planSave({
+  capturedSnapshot, liveSnapshot, payload,
+  appliedGenerationAtStart, appliedGenerationNow, storeMovedSinceLoad,
+}) {
   if (storeMovedSinceLoad) return { refused: true, message: SAVE_CONFLICT_MESSAGE(), stale: true };
   if (appliedGenerationAtStart !== appliedGenerationNow) {
     return { refused: true, message: SAVE_RELOADED_MESSAGE(), stale: false };
