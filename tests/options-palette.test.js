@@ -12,7 +12,7 @@ const shell = read('options-shell.js');
 
 test('options colors come from tokens and notices have no colored left strips', () => {
   // GitHub scenery and simulated button faces retain their own colors.
-  const github = /--gh-(?:canvas|inset|subtle|border|muted-border|fg|muted|accent|button|button-border|green|green-hover|green-fg|warning|danger|tc-green|window-bar|address|topbar|dim|led-red|led-yellow|led-green|avatar|white|open-tab|closed):\s*#[\da-fA-F]+;/g;
+  const github = /--gh-(?:canvas|inset|subtle|border|muted-border|fg|muted|accent|button|button-border|green|green-hover|green-fg|danger|tc-green|window-bar|address|topbar|dim|led-red|led-yellow|led-green|avatar|white|open-tab|closed):\s*#[\da-fA-F]+;/g;
   const styles = [html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(root[0], ''), ...css];
   styles[3] = styles[3].replace(github, '');
   assert.deepEqual(styles.flatMap(style => style.match(/#[\da-fA-F]{3,8}\b/g) || []), []);
@@ -69,3 +69,37 @@ test('hovering an unselected page card does not give it the selected outline', (
   assert.ok(css[2].includes(hover));
   assert.ok(css[2].indexOf(selected) > css[2].indexOf(hover));
 });
+
+function checkDropTargetRing(selector) {
+  const declarations = css[2].matchAll(/([^{}]+)\{([^{}]*)\}/g);
+  const rule = [...declarations].find(([, selectors]) => selectors.trim() === selector);
+  assert.ok(rule, selector);
+  const shadow = rule[2].match(/box-shadow:\s*([^;]+)/);
+  assert.ok(shadow, 'drop target has a ring');
+  const layers = shadow[1].split(',').map(layer => layer.trim());
+  for (const layer of layers) assert.doesNotMatch(layer, /\binset\b/);
+
+  const [separator, ring] = layers.slice(-2).map(layer => {
+    const match = layer.match(/^0\s+0\s+0\s+(\d+)px\s+var\((--[\w-]+)\)$/);
+    assert.ok(match, layer);
+    return { spread: Number(match[1]), token: match[2] };
+  });
+  assert.ok(separator.spread > 0 && ring.spread > separator.spread);
+  assert.equal(separator.token, '--gh-canvas');
+  function luminance(token) {
+    const colors = root[1] + css[2].match(/:root\s*\{([^}]+)\}/)[1];
+    const hex = colors.match(new RegExp(`(?:^|\\s)${token}:\\s*#([0-9a-f]{6});`, 'i'));
+    assert.ok(hex, token);
+    return hex[1].match(/../g).reduce((sum, byte, index) => {
+      const value = parseInt(byte, 16) / 255;
+      const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][index];
+    }, 0);
+  }
+  const [light, dark] = [luminance(ring.token), luminance(separator.token)].sort((a, b) => b - a);
+  assert.ok((light + 0.05) / (dark + 0.05) >= 3, 'ring contrasts with the separator');
+}
+
+for (const selector of ['.replica-edit-button.is-drop-target', '.replica-edit-button.is-editing.is-drop-target']) {
+  test(`${selector} has an outer ring separated by the page background`, () => checkDropTargetRing(selector));
+}
