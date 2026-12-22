@@ -742,7 +742,7 @@ final class SetupWindowInstallStepView: NSView {
         self.number = number
         self.isComplete = isComplete
         marker = makeSetupPanelLabel(
-            isComplete || isProblem ? "" : String(number),
+            "",
             font: Theme.ui(12, .semibold),
             color: Theme.dim
         )
@@ -769,7 +769,7 @@ final class SetupWindowInstallStepView: NSView {
             markerGlyph.centerXAnchor.constraint(equalTo: marker.centerXAnchor),
             markerGlyph.centerYAnchor.constraint(equalTo: marker.centerYAnchor),
         ])
-        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
+        updateMarker(isComplete: isComplete, isProblem: isProblem)
         marker.wantsLayer = true
         marker.layer?.cornerRadius = 10
         marker.layer?.backgroundColor = Theme.border.withAlphaComponent(0.17).cgColor
@@ -820,10 +820,17 @@ final class SetupWindowInstallStepView: NSView {
         self.isComplete = isComplete
         titleLabel.stringValue = title
         statusLabel.stringValue = status
-        marker.stringValue = isComplete || isProblem ? "" : String(number)
-        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
+        updateMarker(isComplete: isComplete, isProblem: isProblem)
         actionButton?.title = buttonTitle ?? ""
         actionButton?.isHidden = !buttonVisible
+    }
+
+    private func updateMarker(isComplete: Bool, isProblem: Bool) {
+        marker.stringValue = isComplete || isProblem ? "" : String(number)
+        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
+        marker.setAccessibilityElement(!isProblem)
+        marker.setAccessibilityRole(isComplete ? .image : .staticText)
+        marker.setAccessibilityLabel(isComplete ? localized("app.setup.install.step.done") : nil)
     }
 }
 

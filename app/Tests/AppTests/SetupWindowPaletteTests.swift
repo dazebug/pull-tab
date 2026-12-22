@@ -31,6 +31,22 @@ final class SetupWindowPaletteTests: XCTestCase {
         }
     }
 
+    func testPrimaryBezelStaysInsideInsetAlignmentRect() throws {
+        let view = InsetAlignmentView(frame: NSRect(x: 0, y: 0, width: 40, height: 40))
+        let button = SetupPrimaryButton(title: "Install", target: nil, action: nil)
+        button.setPrimary(true)
+        let cell = try XCTUnwrap(button.cell as? NSButtonCell)
+        let pixels = try raster(size: 40) { cell.drawBezel(withFrame: $0, in: view) }
+        func alpha(x: Int, y: Int) -> UInt8 {
+            let scale = 3
+            return pixels[((y * scale) * (40 * scale) + x * scale) * 4 + 3]
+        }
+        XCTAssertGreaterThan(alpha(x: 20, y: 20), 0)
+        for (x, y) in [(4, 20), (35, 20), (20, 4), (20, 35)] {
+            XCTAssertEqual(alpha(x: x, y: y), 0, "Paint outside the alignment rectangle at \(x), \(y)")
+        }
+    }
+
     func testSegmentMarkTracksProgrammaticSelection() {
         let control = NSSegmentedControl(labels: ["One", "Two"], trackingMode: .selectOne, target: nil, action: nil)
         for index in [0, 1, 0] {
@@ -151,5 +167,11 @@ final class SetupWindowPaletteTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(Theme.accent, background), 3)
         }
         XCTAssertGreaterThanOrEqual(contrast(Theme.ink, Theme.accent), 4.5)
+    }
+}
+
+private final class InsetAlignmentView: NSView {
+    override func alignmentRect(forFrame frame: NSRect) -> NSRect {
+        frame.insetBy(dx: 8, dy: 8)
     }
 }

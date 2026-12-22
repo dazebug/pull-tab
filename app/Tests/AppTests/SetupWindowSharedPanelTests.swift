@@ -393,6 +393,28 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         XCTAssertFalse(primary.isPrimary)
     }
 
+    func testFinishedInstallStepHasLocalizedAccessibilityName() throws {
+        let step = SetupWindowInstallStepView(
+            number: 1, title: "Native Host", status: "Checks registration at launch.",
+            isComplete: true, target: nil, selectors: [:]
+        )
+        let row = try XCTUnwrap(step.subviews.first as? NSStackView)
+        let marker = try XCTUnwrap(row.arrangedSubviews.first as? NSTextField)
+        XCTAssertEqual(marker.accessibilityLabel(), "Done")
+        for (locale, done) in [("en", "Done"), ("ko", "완료"), ("ja", "完了"),
+                               ("zh-Hans", "已完成"), ("zh-Hant", "已完成")] {
+            AppLocalization.tagOverrideForTesting = locale
+            step.update(title: "Native Host", status: "Registration is missing.", isComplete: false, isProblem: true)
+            XCTAssertNotEqual(marker.accessibilityLabel(), done, locale)
+            step.update(title: "Native Host", status: "Waiting.", isComplete: false, isProblem: false)
+            XCTAssertEqual(marker.stringValue, "1", locale)
+            XCTAssertNotEqual(marker.accessibilityLabel(), done, locale)
+            step.update(title: "Native Host", status: "Checks registration at launch.", isComplete: true, isProblem: false)
+            XCTAssertTrue(marker.isAccessibilityElement(), locale)
+            XCTAssertEqual(marker.accessibilityLabel(), done, locale)
+        }
+    }
+
     func testInstallGuideHighlightsOnlyTheFirstVisibleStepAction() throws {
         let waiting = presentation(showsFirstInstallChecklist: true)
         let recorded = presentation(showsFirstInstallChecklist: true,

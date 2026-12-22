@@ -110,7 +110,8 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
             ? Theme.accent.blended(withFraction: 0.1, of: .black) ?? Theme.accent
             : Theme.accent
         fill.setFill()
-        NSBezierPath(roundedRect: controlView.bounds, xRadius: 6, yRadius: 6).fill()
+        let bezel = controlView.alignmentRect(forFrame: controlView.bounds)
+        NSBezierPath(roundedRect: bezel, xRadius: 6, yRadius: 6).fill()
     }
 
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {

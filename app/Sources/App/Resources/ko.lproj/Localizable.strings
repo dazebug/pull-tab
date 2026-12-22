@@ -100,6 +100,7 @@
 "app.setup.install.github.completeTitle" = "첫 GitHub 요청 도착";
 "app.setup.install.github.pending" = "설치한 뒤 GitHub PR 페이지에서 Pull Tab 버튼을 누르세요. 앱에 요청이 도착하면 연결이 확인됩니다.";
 "app.setup.install.github.pendingTitle" = "GitHub PR 페이지에서 버튼 한 번 누르기";
+"app.setup.install.step.done" = "완료";
 "app.setup.install.nativeHost.complete" = "앱은 실행될 때마다 등록을 확인하고 고칩니다.";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host가 등록되지 않았습니다. 앱은 실행될 때마다 등록을 확인하고 고치지만, 이번에는 고치지 못했습니다.";
 "app.setup.install.nativeHost.problem.wrongExtensionID" = "Native Host의 확장 ID가 현재 설정과 다릅니다. 앱은 실행될 때마다 확인하고 고치지만, 이번에는 고치지 못했습니다.";
