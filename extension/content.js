@@ -702,9 +702,14 @@ function visibleButtonEntries(kind, buttons) {
     : entries;
 }
 
+function matchingButton(view, candidates) {
+  const matches = candidates.filter(candidate => candidate.shown === view.shown
+    && candidate.face === view.face && candidate.label === view.label);
+  return matches.find(candidate => candidate.index === view.index) ?? matches[0];
+}
+
 function focusReplacement(view, caret, views) {
-  const matches = views.filter(candidate => candidate.shown === view.shown && (!caret || candidate.caret));
-  const matching = matches.find(candidate => candidate.index === view.index) ?? matches[0];
+  const matching = matchingButton(view, views);
   const control = caret ? matching?.caret : matching?.body;
   (control && !control.disabled ? control : optionsCanAnchors.get(`options:${view.kind}`))?.focus();
 }
@@ -1157,8 +1162,9 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       if (page === pageGeneration && pageURLIdentity(href) === pageURLIdentity(location.href)) {
         invalidateButtons(view.kind);
         if (popover && notePopover === popover) {
-          restoreNoteFocus = keyboard && view.list;
-          await closeNotePopover({ restoreFocus: !restoreNoteFocus });
+          const focusInside = popover.root.contains(document.activeElement);
+          restoreNoteFocus = keyboard && view.list && focusInside;
+          await closeNotePopover({ restoreFocus: focusInside && !restoreNoteFocus });
         } else await tryInsertButton();
       }
     }
@@ -1172,7 +1178,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       announcePhase(tr('ext.button.phase.done'));
     } else if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
     if (popover) settleNoteSend(popover, phase, typed);
-    if (restoreNoteFocus && page === pageGeneration && pageURLIdentity(href) === pageURLIdentity(location.href)) {
+    if (restoreNoteFocus && page === pageGeneration && pageURLIdentity(href) === pageURLIdentity(location.href)
+      && (!document.activeElement || document.activeElement === document.body || popover.root.contains(document.activeElement))) {
       focusReplacement(view, true, buttonDrawings.get(findButtonGroup(view.kind))?.views ?? []);
     }
     if (failed && popover && notePopover === popover) {
@@ -1790,7 +1797,7 @@ function failureAnchor(identity, kind, pressed) {
   const target = pageTargetOfUrl(location.href);
   const matches = [...drawnSplitButtons].filter(view => view.body.isConnected &&
     drawingIdentityOn(view, target) === identity);
-  const matching = matches.find(view => view.index === pressed?.index) ?? matches[0];
+  const matching = pressed ? matchingButton(pressed, matches) : matches[0];
   const fallback = optionsCanAnchors.get(`options:${kind}`);
   return matching?.body ?? (fallback?.isConnected ? fallback : undefined);
 }

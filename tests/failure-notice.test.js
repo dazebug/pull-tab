@@ -38,6 +38,7 @@ function page(sendMessage) {
     }
     getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
+    contains(node) { return node === this || this.children.some(child => child.contains?.(node)); }
     remove() {
       this.isConnected = false;
       if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this);
@@ -1917,6 +1918,7 @@ test('a stale list note keeps its draft and selection with the refusal in the su
   original.children[1].events.click(realClick);
   run("notePopover.input.value = 'draft'");
   await mount.change([savedButton('b')]);
+  await mount.change([savedButton('c')]);
   assert.equal(mount.views()[0], original);
   await run('submitNote(notePopover, true)');
   assert.equal(harness.focused(), mount.group.children[0]);
@@ -2482,4 +2484,45 @@ test('a detail run still announces completion after its command changes while an
   assert.equal(run('phaseAnnouncement.textContent'), run("'a: ' + tr('ext.button.phase.done')"));
   replies[1]({ success: true });
   await second;
+});
+
+test('a notice and body focus follow the same name and description through a redraw', async () => {
+  let reply;
+  const harness = page(() => new Promise(resolve => { reply = resolve; }));
+  const { run } = harness;
+  const a = savedButton('a', 'claude'), b = savedButton('b', 'claude');
+  const mount = mountSavedGroup(harness, 'pr', [a, b]);
+  const original = mount.views()[1];
+  const send = original.children[0].events.click(realClick);
+  await mount.change([b, a]);
+  original.children[0].isConnected = false;
+  reply({ success: false, error: 'rejected' });
+  await send;
+  const noticeAnchor = () => run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)');
+  assert.equal(noticeAnchor(), mount.views()[0].children[0]);
+  mount.views()[0].children[0].focus();
+  await mount.change([a, b]);
+  assert.equal(noticeAnchor(), mount.views()[1].children[0]);
+  assert.equal(harness.focused(), mount.views()[1].children[0]);
+  await mount.change([a]);
+  assert.equal(noticeAnchor(), mount.group.children[0]);
+  assert.equal(harness.focused(), mount.group.children[0]);
+});
+
+test('a stale keyboard note reply leaves focus on the field reached by Tab', async () => {
+  let reply;
+  const harness = listPage();
+  const { run, context, Element } = harness;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('a')]);
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft'");
+  await mount.change([savedButton('b')]);
+  const pending = run('submitNote(notePopover, true)');
+  const external = new Element('input');
+  external.focus();
+  reply({ success: false, error: 'stale', failure_code: 'button_changed', command_not_sent: true });
+  await pending;
+  assert.equal(run('notePopover'), null);
+  assert.equal(harness.focused(), external);
 });
