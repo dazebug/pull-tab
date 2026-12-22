@@ -587,7 +587,6 @@ body {
 .gh-button-caret svg { width: 10px; height: 10px; fill: currentColor; }
 .replica-slot-can { display: inline-flex; flex: none; align-items: center; }
 .replica-slot-can svg { width: 18px; height: 18px; }
-.replica-slot[data-drop-kind="repo"] .replica-slot-buttons { flex-wrap: nowrap; }
 .replica-slot[data-drop-kind="repo"] .gh-button { max-width: 160px; }
 
 .replica-edit-button { flex-shrink: 0; cursor: grab; }

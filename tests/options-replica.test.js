@@ -491,6 +491,9 @@ test('preset drops choose the insertion slot and spotlight the matching page car
 
 test('narrow GitHub placements wrap below branch labels', () => {
   const css = read('options-replica.css');
+  assert.match(css, /\.replica-slot-buttons\s*\{[^}]*flex-wrap:\s*wrap\s*;/);
+  assert.doesNotMatch(css, /\.replica-slot-buttons\s*\{[^}]*flex-wrap:\s*nowrap\b/,
+    'every editable button group, including repo, must be able to wrap');
   const narrowStart = css.indexOf('@media (max-width: 900px)');
   const narrowEnd = css.indexOf('@media (max-width: 560px)', narrowStart);
   const narrow = css.slice(narrowStart, narrowEnd);

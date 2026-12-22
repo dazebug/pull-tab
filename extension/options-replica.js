@@ -280,7 +280,6 @@ function presetGroups(snapshot) {
   });
 }
 
-
 /** Match background.js icon routing; list pages use the repository action. */
 function iconRunKind(kind) {
   if (kind === 'pr-list' || kind === 'issue-list') return 'repo';
