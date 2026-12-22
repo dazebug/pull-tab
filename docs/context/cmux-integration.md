@@ -75,7 +75,7 @@ Stable and NIGHTLY each write the same live socket path to two pointer files. Th
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed; cmux 0.64.22 (102) [ddd4a01bc] issue #68 measurement plan; `app/Sources/Core/CmuxControl.swift`
-**Source:** Issue #68 measurement round and PR #60; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** Issue #68 measurement round and PR #60; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** the pinned cmux version moves — the raw v2 method names are not a stable public API
 
 Everything the app asks of cmux goes through `cmux rpc <method> <json>`. The original four methods remain (`workspace.create`, `surface.send_text`, `surface.read_text`, `debug.terminals`), and grouped placement adds `workspace.list`, `pane.list`, `surface.list`, `surface.split`, and `surface.create`.
@@ -91,7 +91,7 @@ Everything the app asks of cmux goes through `cmux rpc <method> <json>`. The ori
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed; issue #68 items 5, 7–13 and driver measurements from 2026-09-01; live 25-item runs of the app's executor on cmux 0.64.25, 2026-10-02
-**Source:** Issue #68 measurement comment and issue #69 driver measurements, 2026-09-01; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294; live 25-item `runCmuxBatch` runs against cmux 0.64.25, 2026-10-02
+**Source:** Issue #68 measurement comment and issue #69 driver measurements, 2026-09-01; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294; live 25-item `runCmuxBatch` runs against cmux 0.64.25, 2026-10-02
 **Revisit when:** cmux changes layout execution, split targeting or ordering, `operation_id` validation, or the window scope of an unaddressed `workspace.list`
 
 Grouped placement prefers a layout-built `workspace.create` whenever it can create a workspace: always-new pane placement, fixed-name not-found pane placement, and create-based tab or workspace-per-item routes. A found fixed-name workspace cannot receive a layout after creation, so its existing first surface in `pane.index` 0 stays as depth-first leaf zero and receives no item; N item commands use the N new surfaces created by N target-addressed balanced `surface.split` calls, for N+1 leaves total. Pane-per-item requests through N=25 use panes in both new-workspace layout creation and the fixed-name found-workspace split path. Above 25, the tab-per-item guard remains for a future batch-limit increase; the current batch limit is 25, so that guard is not presently reachable.
@@ -131,7 +131,7 @@ A fixed-name workspace exists to be reused, and under the old plan its first sur
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed; cmux 0.64.22 (102) [ddd4a01bc] item 3
-**Source:** Issue #68 measurement item 3 and PR #60; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** Issue #68 measurement item 3 and PR #60; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** cmux changes either connection-phase error string, or gains an exit code that distinguishes them
 
 When an RPC fails, the app decides whether it may launch cmux and retry by asking one question: did this failure happen before the request reached the server? The app classifies two transport forms as pre-server today, both with required `Error:` prefixes:
@@ -154,7 +154,7 @@ Measured server-side validation failures carried typed prefixes (`invalid_params
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed in cmux 0.64.22 (102) [ddd4a01bc], issue #68 item 1
-**Source:** Issue #68 measurement item 1 and PR #60; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** Issue #68 measurement item 1 and PR #60; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** cmux changes how an unaddressed or addressed `workspace.create` pick their window target
 
 `workspace.create` is sent by the app with `focus:true` — `focus:false` when the user has chosen background tabs (`tab-activation.md`) — and no `window_id`; an unaddressed create follows the server's active-window pointer.
@@ -170,7 +170,7 @@ Measured server-side validation failures carried typed prefixes (`invalid_params
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed in cmux 0.64.22 (102) [ddd4a01bc]; issue #68 item 2, item 6
-**Source:** Issue #68 measurement items 2 and 6 and PR #60; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** Issue #68 measurement items 2 and 6 and PR #60; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** cmux exposes the tty on the workspace-creation response or changes `debug.terminals` semantics
 
 The tty name for a new surface is read by polling `debug.terminals` for the surface id as a basename that cmux's shell integration pushes up. If it never appears, the command has already started; only the claude input is given up, with a log line. Measured cases split into two shapes: an idle surface can stay `tty: null` through age 16.6 s and close with no command sent, and a command-sent surface can clear null to a tty at about 0.5 s when `queued:false` or 3.7 s when `queued:true` and focus was false, which is the contract-relevant signal for command reachability. Tty names also recycled across unrelated surfaces after close, so the name is not a stable identity.
@@ -190,7 +190,7 @@ The tty name for a new surface is read by polling `debug.terminals` for the surf
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed in cmux 0.64.22 (102) [ddd4a01bc]; issue #68 items 5, 7, 8, 9, 10, 11, 12, and 13
-**Source:** Issue #68 items 5, 7, 8, 9, 10, 11, 12, and 13; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** Issue #68 items 5, 7, 8, 9, 10, 11, 12, and 13; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** layout geometry, minimum shell column rules, or cmux split defaults move on this machine
 
 At 2320 × 1382 pt and 7.5 × 15 pt cells (15 × 30 px on this 2× display), repeated `surface.split direction:right` off the newest surface halves the newest pane and does not rebalance: N=1→`2320 pt` / 308 columns, N=2→`1160,1160 pt` / `154,154`, N=3→`1160,580,580 pt` / `154,76,76`, N=4→`1160,580,290,290 pt` / `154,76,38,38`. `workspace.equalize_splits {"workspace_id":W}` changed all four widths to `580` pt, and `pane.list` columns can lag `pixel_frame`, so `pixel_frame` geometry is authoritative.
@@ -241,7 +241,7 @@ A single `workspace.create` accepted the 25-leaf layout. On cmux 0.64.25 on 2026
 **Type:** decision
 **Status:** active
 **Evidence:** confirmed in cmux 0.64.22 (102) [ddd4a01bc]; issue #68 item 6; delivery continuing after the user switched to another tab was measured with PR #60; that every input runs the marker experiment is read from the code
-**Source:** `proveOurPaneAndEmptyBox` and `inputBoxAfterSubmit` in `app/Sources/Core/ClaudeInjector.swift`; `surface.read_text` implementation in `app/Sources/Core/CmuxControl.swift`; issue #68 item 6 and PR #60; https://github.com/dazebug/terminal-checkout/issues/68#issuecomment-5487928294
+**Source:** `proveOurPaneAndEmptyBox` and `inputBoxAfterSubmit` in `app/Sources/Core/ClaudeInjector.swift`; `surface.read_text` implementation in `app/Sources/Core/CmuxControl.swift`; issue #68 item 6 and PR #60; https://github.com/dazebug/pull-tab/issues/68#issuecomment-5487928294
 **Revisit when:** `surface.read_text` no longer accepts an explicit surface id, or the marker experiment or `screenNeedsPaneProof` contract changes
 
 `proveOurPaneAndEmptyBox` runs before every input on all terminals. It uses a throwaway marker to verify the screen and input-box attribution; on cmux, `screenNeedsPaneProof` is false and `surface.read_text` takes the explicit surface UUID, so that experiment reads the intended pane while its tab is in the background. The flag does not select whether to run the marker experiment: it makes `inputBoxAfterSubmit` skip its post-CR screen read and participates in Warp's Accessibility check.

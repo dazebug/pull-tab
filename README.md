@@ -1,12 +1,13 @@
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <b>🇺🇸 English</b> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
-  <h1>Terminal Checkout</h1>
+  <h1>Pull Tab</h1>
   <p><strong>One click from GitHub to your repo, branch, or worktree.</strong></p>
   <p>Start Claude Code and send it PR or issue context, with an optional note for this run.</p>
   <p>A Chrome extension and native macOS app. Claude Code is optional.</p>
+  <p><sub>Formerly Terminal Checkout — <a href="#updating">what changes when you update</a></sub></p>
   <p>
-    <a href="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml"><img src="https://github.com/dazebug/terminal-checkout/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml"><img src="https://github.com/dazebug/pull-tab/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="#requirements"><img src="https://img.shields.io/badge/macOS-13%2B-333333" alt="macOS 13+"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
   </p>
@@ -35,7 +36,7 @@
 
 | Terminal | Required setup | Conditions for typed Claude input |
 |:---|:---|:---|
-| iTerm2 | The Automation permission, granted to Terminal Checkout only | None beyond the permission |
+| iTerm2 | The Automation permission, granted to Pull Tab only | None beyond the permission |
 | WezTerm | No macOS permission | A WezTerm window must already be running |
 | Warp | No Automation permission | The Accessibility permission, and the target tab stays visible while input is delivered |
 | cmux | Socket control mode `automation` (`password` and `allowAll` also work) | Shell integration must expose the surface's tty; delivery can continue in a background tab |
@@ -47,12 +48,12 @@ The last column applies only to typed claude input. A button with no claude inpu
 ### <a name="2-build-and-install-the-app"></a>1. Build and install the app
 
 ```bash
-git clone https://github.com/dazebug/terminal-checkout.git
-cd terminal-checkout
+git clone https://github.com/dazebug/pull-tab.git
+cd pull-tab
 ./install.sh
 ```
 
-`install.sh` builds the app, installs it to `~/Applications/Terminal Checkout.app`, and launches it. No sudo, non-interactive, idempotent.
+`install.sh` builds the app, installs it to `~/Applications/Pull Tab.app`, and launches it. No sudo, non-interactive, idempotent.
 
 ### <a name="3-finish-in-the-setup-window"></a>2. Finish in the settings window
 
@@ -67,14 +68,14 @@ The settings window has General, GitHub and Slack toolbar panes. Its shared firs
 <details>
 <summary>More on the settings window</summary>
 
-- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press any Terminal Checkout button once; the recorded request means an extension context reached the app, not that its command succeeded.
+- **First-install checklist** — Native Host registration is checked and repaired when the app starts. After loading the extension, open a GitHub pull-request page and press any Pull Tab button once; the recorded request means an extension context reached the app, not that its command succeeded.
 - **Connection details** in General shows the Chrome request record, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
 - **Repository base folder** — When it is empty, commands use zoxide. If zoxide has no matching repository, the configured base folder is the fallback; a missing repository is cloned there with `gh`, which must be installed and authenticated.
 - **Edit GitHub buttons…** in General opens the extension options page after the app has received an extension request. The toolbar keeps all three panes available after setup; the checklist can be reopened from General.
 - The app is invisible in daily use — no menu-bar icon, and it appears in the Dock only while the settings window is open. Reopen it from Spotlight (⌘Space) or Launchpad. Pressing an extension button starts the app automatically if it is off.
-- Already using Terminal Checkout on another machine? If Chrome syncs under the same Google account, your buttons and commands come down automatically after you load the extension — no reconfiguration needed.
+- Already using Pull Tab on another machine? If Chrome syncs under the same Google account, your buttons and commands come down automatically after you load the extension — no reconfiguration needed.
 
 </details>
 ### 3. Press your first button
@@ -88,7 +89,9 @@ git pull --ff-only
 ./install.sh
 ```
 
-Then refresh the extension at `chrome://extensions` (↻ on the Terminal Checkout card) and reload your GitHub tabs. A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
+Then refresh the extension at `chrome://extensions` (↻ on the extension card) and reload your GitHub tabs. A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
+
+**Coming from Terminal Checkout?** Run the same two commands above. `install.sh` installs `Pull Tab.app` and removes `Terminal Checkout.app`. Your buttons, commands, and app settings carry over. The extension card shows the old name until you refresh it. If you had the app set to open at login, check **Open Pull Tab at login** in the Slack pane once: we haven't verified that macOS carries that setting over to the renamed app. GitHub redirects the old repository address. To update your clone's remote, run `git remote set-url origin https://github.com/dazebug/pull-tab.git`.
 
 <details>
 <summary>Presets improved since you last saved?</summary>
@@ -109,7 +112,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 | PR list | Above the list | 🤖 **Checkout PR + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
 | Issue list | Above the list | 📋 **Triage Issue** — one claude session per selected issue, with its comments |
 
-- **List pages** — select rows with GitHub's checkboxes (Terminal Checkout adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. There the extension icon runs the first *repository* button, since it cannot see a selection.
+- **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. There the extension icon runs the first *repository* button, since it cannot see a selection.
 - **The default PR checkout** expects the branch on `origin`, so it doesn't handle fork PRs; the PR-list preset uses `gh pr checkout`, which does.
 - **Presets that call `gh`** — Review PR (claude), Checkout PR + Claude, Read Issue (claude), Start Work on Issue and Triage Issue — need it installed and logged in (`brew install gh`, then `gh auth login`); the shared problem area reports when it is missing.
 
@@ -212,7 +215,7 @@ Enter or the send button sends; the button shows ⏳, then ✅ or ❌. ✅ means
 ### Known limits
 
 - With multiple Rex windows, the new tab can go to the session of the most recently attached window. Rex does not report which window is frontmost.
-- With **Keep current screen**, open Rex first. Terminal Checkout refuses background requests while Rex is closed.
+- With **Keep current screen**, open Rex first. Pull Tab refuses background requests while Rex is closed.
 - Inputs are single-line only.
 - The app clears the input box before each input and attempts cleanup when delivery ends; this can erase a draft you type during delivery. Cleanup can fail, leaving text that Enter would submit.
 - A button whose inputs are typed is **refused before anything opens** — ❌, no tab — when the app can tell it couldn't deliver them: on Warp without the Accessibility permission or the bundled injection helper, and on WezTerm with no WezTerm window running. A button with no claude input, or whose one input rides in the opening message, is unaffected; a click that carries a note is judged with the note included.
@@ -228,16 +231,16 @@ Two things need your shell and filesystem at run time, so the app cannot check t
 
 ### Open a Slack thread in claude
 
-1. In Terminal Checkout's Slack pane, set the work folder and instruction.
+1. In Pull Tab's Slack pane, set the work folder and instruction.
 2. Click **Set Shortcut** and press the key combination you want, such as ⌃⇧⌘C. It must include ⌘, ⌃ or ⌥.
-3. Tick **Open Terminal Checkout at login**. The shortcut works only while the app is running, and this opens the app when you log in.
-4. In Slack, use **Copy link** on a message, then press the shortcut. Terminal Checkout reads the link from the clipboard, starts claude in the configured folder and passes one opening argument with the link first and the instruction after it if set. claude must be able to use your Slack MCP to read the thread.
+3. Tick **Open Pull Tab at login**. The shortcut works only while the app is running, and this opens the app when you log in.
+4. In Slack, use **Copy link** on a message, then press the shortcut. Pull Tab reads the link from the clipboard, starts claude in the configured folder and passes one opening argument with the link first and the instruction after it if set. claude must be able to use your Slack MCP to read the thread.
 
-The shortcut works whichever app is in front, Slack included. The clipboard decides only which Slack message claude reads; the work folder, instruction and command come from Terminal Checkout's settings.
+The shortcut works whichever app is in front, Slack included. The clipboard decides only which Slack message claude reads; the work folder, instruction and command come from Pull Tab's settings.
 
 ## Configuration
 
-The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons…] in General, or open `chrome://extensions` → Terminal Checkout → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
+The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons…] in General, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
 - Select a button to open its popover, where you can edit, duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
@@ -305,7 +308,7 @@ Variables work identically in commands and claude inputs. Page-supplied values a
 
 ### Language
 
-Terminal Checkout ships **English, Korean, Japanese, Simplified Chinese and Traditional Chinese**. The app follows the **Language** row in the General pane, your macOS language by default; the extension follows **Chrome's** display language, so the two can differ.
+Pull Tab ships **English, Korean, Japanese, Simplified Chinese and Traditional Chinese**. The app follows the **Language** row in the General pane, your macOS language by default; the extension follows **Chrome's** display language, so the two can differ.
 
 > **Translation notice.** The app's and the extension's English and Korean text is written by hand. **Their Japanese, Simplified Chinese and Traditional Chinese text is a machine-translated first pass and has not been reviewed by a speaker.** Corrections are welcome as issues or pull requests. Nothing we translate reaches a shell.
 
@@ -326,11 +329,11 @@ Terminal Checkout ships **English, Korean, Japanese, Simplified Chinese and Trad
 ```mermaid
 flowchart LR
     EXT["Chrome extension"] -->|stdio| RELAY["relay<br>(forwarding only)"]
-    RELAY -->|unix socket| APP["Terminal Checkout.app"]
+    RELAY -->|unix socket| APP["Pull Tab.app"]
     APP --> TERM["your terminal"]
 ```
 
-macOS attributes Automation permission to the *responsible process*, so a native host that Chrome spawned and that drove the terminal itself would put that permission on Chrome. Here the relay Chrome spawns only forwards bytes to the app's unix socket, launching the app in the background if it isn't running. The app, started through LaunchServices as its own responsible process, validates the request, renders the command, decides how claude input is delivered, and drives the terminal — so the permission attaches to Terminal Checkout, never to the browser. Why each piece is shaped this way is recorded in [`docs/context/`](docs/context/index.md). Rex uses its own Remote Control setting to show foreground tabs and requires no macOS Automation permission.
+macOS attributes Automation permission to the *responsible process*, so a native host that Chrome spawned and that drove the terminal itself would put that permission on Chrome. Here the relay Chrome spawns only forwards bytes to the app's unix socket, launching the app in the background if it isn't running. The app, started through LaunchServices as its own responsible process, validates the request, renders the command, decides how claude input is delivered, and drives the terminal — so the permission attaches to Pull Tab, never to the browser. Why each piece is shaped this way is recorded in [`docs/context/`](docs/context/index.md). Rex uses its own Remote Control setting to show foreground tabs and requires no macOS Automation permission.
 
 ## Security
 
@@ -354,14 +357,14 @@ The full trust model and how to report a vulnerability are in [SECURITY.md](SECU
 <details>
 <summary><b>"Native host has exited", or the extension doesn't respond</b></summary>
 
-Open the settings window (launch Terminal Checkout from Spotlight); the shared problem area shows the issue. If Native Host registration needs attention, use [Register or update Native Host]. If you moved the repository or reinstalled the app, run `./install.sh` again.
+Open the settings window (launch Pull Tab from Spotlight); the shared problem area shows the issue. If Native Host registration needs attention, use [Register or update Native Host]. If you moved the repository or reinstalled the app, run `./install.sh` again.
 
 </details>
 
 <details>
 <summary><b>You denied a permission</b></summary>
 
-Use the action in the relevant problem block to open Automation or Accessibility settings. For iTerm2, allow Terminal Checkout under **Privacy & Security → Automation**; Warp's screen reading uses **Accessibility**.
+Use the action in the relevant problem block to open Automation or Accessibility settings. For iTerm2, allow Pull Tab under **Privacy & Security → Automation**; Warp's screen reading uses **Accessibility**.
 
 </details>
 
@@ -447,7 +450,7 @@ GitHub UI updates can move button anchors. Clicking the extension icon is an alt
 ```bash
 swift test --package-path app   # Core unit tests
 node --test                     # extension (JS) unit tests — no dependencies
-app/build.sh                    # build the app bundle (app/build/Terminal Checkout.app)
+app/build.sh                    # build the app bundle (app/build/Pull Tab.app)
 app/e2e.sh                      # relay ↔ socket ↔ server round-trip regression test (after building)
 node tools/check-locales.js     # _locales structure: name parity and argument bindings against en
 ```
