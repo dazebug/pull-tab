@@ -91,24 +91,92 @@ function optionsShellHtmlElement(tag, className, html) {
   return node;
 }
 
+function preserveOptionsFocus(region, redraw, fallback, equivalent = () => null) {
+  const previous = document.activeElement;
+  const ownedFocus = previous && region.contains(previous);
+  const usable = node => node?.isConnected && !node.disabled && !node.closest?.('[hidden], [inert]');
+  const previousTop = ownedFocus ? previous.getBoundingClientRect?.().top : undefined;
+  redraw();
+  if (!ownedFocus) return;
+  if (document.activeElement === previous && usable(previous)) return;
+  if (document.activeElement !== previous && region.contains(document.activeElement) && usable(document.activeElement)) return;
+  const replacement = equivalent(previous);
+  if (usable(replacement)) {
+    replacement.focus({ preventScroll: true });
+    if (previousTop !== undefined) region.scrollTop += replacement.getBoundingClientRect().top - previousTop;
+  } else {
+    fallback()?.focus({ preventScroll: true });
+  }
+}
+
+function equivalentMigrationControl(panel, previous) {
+  if (previous.id === 'shell-migration-apply' || previous.id === 'shell-migration-keep') {
+    return panel.querySelector(`#${previous.id}`);
+  }
+  const uid = previous.dataset.migrationUid;
+  return uid ? [...panel.querySelectorAll('[data-migration-uid]')]
+    .find(input => input.dataset.migrationUid === uid) : null;
+}
+
+function focusOptionsSaveDiagnostic(diagnostic, mainSettings, overrideBody) {
+  const { kind, uid, field, override } = diagnostic;
+  if (kind) {
+    const target = window.optionsEditor.target?.();
+    if (target?.kind !== kind || target.uid !== uid) window.optionsReplica.showPage(kind, { diagnostic: true });
+    window.optionsEditor.open(kind, uid, field);
+  } else {
+    mainSettings.closest('details').open = true;
+    overrideBody.querySelector(`#shell-override-${override}-${field}`)?.focus();
+  }
+}
+
+function mainBranchSummary(settings) {
+  const branch = settings.defaultMain.trim() || DEFAULT_MAIN;
+  const count = settings.repoMainBranch.filter(row => row.repo.trim() || row.branch.trim()).length;
+  return count ? tr('ext.d.shell.mainExceptions', branch, count) : tr('ext.d.shell.mainNoExceptions', branch);
+}
+
+function settingsDisclosure(title, summary, content) {
+  const details = optionsShellElement('details', 'options-shell-fold');
+  const heading = optionsShellElement('summary', '', title.textContent);
+  heading.id = title.id;
+  const toggle = optionsShellElement('span', 'options-shell-fold-toggle');
+  toggle.setAttribute('aria-hidden', 'true');
+  toggle.append(
+    optionsShellElement('span', 'options-shell-fold-expand', tr('ext.d.shell.expand')),
+    optionsShellElement('span', 'options-shell-fold-collapse', tr('ext.d.collapse')),
+  );
+  heading.append(summary, toggle);
+  details.append(heading, content);
+  return details;
+}
+
+function mountOptionsNotices(root, flow, { saveBar, confirmation, stale, status, loadError, migrationBadge, migrationPanel }) {
+  root.replaceChildren(saveBar, stale, status, loadError, confirmation);
+  flow.append(migrationBadge, migrationPanel);
+}
+
 /** @type {{mount: (root: HTMLElement, engine: OptionsEngine, settingsRoot: HTMLElement) => void}} */
 window.optionsShell = Object.freeze({
   /** @param {HTMLElement} root @param {OptionsEngine} engine @param {HTMLElement} settingsRoot */
   mount(root, engine, settingsRoot) {
     if (!root || !engine || !settingsRoot) return;
 
-    const shell = optionsShellElement('section', 'options-shell');
-    const sticky = optionsShellElement('div', 'options-shell-sticky');
+    const notices = document.getElementById('options-shell-notices');
     const saveBar = optionsShellElement('div', 'options-shell-savebar');
     saveBar.setAttribute('role', 'region');
-    const heading = optionsShellElement('h1', 'options-shell-title', `Pull Tab — ${tr('ext.header.options')}`);
+    saveBar.tabIndex = -1;
+    const heading = optionsShellElement('h1', 'options-shell-title', 'Pull Tab');
     heading.id = 'shell-region-name';
     saveBar.setAttribute('aria-labelledby', 'shell-region-name');
     const saveState = optionsShellElement('span', 'options-shell-save-state');
     saveState.setAttribute('aria-live', 'polite');
     const discard = optionsShellButton('shell-discard', 'btn-secondary', tr('ext.d.shell.discard'));
     const save = optionsShellButton('shell-save', 'btn-secondary', tr('ext.button.save'));
-    saveBar.append(heading, saveState, discard, save);
+    const can = createCanIcon(document);
+    can.classList.add('options-shell-can');
+    can.setAttribute('aria-hidden', 'true');
+    saveBar.append(can, heading, saveState, discard, save);
 
     const confirmation = optionsShellElement('div', 'options-shell-confirm');
     confirmation.hidden = true;
@@ -130,15 +198,8 @@ window.optionsShell = Object.freeze({
     const staleTitle = optionsShellElement('p', 'options-shell-notice-title', tr('ext.d.shell.stale'));
     setOptionsStatus(staleTitle, 'error', staleTitle.textContent);
     staleTitle.id = 'shell-stale-title';
-    const staleHelp = optionsShellElement('p', 'options-shell-stale-help', tr('ext.d.shell.staleHelp'));
-    const staleActions = optionsShellElement('div', 'options-shell-actions');
-    const staleReload = optionsShellButton('shell-stale-reload', 'btn-secondary', tr('ext.d.shell.reload'));
     const staleAccept = optionsShellButton('shell-stale-accept', 'btn-secondary', tr('ext.d.shell.acceptLatest'));
-    const staleLater = optionsShellButton('shell-stale-later', 'btn-secondary', tr('ext.d.shell.later'));
-    staleActions.append(staleReload, staleAccept, staleLater);
-    const staleMessage = optionsShellElement('p', 'options-shell-inline-message');
-    staleMessage.hidden = true;
-    stale.append(staleTitle, staleHelp, staleActions, staleMessage);
+    stale.append(staleTitle, staleAccept);
 
     const migrationBadge = optionsShellButton('shell-migration-badge', 'options-shell-migration-badge', '');
     migrationBadge.hidden = true;
@@ -146,6 +207,7 @@ window.optionsShell = Object.freeze({
     migrationBadge.setAttribute('aria-controls', 'shell-migration-panel');
     const migrationPanel = optionsShellElement('section', 'options-shell-migration');
     migrationPanel.id = 'shell-migration-panel';
+    migrationPanel.tabIndex = -1;
     migrationPanel.hidden = true;
 
     const loadError = optionsShellElement('section', 'options-shell-load-error');
@@ -157,10 +219,21 @@ window.optionsShell = Object.freeze({
 
     const status = optionsShellElement('div', 'options-shell-status');
     status.hidden = true;
-    status.setAttribute('role', 'status');
-    status.setAttribute('aria-live', 'polite');
+    const statusMessage = optionsShellElement('span', 'options-shell-status-text');
+    statusMessage.setAttribute('role', 'status');
+    const statusClose = optionsShellButton('shell-status-close', 'editor-quiet', '×');
+    statusClose.setAttribute('aria-label', tr('ext.failure.close'));
+    const statusLines = optionsShellElement('div', 'options-shell-status-lines');
+    const saveRefusal = optionsShellElement('div', 'error');
+    saveRefusal.setAttribute('role', 'status');
+    statusLines.append(saveRefusal, statusMessage);
+    status.append(statusLines, statusClose);
 
-    sticky.append(saveBar, confirmation, stale, migrationBadge, migrationPanel, loadError, status);
+    mountOptionsNotices(root, notices, { saveBar, confirmation, stale, status, loadError, migrationBadge, migrationPanel });
+    const measureNotices = () => {
+      document.documentElement.style.setProperty('--options-notices-height', `${Math.max(0, root.offsetHeight - saveBar.offsetHeight - 1)}px`);
+    };
+    new ResizeObserver(measureNotices).observe(root);
 
     const settingsRegion = optionsShellElement('section', 'options-shell-settings');
 
@@ -195,15 +268,13 @@ window.optionsShell = Object.freeze({
     const addOverride = optionsShellButton('shell-add-override', 'btn-secondary', tr('ext.button.addOverride'));
     const mainActions = optionsShellElement('div', 'options-shell-settings-actions');
     mainActions.appendChild(addOverride);
-    mainSettings.append(mainTitle, mainHelp, defaultMainLabel, defaultMain, overrideTable, overridesEmpty, mainActions);
+    mainSettings.append(mainHelp, defaultMainLabel, defaultMain, overrideTable, overridesEmpty, mainActions);
 
     const backup = optionsShellElement('section', 'section options-shell-panel');
     backup.setAttribute('aria-labelledby', 'shell-backup-title');
     const backupTitle = optionsShellHtmlElement('h2', 'section-prompt', tHTML('ext.section.backup.title'));
     backupTitle.id = 'shell-backup-title';
-    const backupHelp1 = optionsShellHtmlElement('p', 'help', tHTML('ext.section.backup.help1'));
     const backupHelp2 = optionsShellHtmlElement('p', 'help', tHTML('ext.section.backup.help2', tr('ext.button.save')));
-    const backupHelp3 = optionsShellHtmlElement('p', 'help', tHTML('ext.section.backup.help3'));
     const backupActions = optionsShellElement('div', 'options-shell-backup-actions');
     const exportButton = optionsShellButton('shell-export', 'btn-secondary', tr('ext.button.export'));
     const importButton = optionsShellButton('shell-import', 'btn-secondary', tr('ext.button.import'));
@@ -217,20 +288,17 @@ window.optionsShell = Object.freeze({
     const importFileLabel = optionsShellElement('label', 'options-shell-sr-only', importButton.textContent);
     importFileLabel.htmlFor = 'shell-import-file';
     backupActions.append(exportButton, importButton, resetButton, importFileLabel, importFile);
-    backup.append(backupTitle, backupHelp1, backupHelp2, backupHelp3, backupActions);
+    backup.append(backupHelp2, backupActions);
 
-    shell.append(sticky);
-    root.replaceChildren(shell);
-    settingsRegion.append(mainSettings, backup);
+    const mainSummary = optionsShellElement('span', 'options-shell-fold-summary');
+    const backupSummary = optionsShellElement('span', 'options-shell-fold-summary', tr('ext.d.shell.backupSummary'));
+    settingsRegion.append(settingsDisclosure(mainTitle, mainSummary, mainSettings), settingsDisclosure(backupTitle, backupSummary, backup));
     settingsRoot.replaceChildren(settingsRegion);
 
     let lastSnapshot;
     let pendingConfirmation = null;
     let confirmationReturnFocus = null;
-    let localStaleMessage = '';
-    let localStaleTone = 'info';
     let migrationSignature = '';
-    let migrationFocusUid = null;
     let overrideSignature = null;
     const appRoot = document.getElementById('app');
     const confirmationBackground = [
@@ -288,6 +356,9 @@ window.optionsShell = Object.freeze({
       const result = await engine.dispatch(action);
       render(result.snapshot || engine.getSnapshot());
       if (!result.ok && result.reason === 'needs-confirmation') showConfirmation(action);
+      if (action.type === 'save' && result.diagnostic) {
+        focusOptionsSaveDiagnostic(result.diagnostic, mainSettings, overrideBody);
+      }
       return result;
     }
 
@@ -381,12 +452,7 @@ window.optionsShell = Object.freeze({
           migration.summary.actionableCount, tr('ext.button.save'));
       migrationPanel.appendChild(optionsShellElement('p', 'options-shell-migration-hint', hint));
 
-      if (migrationFocusUid) {
-        const focused = [...migrationPanel.querySelectorAll('[data-migration-uid]')]
-          .find(input => input.dataset.migrationUid === migrationFocusUid);
-        if (focused) focused.focus({ preventScroll: true });
-        migrationFocusUid = null;
-      }
+
     }
 
     function createOverrideRow(row) {
@@ -402,6 +468,7 @@ window.optionsShell = Object.freeze({
       repoInput.dataset.overrideField = 'repo';
       const error = optionsShellElement('p', 'options-shell-override-error');
       error.hidden = true;
+      error.id = `shell-override-${row.index}-error`;
       error.setAttribute('aria-live', 'polite');
       repoCell.append(repoLabel, repoInput, error);
 
@@ -454,20 +521,32 @@ window.optionsShell = Object.freeze({
             ? tr('ext.validate.override.duplicate', row.validationMessage.args[0], row.validationMessage.args[1])
             : tr('ext.validate.override.incomplete', row.validationMessage.args[0]);
         setOptionsStatus(error, 'error', errorMessage);
+        const invalidField = row.validationMessage?.key === 'ext.validate.override.duplicate' || !row.repo.trim()
+          ? repoInput : branchInput;
+        for (const field of [repoInput, branchInput]) {
+          if (errorMessage && field === invalidField) {
+            field.setAttribute('aria-invalid', 'true');
+            field.setAttribute('aria-describedby', error.id);
+          } else {
+            field.removeAttribute('aria-invalid');
+            field.removeAttribute('aria-describedby');
+          }
+        }
       }
     }
 
     function render(snapshot) {
       lastSnapshot = snapshot;
       const viewState = optionsShellViewState(snapshot);
+      const justSaved = snapshot.status.type === 'success' && snapshot.status.message === tr('ext.status.saved');
       const saveLabels = {
-        blocked: tr('ext.d.shell.waiting'),
-        saved: tr('ext.d.shell.saved'),
+        blocked: snapshot.load.status === 'error' ? '' : tr('ext.status.loading'),
+        saved: justSaved ? snapshot.status.message : '',
         dirty: tr('ext.status.unsaved'),
         saving: tr('ext.d.shell.saving'),
       };
-      const saveTone = viewState.saveState === 'saved' ? 'success'
-        : viewState.saveState === 'dirty' ? 'warning' : 'info';
+      const saveTone = justSaved && viewState.saveState === 'saved' ? 'success'
+        : 'info';
       setOptionsStatus(saveState, saveTone, saveLabels[viewState.saveState]);
       saveState.dataset.state = viewState.saveState;
       save.disabled = viewState.saveDisabled;
@@ -475,19 +554,25 @@ window.optionsShell = Object.freeze({
       discard.disabled = viewState.discardDisabled;
 
       stale.hidden = !viewState.showStaleBanner;
-      staleMessage.hidden = !localStaleMessage || !viewState.showStaleBanner;
-      setOptionsStatus(staleMessage, localStaleTone, localStaleMessage);
       loadError.hidden = !viewState.showLoadError;
       setOptionsStatus(loadErrorMessage, 'error', snapshot.load.errorMessage || tr('ext.error.loadFailed'));
       retry.disabled = viewState.retryDisabled;
-      status.hidden = !viewState.showStatus;
-      status.className = `options-shell-status ${snapshot.status.type}`;
-      setOptionsStatus(status, snapshot.status.type, snapshot.status.message);
-      renderMigration(snapshot.migration, viewState);
+      const showResult = viewState.showStatus && !justSaved;
+      status.hidden = (!snapshot.saveRefusal && !showResult) || !snapshot.load.loaded;
+      setOptionsStatus(saveRefusal, 'error', snapshot.saveRefusal);
+      statusMessage.className = `options-shell-status-text ${snapshot.status.type}`;
+      setOptionsStatus(statusMessage, snapshot.status.type, showResult ? snapshot.status.message : '');
+      preserveOptionsFocus(migrationPanel, () => renderMigration(snapshot.migration, viewState),
+        () => migrationPanel.hidden ? (!migrationBadge.hidden ? migrationBadge : saveBar) : migrationPanel,
+        previous => equivalentMigrationControl(migrationPanel, previous));
+      mainSummary.textContent = mainBranchSummary(snapshot.globalSettings);
       renderSettings(snapshot);
-      if (!viewState.showStaleBanner) localStaleMessage = '';
     }
 
+    statusClose.addEventListener('click', () => {
+      void runAction({ type: 'dismiss-status' });
+      if (!save.disabled) save.focus();
+    });
     save.addEventListener('click', () => { void runAction({ type: 'save' }); });
     discard.addEventListener('click', () => { void runAction({ type: 'discard' }); });
     keepEditing.addEventListener('click', () => closeConfirmation());
@@ -513,7 +598,7 @@ window.optionsShell = Object.freeze({
       if (confirmation.hidden) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        // Closing lifts inert from the page, so a document listener after this one (the drawer) would act on the same key.
+        // Closing lifts inert from the page, so prevent the same key from reaching another view.
         event.stopImmediatePropagation();
         closeConfirmation();
         return;
@@ -539,32 +624,18 @@ window.optionsShell = Object.freeze({
     document.addEventListener('focusin', event => {
       if (!confirmation.hidden && !confirmation.contains(event.target)) keepEditing.focus();
     });
-    staleReload.addEventListener('click', async () => {
-      const result = await runAction({ type: 'reload-latest' });
-      if (!result.ok) {
-        localStaleMessage = tr('ext.d.shell.reloadFailed');
-        localStaleTone = 'error';
-        render(result.snapshot);
-      }
-    });
     staleAccept.addEventListener('click', () => { void runAction({ type: 'adopt-latest' }); });
-    staleLater.addEventListener('click', async () => {
-      await runAction({ type: 'defer-latest' });
-      localStaleMessage = tr('ext.d.shell.deferred');
-      localStaleTone = 'info';
-      render(engine.getSnapshot());
-    });
     retry.addEventListener('click', async () => {
       const hadFocus = document.activeElement === retry;
       const result = await runAction({ type: 'retry-load' });
-      if (!result.ok && hadFocus && !retry.disabled
-        && (document.activeElement === document.body || document.activeElement === retry)) retry.focus();
+      if (!hadFocus || (document.activeElement !== document.body && document.activeElement !== retry)) return;
+      if (result.ok) window.optionsReplica.showPage();
+      else if (!retry.disabled) retry.focus();
     });
     migrationBadge.addEventListener('click', () => { void runAction({ type: 'migration-panel-toggle' }); });
     migrationPanel.addEventListener('change', event => {
       const checkbox = event.target.closest('[data-migration-uid]');
       if (!checkbox) return;
-      migrationFocusUid = checkbox.dataset.migrationUid;
       void runAction({
         type: 'migration-selection',
         uid: checkbox.dataset.migrationUid,
@@ -574,7 +645,12 @@ window.optionsShell = Object.freeze({
     migrationPanel.addEventListener('click', event => {
       const button = event.target.closest('#shell-migration-apply, #shell-migration-keep');
       if (!button) return;
-      void runAction({ type: button.id === 'shell-migration-apply' ? 'migration-apply' : 'migration-keep' });
+      void runAction({ type: button.id === 'shell-migration-apply' ? 'migration-apply' : 'migration-keep' }).then(result => {
+        if (!result.ok) return;
+        if (!migrationBadge.hidden) migrationBadge.focus();
+        else if (!save.disabled) save.focus();
+        else (discard.disabled ? saveBar : discard).focus();
+      });
     });
     defaultMain.addEventListener('input', () => {
       void runAction({ type: 'main-patch', value: defaultMain.value });

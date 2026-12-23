@@ -189,8 +189,8 @@ final class CatalogueOwnershipTests: XCTestCase {
             appKey: "app.menu.close", extensionKey: "ext_failure_close"
         ): .allowed(reason: "A menu command and a notice dismiss button can share a short label."),
         CrossStorePair(
-            appKey: "app.setup.general.help", extensionKey: "ext_field_tooltip"
-        ): .allowed(reason: "Traditional Chinese uses the same word for Help and for a button's description."),
+            appKey: "app.slack.hotKey.change", extensionKey: "ext_d_editor_replace"
+        ): .allowed(reason: "Korean uses one verb for changing a shortcut and for replacing a button."),
         CrossStorePair(
             appKey: "app.setup.general.terminal.title", extensionKey: "ext_preset_terminal"
         ): .allowed(reason: "The settings heading names a preference and the preset names an action."),

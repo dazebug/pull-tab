@@ -10,11 +10,8 @@
     "message": "從 GitHub 的 PR、issue 與儲存庫頁面在你的終端機（iTerm2/WezTerm/Warp/cmux/Rex）中執行指令",
     "description": "Chrome 顯示在名稱旁邊的一行說明。"
   },
-  "ext_button_addInput": {
-    "message": "+ 新增輸入"
-  },
   "ext_button_addOverride": {
-    "message": "+ 新增覆寫項"
+    "message": "新增例外"
   },
   "ext_button_export": {
     "message": "匯出 (JSON)"
@@ -47,10 +44,7 @@
     "message": "接受另一部裝置的設定並捨棄尚未儲存的變更嗎？"
   },
   "ext_d_shell_acceptLatest": {
-    "message": "接受最新設定"
-  },
-  "ext_d_shell_deferred": {
-    "message": "目前的設定仍保留在此頁面。你可以稍後接受另一部裝置的設定。"
+    "message": "載入最新設定"
   },
   "ext_d_shell_discard": {
     "message": "捨棄變更"
@@ -61,20 +55,11 @@
   "ext_d_shell_keepEditing": {
     "message": "繼續編輯"
   },
-  "ext_d_shell_later": {
-    "message": "稍後"
-  },
   "ext_d_shell_migrationTitle": {
     "message": "預設更新檢視"
   },
-  "ext_d_shell_reload": {
-    "message": "重新讀取"
-  },
-  "ext_d_shell_reloadFailed": {
-    "message": "無法重新讀取設定。目前的編輯內容仍保留。"
-  },
   "ext_d_shell_resetConfirm": {
-    "message": "要將目前的編輯替換為預設按鈕並清除所有儲存庫覆寫嗎？按下 $ARG1$ 前不會儲存。",
+    "message": "要將目前的編輯替換為預設按鈕並清除所有儲存庫例外嗎？按下 $ARG1$ 前不會儲存。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -92,15 +77,6 @@
   },
   "ext_d_shell_stale": {
     "message": "另一部裝置變更了設定。"
-  },
-  "ext_d_shell_staleHelp": {
-    "message": "未儲存的編輯會保留在此頁面。只有在沒有未儲存的編輯時，重新載入才會套用最新設定。若要在另一部裝置變更設定後儲存編輯，請先接受最新設定，再重新套用編輯並儲存。"
-  },
-  "ext_d_shell_waiting": {
-    "message": "正在等待設定…"
-  },
-  "ext_d_shell_saved": {
-    "message": "已儲存"
   },
   "ext_card_delete": {
     "message": "刪除"
@@ -198,7 +174,12 @@
     "message": "正在儲存 — 請稍候。"
   },
   "ext_error_saveConflict": {
-    "message": "設定未能儲存，因為另一部裝置變更了設定。編輯仍保留在此頁面。只有在沒有未儲存的編輯時，重新載入才會套用最新設定。若要儲存編輯，請接受最新設定，再重新套用編輯並儲存。"
+    "message": "另一部裝置變更了設定，因此未儲存。編輯內容仍留在此頁面。請按 $ARG1$，重新編輯後儲存。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   },
   "ext_error_saveLoading": {
     "message": "正在重新讀取設定 — 請稍後再按一次 $ARG1$。",
@@ -247,23 +228,14 @@
   "ext_export_nothingSaved": {
     "message": "還沒有儲存過任何設定。請先儲存，然後再匯出。"
   },
-  "ext_field_claudeInput_placeholder": {
-    "message": "!gh issue view {number}，或者：總結這個 issue"
-  },
   "ext_field_claudeInputs": {
-    "message": "claude 輸入"
-  },
-  "ext_field_claudeInputs_help": {
-    "message": "— 按順序傳送；<code>!</code> 行在 claude 的 shell 模式中執行"
-  },
-  "ext_field_claudeInputs_hint": {
-    "message": "<code>!</code> 行會被鍵入 claude 的 shell 模式，因此它們真的作為指令執行 — 連續的幾條會以 <code>;</code> 連成一行輸入，每條前面帶一個橫幅。在 Warp 上，這種鍵入需要輔助使用權限。如果清單裡只有一條純文字輸入而沒有別的，就完全略過鍵入，直接成為 claude 的開場訊息 — 這還要求指令以單獨的 <code>claude</code> 結尾。"
+    "message": "傳送給 Claude 的輸入"
   },
   "ext_field_claudeInputs_warn": {
     "message": "指令沒有啟動 claude，因此這些輸入不會被傳送"
   },
   "ext_field_command": {
-    "message": "command"
+    "message": "要執行的指令"
   },
   "ext_field_defaultMain": {
     "message": "預設值"
@@ -272,7 +244,7 @@
     "message": "按鈕文字"
   },
   "ext_field_tooltip": {
-    "message": "說明"
+    "message": "游標停留時顯示的說明"
   },
   "ext_header_options": {
     "message": "設定"
@@ -350,42 +322,19 @@
   "ext_migration_badge": {
     "message": "你儲存的按鈕早於目前預設 — 去檢視"
   },
-  "ext_d_editor_title": {
-    "message": "編輯按鈕"
-  },
   "ext_d_editor_close": {
     "message": "關閉編輯器"
   },
-  "ext_d_editor_variableInsert": {
-    "message": "在游標處插入 $ARG1$",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_moveEarlier": {
-    "message": "上移"
-  },
-  "ext_d_editor_moveLater": {
-    "message": "下移"
-  },
   "ext_d_editor_replacePreset": {
-    "message": "替換為預設…"
+    "message": "替換為預設"
   },
   "ext_d_editor_confirmReplace": {
-    "message": "要將這個自訂命令替換為「$ARG1$」預設嗎？目前的命令將被取代。",
+    "message": "這個按鈕的變更將會遺失。要替換為 $ARG1$ 預設嗎？",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
-  },
-  "ext_d_editor_confirm": {
-    "message": "替換命令"
-  },
-  "ext_d_editor_cancel": {
-    "message": "保留目前命令"
   },
   "ext_d_editor_cannotUpdate": {
     "message": "無法更新此按鈕。"
@@ -394,18 +343,10 @@
     "message": "此類按鈕已達數量上限。"
   },
   "ext_d_editor_deleteUnavailable": {
-    "message": "每個 GitHub 頁面位置至少需要一個按鈕。"
+    "message": "每個位置至少需要一個按鈕。"
   },
   "ext_d_editor_inputLimit": {
     "message": "最多 $ARG1$ 個輸入",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_inputExample": {
-    "message": "範例：$ARG1$",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -428,43 +369,8 @@
       }
     }
   },
-  "ext_d_editor_inputTypeShell": {
-    "message": "Shell 模式"
-  },
-  "ext_d_editor_inputTypeSlash": {
-    "message": "斜線命令"
-  },
-  "ext_d_editor_inputTypeDirective": {
-    "message": "輸入指令"
-  },
-  "ext_d_editor_inputTypeMessage": {
-    "message": "訊息"
-  },
   "ext_d_editor_exampleTitle": {
     "message": "執行範例"
-  },
-  "ext_d_editor_exampleNotice": {
-    "message": "僅供顯示。實際命令會在按下按鈕時由 App 組裝。"
-  },
-  "ext_d_editor_exampleCommand": {
-    "message": "命令"
-  },
-  "ext_d_editor_exampleEmptyCommand": {
-    "message": "尚未設定命令。"
-  },
-  "ext_d_editor_exampleInputs": {
-    "message": "Claude 輸入"
-  },
-  "ext_d_editor_exampleNoInputs": {
-    "message": "沒有 Claude 輸入。"
-  },
-  "ext_d_editor_exampleCdNote": {
-    "message": "此處以 $ARG1$ 作為 {cd} 的範例位置。實際位置由 App 使用 zoxide 和儲存庫資料夾設定決定。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
   },
   "ext_d_editor_exampleUnsupported": {
     "message": "此頁面或範例無法提供的變數會原樣保留：$ARG1$。",
@@ -474,11 +380,8 @@
       }
     }
   },
-  "ext_d_editor_addTitle": {
-    "message": "新增到此位置"
-  },
   "ext_d_editor_addCount": {
-    "message": "目前 $ARG1$ 個，最多 $ARG2$ 個",
+    "message": "已有 $ARG1$ 個，最多 $ARG2$ 個",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -563,48 +466,24 @@
     "message": "清單頁面的 {pr}/{issue} 已改名為詳情頁所用的 {number}；仍保存舊名稱的清單按鈕將不再顯示。"
   },
   "ext_override_empty": {
-    "message": "還沒有覆寫項。"
-  },
-  "ext_reorder_tooltip": {
-    "message": "拖曳或使用 ↑↓ 鍵重新排序"
-  },
-  "ext_section_backup_help1": {
-    "message": "設定（PR、issue 與儲存庫按鈕，以及 main 分支）儲存在 Chrome 的帳號同步區域（<code>storage.sync</code>）。本擴充功能有固定的 ID（manifest key），因此在同步設定中啟用了「擴充功能」並登入<b>同一個 Google 帳號</b>的兩個 Chrome 設定檔會自動共享這些設定。匯出與匯入用於在沒有帳號的情況下搬移設定，或者保留一份檔案備份。"
+    "message": "還沒有例外。"
   },
   "ext_section_backup_help2": {
-    "message": "匯出會把<b>已儲存</b>的設定下載為檔案；匯入只填入表單 — 在你按下 <b>$ARG1$</b> 之前不會生效。",
+    "message": "Chrome 會在登入同一 Google 帳戶且啟用擴充功能同步的設定檔之間同步設定。若要在沒有帳戶時移轉或保留副本，請使用檔案。匯出包含已儲存的設定，匯入只填入此頁面，按 <b>$ARG1$</b> 後才生效。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
   },
-  "ext_section_backup_help3": {
-    "message": "檔案還會記錄它是針對哪一代預設寫入的。匯入較舊的備份會給出與已儲存設定相同的更新提示 — 由於一個檔案可能只涵蓋你的一部分設定，該提示會檢視整個表單，而不只是檔案裡帶有的那些鍵。由<b>較新</b>版本的擴充功能寫入的備份會被拒絕，而不是讀到一半；請先更新擴充功能。"
-  },
   "ext_section_backup_title": {
-    "message": "backup <span class=\"section-where\">— 匯出、匯入、帳號同步</span>"
-  },
-  "ext_section_issue_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 由應用程式填入）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（issue 編號，僅數字）</span> <code>{main}</code> — issue 沒有 PR 分支，因此 <code>{branch}</code> 系列和 <code>{base}</code> 不可用。"
-  },
-  "ext_section_issueList_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 由應用程式填入）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（issue 編號，僅限數字）</span> — 清單頁面沒有 <code>{branch}</code> 或 <code>{base}</code>。"
+    "message": "備份"
   },
   "ext_section_main_help": {
-    "message": "<code>{main}</code> 的解析順序：按儲存庫的覆寫項 → 從頁面偵測 → 下面的預設值。偵測在 PR 頁面讀取 base 分支，在儲存庫和 issue 頁面讀取儲存庫的預設分支 — 下面的設定是偵測失敗時的後備。若想始終使用 PR 實際會合併進去的分支，請用 <code>{base}</code>，它會略過覆寫項和預設值。"
+    "message": "用來替換 <code>{main}</code> 的分支。從 GitHub 頁面讀取，讀取不到時使用下方預設值。儲存庫例外一律優先。PR 的合併目標請使用 <code>{base}</code>。"
   },
   "ext_section_main_title": {
     "message": "main 分支"
-  },
-  "ext_section_pr_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 應用程式會用 zoxide 和儲存庫資料夾設定填入，因此在每個頁面都有效）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 編號，僅數字）</span> <code>{branch}</code> <span class=\"faint\">（head — 正在被合併的分支）</span> <code>{base}</code> <span class=\"faint\">（base — 合併進去的那個分支）</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">（把分支中的 / 換成 _）</span>"
-  },
-  "ext_section_prList_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 由應用程式填入）</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">（PR 編號，僅限數字）</span> — 清單頁面沒有 <code>{branch}</code> 或 <code>{base}</code>；使用 <code>gh pr checkout {number}</code> 在本機解析分支。"
-  },
-  "ext_section_repo_variables": {
-    "message": "可用變數：<code>{cd}</code> <span class=\"faint\">（進入儲存庫 — 由應用程式填入）</span> <code>{repo}</code> <code>{owner}</code> <code>{main}</code> — 儲存庫頁面既沒有 PR 或 issue 編號，也沒有分支，因此 <code>{number}</code>、<code>{branch}</code> 系列和 <code>{base}</code> 不可用。<code>{main}</code> 由 GitHub 嵌在頁面裡的儲存庫預設分支解析得出 — 使用 <code>master</code> 的儲存庫不需要覆寫項也能正確得出。"
   },
   "ext_status_exportFailed": {
     "message": "無法匯出：$ARG1$",
@@ -661,10 +540,7 @@
     }
   },
   "ext_status_saved": {
-    "message": "設定已儲存。"
-  },
-  "ext_status_savedWithPendingEdits": {
-    "message": "設定已儲存。此後所做的變更尚未儲存。"
+    "message": "已儲存"
   },
   "ext_status_unsaved": {
     "message": "未儲存的變更"
@@ -675,30 +551,8 @@
   "ext_table_repository": {
     "message": "儲存庫"
   },
-  "ext_validate_command": {
-    "message": "$ARG1$[$ARG2$]：請輸入指令。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
-  "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]：請輸入按鈕文字。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
   "ext_validate_override_duplicate": {
-    "message": "覆寫項 $ARG1$：儲存庫「$ARG2$」出現了多次。",
+    "message": "例外 $ARG1$：儲存庫「$ARG2$」出現了多次。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -709,21 +563,10 @@
     }
   },
   "ext_validate_override_incomplete": {
-    "message": "覆寫項 $ARG1$：請同時輸入儲存庫和 main 分支。",
+    "message": "例外 $ARG1$：請同時輸入儲存庫和 main 分支。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
-      }
-    }
-  },
-  "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]：請輸入說明。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
       }
     }
   },
@@ -731,19 +574,13 @@
     "message": "GitHub 頁面預覽"
   },
   "ext_d_replica_exampleBanner": {
-    "message": "這是設定用的範例頁面，不是真正的 GitHub。"
-  },
-  "ext_d_replica_description": {
-    "message": "此處顯示的是正在編輯的設定。選取按鈕可進行編輯，也可拖曳按鈕或使用方向鍵調整順序。"
-  },
-  "ext_d_replica_mode": {
-    "message": "編輯預覽"
+    "message": "範例"
   },
   "ext_d_replica_page_pr": {
-    "message": "提取要求"
+    "message": "PR"
   },
   "ext_d_replica_page_prList": {
-    "message": "提取要求清單"
+    "message": "PR 清單"
   },
   "ext_d_replica_page_issue": {
     "message": "議題"
@@ -753,36 +590,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "儲存庫"
-  },
-  "ext_d_replica_placeholders_show": {
-    "message": "顯示按鈕位置"
-  },
-  "ext_d_replica_placeholders_hide": {
-    "message": "隱藏按鈕位置"
-  },
-  "ext_d_replica_drawer_open": {
-    "message": "開啟預設抽屜"
-  },
-  "ext_d_replica_drawer_close": {
-    "message": "關閉預設抽屜"
-  },
-  "ext_d_replica_drawer_title": {
-    "message": "預設抽屜"
-  },
-  "ext_d_replica_drawer_instructions": {
-    "message": "指向卡片時，按鈕要放入的位置會亮起。按「新增」會放到該位置末尾，拖到位置上會放在放開處，拖到現有按鈕上則取代該按鈕。"
-  },
-  "ext_d_replica_drawer_inUse": {
-    "message": "使用中"
-  },
-  "ext_d_replica_drawer_add": {
-    "message": "新增"
-  },
-  "ext_d_replica_drawer_limit": {
-    "message": "此頁面已達按鈕數量上限。"
-  },
-  "ext_d_replica_drawer_actionFailed": {
-    "message": "無法完成預設操作。"
   },
   "ext_d_replica_place_pr": {
     "message": "位於來源分支旁"
@@ -798,12 +605,6 @@
   },
   "ext_d_replica_place_repo": {
     "message": "位於儲存庫名稱旁"
-  },
-  "ext_d_replica_slot_empty": {
-    "message": "按鈕位置"
-  },
-  "ext_d_replica_slot_add": {
-    "message": "新增按鈕"
   },
   "ext_d_replica_slot_hiddenOnGitHub": {
     "message": "在 GitHub 上隱藏。"
@@ -827,9 +628,6 @@
   },
   "ext_d_replica_move_instructions": {
     "message": "聚焦按鈕後按左或右方向鍵即可調整順序，也可以拖曳按鈕。"
-  },
-  "ext_d_replica_drawer_empty": {
-    "message": "預設卡片會顯示在此處。"
   },
   "ext_d_replica_action_failed": {
     "message": "無法移動按鈕。設定未變更。"
@@ -1177,5 +975,105 @@
         "content": "$1"
       }
     }
+  },
+  "ext_d_replica_add_pr": {
+    "message": "新增 PR 按鈕"
+  },
+  "ext_d_replica_add_prList": {
+    "message": "新增 PR 清單按鈕"
+  },
+  "ext_d_replica_add_issue": {
+    "message": "新增議題按鈕"
+  },
+  "ext_d_replica_add_issueList": {
+    "message": "新增議題清單按鈕"
+  },
+  "ext_d_replica_add_repo": {
+    "message": "新增儲存庫按鈕"
+  },
+  "ext_d_shell_mainNoExceptions": {
+    "message": "預設值為 $ARG1$，無儲存庫例外",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_d_shell_mainExceptions": {
+    "message": "預設值為 $ARG1$，有 $ARG2$ 個儲存庫例外",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_d_shell_backupSummary": {
+    "message": "匯出、匯入、重設"
+  },
+  "ext_d_shell_expand": {
+    "message": "展開"
+  },
+  "ext_d_editor_choosePreset": {
+    "message": "選擇預設"
+  },
+  "ext_d_editor_replaceHelp": {
+    "message": "這會替換按鈕的指令、Claude 輸入、文字和說明。如果修改過其中任何一項，會先請你確認。"
+  },
+  "ext_d_editor_replace": {
+    "message": "替換"
+  },
+  "ext_d_editor_add": {
+    "message": "新增"
+  },
+  "ext_d_editor_back": {
+    "message": "返回"
+  },
+  "ext_d_editor_variables": {
+    "message": "插入變數"
+  },
+  "ext_d_editor_showAll": {
+    "message": "顯示全部"
+  },
+  "ext_d_collapse": {
+    "message": "收合"
+  },
+  "ext_d_variable_cd": {
+    "message": "切換到儲存庫資料夾。應用程式會尋找其位置。"
+  },
+  "ext_d_variable_repo": {
+    "message": "儲存庫名稱"
+  },
+  "ext_d_variable_owner": {
+    "message": "儲存庫擁有者"
+  },
+  "ext_d_variable_number": {
+    "message": "PR 或議題編號"
+  },
+  "ext_d_variable_branch": {
+    "message": "PR 的來源分支"
+  },
+  "ext_d_variable_branchUnderbar": {
+    "message": "將 PR 分支名稱中的 / 換成 _"
+  },
+  "ext_d_variable_base": {
+    "message": "PR 合併到的目標分支"
+  },
+  "ext_d_variable_main": {
+    "message": "由 main 分支設定決定的儲存庫 main 分支"
+  },
+  "ext_d_editor_keep": {
+    "message": "保留"
+  },
+  "ext_validate_localFace": {
+    "message": "請輸入按鈕文字。"
+  },
+  "ext_validate_localCommand": {
+    "message": "請輸入指令。"
+  },
+  "ext_claudeInput_reorder_hint": {
+    "message": "拖曳該列，或按上或下方向鍵，即可調整順序。"
   }
 }

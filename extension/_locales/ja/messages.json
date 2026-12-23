@@ -10,11 +10,8 @@
     "message": "GitHub の PR・issue・リポジトリのページから、ターミナル (iTerm2/WezTerm/Warp/cmux/Rex) でコマンドを実行します",
     "description": "Chrome が名前の横に表示する 1 行の説明。"
   },
-  "ext_button_addInput": {
-    "message": "+ 入力を追加"
-  },
   "ext_button_addOverride": {
-    "message": "+ 個別設定を追加"
+    "message": "例外を追加"
   },
   "ext_button_export": {
     "message": "エクスポート (JSON)"
@@ -47,10 +44,7 @@
     "message": "別のデバイスの設定を適用して、未保存の変更を破棄しますか？"
   },
   "ext_d_shell_acceptLatest": {
-    "message": "最新の設定を適用"
-  },
-  "ext_d_shell_deferred": {
-    "message": "現在の設定はこのページに保持されています。別のデバイスの設定は後で適用できます。"
+    "message": "最新の設定を読み込む"
   },
   "ext_d_shell_discard": {
     "message": "変更を破棄"
@@ -61,20 +55,11 @@
   "ext_d_shell_keepEditing": {
     "message": "編集を続ける"
   },
-  "ext_d_shell_later": {
-    "message": "後で"
-  },
   "ext_d_shell_migrationTitle": {
     "message": "プリセット更新の確認"
   },
-  "ext_d_shell_reload": {
-    "message": "再読み込み"
-  },
-  "ext_d_shell_reloadFailed": {
-    "message": "設定を再読み込みできませんでした。現在の編集内容は保持されています。"
-  },
   "ext_d_shell_resetConfirm": {
-    "message": "現在の編集内容を既定のプリセットに置き換え、リポジトリ別の上書きをすべて削除しますか？$ARG1$を押すまで保存されません。",
+    "message": "現在の編集内容を既定のプリセットに置き換え、リポジトリ別の例外をすべて削除しますか？$ARG1$を押すまで保存されません。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -92,15 +77,6 @@
   },
   "ext_d_shell_stale": {
     "message": "別のデバイスで設定が変更されました。"
-  },
-  "ext_d_shell_staleHelp": {
-    "message": "保存していない編集はこのページに残ります。未保存の編集がない場合にのみ、再読み込みで最新の設定が適用されます。別のデバイスで設定が変わったあとに保存するには、最新の設定を受け入れ、編集をやり直してから保存してください。"
-  },
-  "ext_d_shell_waiting": {
-    "message": "設定を待っています…"
-  },
-  "ext_d_shell_saved": {
-    "message": "保存済み"
   },
   "ext_card_delete": {
     "message": "削除"
@@ -198,7 +174,12 @@
     "message": "すでに保存中です — 少しお待ちください。"
   },
   "ext_error_saveConflict": {
-    "message": "別のデバイスで設定が変更されたため、保存できませんでした。編集はこのページに残っています。未保存の編集がない場合にのみ、再読み込みで最新の設定が適用されます。保存するには、最新の設定を受け入れ、編集をやり直してから保存してください。"
+    "message": "別のデバイスで設定が変わったため保存しませんでした。編集内容はこのページに残っています。$ARG1$を押して編集し直し、保存してください。",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
   },
   "ext_error_saveLoading": {
     "message": "設定を読み直しています — 少し待ってから $ARG1$ をもう一度押してください。",
@@ -247,23 +228,14 @@
   "ext_export_nothingSaved": {
     "message": "まだ設定が保存されていません。先に保存してからエクスポートしてください。"
   },
-  "ext_field_claudeInput_placeholder": {
-    "message": "!gh issue view {number} または: この issue を要約して"
-  },
   "ext_field_claudeInputs": {
-    "message": "claude 入力"
-  },
-  "ext_field_claudeInputs_help": {
-    "message": "— 順番に配信されます。<code>!</code> 行は claude のシェルモードで実行されます"
-  },
-  "ext_field_claudeInputs_hint": {
-    "message": "<code>!</code> 行は claude のシェルモードに入力されるので、実際にコマンドとして実行されます — 連続するものは <code>;</code> でつないだ 1 行として入力され、それぞれの前にバナーが付きます。Warp ではこの入力にアクセシビリティ権限が必要です。リストに他が何もないプレーンな入力 1 つだけの場合は入力を完全に省略し、claude の最初のメッセージになります — その場合はコマンドが <code>claude</code> で終わっている必要もあります。"
+    "message": "Claudeへの入力"
   },
   "ext_field_claudeInputs_warn": {
     "message": "コマンドが claude を起動しないため、これらの入力は配信されません"
   },
   "ext_field_command": {
-    "message": "command"
+    "message": "実行するコマンド"
   },
   "ext_field_defaultMain": {
     "message": "既定値"
@@ -272,7 +244,7 @@
     "message": "ボタンの文字"
   },
   "ext_field_tooltip": {
-    "message": "説明"
+    "message": "ホバー時の説明"
   },
   "ext_header_options": {
     "message": "設定"
@@ -350,42 +322,19 @@
   "ext_migration_badge": {
     "message": "保存されたボタンが現在のプリセットより古いです — 確認する"
   },
-  "ext_d_editor_title": {
-    "message": "ボタンを編集"
-  },
   "ext_d_editor_close": {
     "message": "エディターを閉じる"
   },
-  "ext_d_editor_variableInsert": {
-    "message": "カーソル位置に$ARG1$を挿入",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_moveEarlier": {
-    "message": "前へ移動"
-  },
-  "ext_d_editor_moveLater": {
-    "message": "後ろへ移動"
-  },
   "ext_d_editor_replacePreset": {
-    "message": "プリセットに置き換える…"
+    "message": "プリセットに置き換える"
   },
   "ext_d_editor_confirmReplace": {
-    "message": "カスタムコマンドを「$ARG1$」プリセットに置き換えますか？現在のコマンドは置き換わります。",
+    "message": "このボタンの変更内容が失われます。$ARG1$プリセットに置き換えますか？",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
-  },
-  "ext_d_editor_confirm": {
-    "message": "コマンドを置き換える"
-  },
-  "ext_d_editor_cancel": {
-    "message": "コマンドをそのままにする"
   },
   "ext_d_editor_cannotUpdate": {
     "message": "ボタンを更新できませんでした。"
@@ -394,18 +343,10 @@
     "message": "この種類のボタン数が上限に達しました。"
   },
   "ext_d_editor_deleteUnavailable": {
-    "message": "各 GitHub の場所にはボタンが 1 つ以上必要です。"
+    "message": "各位置にボタンが1個以上必要です。"
   },
   "ext_d_editor_inputLimit": {
     "message": "入力は最大 $ARG1$ 件",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
-  },
-  "ext_d_editor_inputExample": {
-    "message": "例: $ARG1$",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -428,43 +369,8 @@
       }
     }
   },
-  "ext_d_editor_inputTypeShell": {
-    "message": "シェルモード"
-  },
-  "ext_d_editor_inputTypeSlash": {
-    "message": "スラッシュコマンド"
-  },
-  "ext_d_editor_inputTypeDirective": {
-    "message": "入力ディレクティブ"
-  },
-  "ext_d_editor_inputTypeMessage": {
-    "message": "メッセージ"
-  },
   "ext_d_editor_exampleTitle": {
     "message": "実行例"
-  },
-  "ext_d_editor_exampleNotice": {
-    "message": "表示用の例です。実際のコマンドはボタンを押したときにアプリが組み立てます。"
-  },
-  "ext_d_editor_exampleCommand": {
-    "message": "コマンド"
-  },
-  "ext_d_editor_exampleEmptyCommand": {
-    "message": "コマンドが設定されていません。"
-  },
-  "ext_d_editor_exampleInputs": {
-    "message": "Claude への入力"
-  },
-  "ext_d_editor_exampleNoInputs": {
-    "message": "Claude への入力はありません。"
-  },
-  "ext_d_editor_exampleCdNote": {
-    "message": "ここでは例として {cd} が $ARG1$ に移動します。実際の場所はアプリが zoxide とリポジトリフォルダの設定を使って決めます。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      }
-    }
   },
   "ext_d_editor_exampleUnsupported": {
     "message": "このページまたは例で使えない変数はそのまま表示します: $ARG1$。",
@@ -474,11 +380,8 @@
       }
     }
   },
-  "ext_d_editor_addTitle": {
-    "message": "この場所に追加"
-  },
   "ext_d_editor_addCount": {
-    "message": "現在 $ARG1$ 個・最大 $ARG2$ 個",
+    "message": "最大$ARG2$個のうち$ARG1$個",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -563,48 +466,24 @@
     "message": "リストページの {pr}/{issue} は、詳細ページと同じ {number} に改名されました。旧名のまま保存されたリストボタンは表示されなくなります。"
   },
   "ext_override_empty": {
-    "message": "個別設定はまだありません。"
-  },
-  "ext_reorder_tooltip": {
-    "message": "ドラッグするか ↑↓ キーで並べ替えます"
-  },
-  "ext_section_backup_help1": {
-    "message": "設定 (PR・issue・リポジトリのボタンと main ブランチ) は Chrome のアカウント同期領域 (<code>storage.sync</code>) に保存されます。この拡張機能は固定の ID (manifest key) を持つため、同期設定で「拡張機能」を有効にした<b>同じ Google アカウント</b>でサインインした 2 つの Chrome プロファイルは、この設定を自動的に共有します。エクスポートとインポートは、アカウントを使わずに設定を移すため、またはファイルとしてバックアップを残すためのものです。"
+    "message": "例外はまだありません。"
   },
   "ext_section_backup_help2": {
-    "message": "エクスポートは<b>保存済み</b>の設定をファイルとしてダウンロードします。インポートはフォームを埋めるだけで、<b>$ARG1$</b> を押すまで何も反映されません。",
+    "message": "同じGoogleアカウントでログインし、拡張機能の同期を有効にしたChrome間で設定が同期されます。アカウントなしで移す場合やコピーを残す場合はファイルを使います。エクスポートは保存済みの設定を含み、インポートは<b>$ARG1$</b>を押すまでこのページにだけ反映されます。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
       }
     }
   },
-  "ext_section_backup_help3": {
-    "message": "ファイルには、どの世代のプリセットを基準に書かれたかも記録されます。古いバックアップをインポートすると、保存された設定と同じ更新のお知らせが出ます — ファイルは設定の一部しか含まないことがあるため、そのお知らせはファイルが持っていたキーだけでなくフォーム全体を確認します。<b>より新しい</b>拡張機能が書いたバックアップは、途中まで読むのではなく拒否されます。先に拡張機能を更新してください。"
-  },
   "ext_section_backup_title": {
-    "message": "backup <span class=\"section-where\">— エクスポート、インポート、アカウント同期</span>"
-  },
-  "ext_section_issue_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが埋めます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(issue 番号、数字のみ)</span> <code>{main}</code> — issue には PR のブランチがないため、<code>{branch}</code> 系と <code>{base}</code> は使えません。"
-  },
-  "ext_section_issueList_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが埋めます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(issue 番号、数字のみ)</span> — リストページには <code>{branch}</code> と <code>{base}</code> がありません。"
+    "message": "バックアップ"
   },
   "ext_section_main_help": {
-    "message": "<code>{main}</code> が決まる順序: リポジトリごとの個別設定 → ページから検出 → 下の既定値。検出は PR ページでは base ブランチを、リポジトリと issue のページではリポジトリの既定ブランチを読みます — 下の設定は検出に失敗したときの備えです。PR が実際にマージされるブランチを常に使うには <code>{base}</code> を使ってください。個別設定と既定値の両方を飛ばします。"
+    "message": "<code>{main}</code>に入るブランチです。GitHubページから読み取り、取得できなければ下の既定値を使います。リポジトリに例外があれば優先します。PRのマージ先には<code>{base}</code>を使います。"
   },
   "ext_section_main_title": {
     "message": "main ブランチ"
-  },
-  "ext_section_pr_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが zoxide とリポジトリフォルダの設定で埋めるので、どのページでも動きます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR 番号、数字のみ)</span> <code>{branch}</code> <span class=\"faint\">(head — マージされるブランチ)</span> <code>{base}</code> <span class=\"faint\">(base — マージ先のブランチ)</span> <code>{main}</code> <code>{branch_underbar}</code> <span class=\"faint\">(ブランチの / を _ に置き換えたもの)</span>"
-  },
-  "ext_section_prList_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが埋めます)</span> <code>{repo}</code> <code>{owner}</code> <code>{number}</code> <span class=\"faint\">(PR 番号、数字のみ)</span> — リストページには <code>{branch}</code> と <code>{base}</code> がありません。ブランチをローカルで解決するには <code>gh pr checkout {number}</code> を使います。"
-  },
-  "ext_section_repo_variables": {
-    "message": "使用できる変数: <code>{cd}</code> <span class=\"faint\">(リポジトリへ移動 — アプリが埋めます)</span> <code>{repo}</code> <code>{owner}</code> <code>{main}</code> — リポジトリページには PR や issue の番号もブランチもないため、<code>{number}</code>、<code>{branch}</code> 系、<code>{base}</code> は使えません。<code>{main}</code> は GitHub がページに埋め込んでいるリポジトリの既定ブランチから決まります — <code>master</code> のリポジトリも個別設定なしで正しく出ます。"
   },
   "ext_status_exportFailed": {
     "message": "エクスポートできませんでした: $ARG1$",
@@ -661,10 +540,7 @@
     }
   },
   "ext_status_saved": {
-    "message": "設定を保存しました。"
-  },
-  "ext_status_savedWithPendingEdits": {
-    "message": "設定を保存しました。そのあとの変更はまだ保存されていません。"
+    "message": "保存しました"
   },
   "ext_status_unsaved": {
     "message": "保存していない変更"
@@ -675,30 +551,8 @@
   "ext_table_repository": {
     "message": "リポジトリ"
   },
-  "ext_validate_command": {
-    "message": "$ARG1$[$ARG2$]: コマンドを入力してください。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
-  "ext_validate_face": {
-    "message": "$ARG1$[$ARG2$]: ボタンの文字を入力してください。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
-      }
-    }
-  },
   "ext_validate_override_duplicate": {
-    "message": "個別設定 $ARG1$: リポジトリ「$ARG2$」が複数回あります。",
+    "message": "例外 $ARG1$: リポジトリ「$ARG2$」が複数回あります。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
@@ -709,21 +563,10 @@
     }
   },
   "ext_validate_override_incomplete": {
-    "message": "個別設定 $ARG1$: リポジトリと main ブランチの両方を入力してください。",
+    "message": "例外 $ARG1$: リポジトリと main ブランチの両方を入力してください。",
     "placeholders": {
       "ARG1": {
         "content": "$1"
-      }
-    }
-  },
-  "ext_validate_tooltip": {
-    "message": "$ARG1$[$ARG2$]: 説明を入力してください。",
-    "placeholders": {
-      "ARG1": {
-        "content": "$1"
-      },
-      "ARG2": {
-        "content": "$2"
       }
     }
   },
@@ -731,19 +574,13 @@
     "message": "GitHub ページのプレビュー"
   },
   "ext_d_replica_exampleBanner": {
-    "message": "設定用のサンプル画面です。実際の GitHub ではありません。"
-  },
-  "ext_d_replica_description": {
-    "message": "ここに表示されるボタンは編集中の設定です。ボタンを選んで編集するか、ドラッグまたは矢印キーで順序を変更します。"
-  },
-  "ext_d_replica_mode": {
-    "message": "編集プレビュー"
+    "message": "表示例"
   },
   "ext_d_replica_page_pr": {
-    "message": "プルリクエスト"
+    "message": "PR"
   },
   "ext_d_replica_page_prList": {
-    "message": "プルリクエスト一覧"
+    "message": "PR 一覧"
   },
   "ext_d_replica_page_issue": {
     "message": "Issue"
@@ -753,36 +590,6 @@
   },
   "ext_d_replica_page_repo": {
     "message": "リポジトリ"
-  },
-  "ext_d_replica_placeholders_show": {
-    "message": "ボタンの配置を表示"
-  },
-  "ext_d_replica_placeholders_hide": {
-    "message": "ボタンの配置を非表示"
-  },
-  "ext_d_replica_drawer_open": {
-    "message": "プリセットドロワーを開く"
-  },
-  "ext_d_replica_drawer_close": {
-    "message": "プリセットドロワーを閉じる"
-  },
-  "ext_d_replica_drawer_title": {
-    "message": "プリセット一覧"
-  },
-  "ext_d_replica_drawer_instructions": {
-    "message": "カードを指すと、ボタンが入る場所が光ります。追加を押すとその場所の最後に入り、場所へドラッグすると置いた位置に入ります。既存のボタンの上に置くと、そのボタンを置き換えます。"
-  },
-  "ext_d_replica_drawer_inUse": {
-    "message": "使用中"
-  },
-  "ext_d_replica_drawer_add": {
-    "message": "追加"
-  },
-  "ext_d_replica_drawer_limit": {
-    "message": "このページにはこれ以上ボタンを追加できません。"
-  },
-  "ext_d_replica_drawer_actionFailed": {
-    "message": "プリセットを適用できませんでした。"
   },
   "ext_d_replica_place_pr": {
     "message": "head ブランチの横"
@@ -798,12 +605,6 @@
   },
   "ext_d_replica_place_repo": {
     "message": "リポジトリ名の横"
-  },
-  "ext_d_replica_slot_empty": {
-    "message": "ボタンの配置"
-  },
-  "ext_d_replica_slot_add": {
-    "message": "ボタンを追加"
   },
   "ext_d_replica_slot_hiddenOnGitHub": {
     "message": "GitHub では非表示。"
@@ -827,9 +628,6 @@
   },
   "ext_d_replica_move_instructions": {
     "message": "ボタンにフォーカスして左右の矢印キーを押すと順序を変更できます。ドラッグも使えます。"
-  },
-  "ext_d_replica_drawer_empty": {
-    "message": "ここにプリセットカードが表示されます。"
   },
   "ext_d_replica_action_failed": {
     "message": "ボタンを移動できませんでした。設定は変更されていません。"
@@ -1177,5 +975,105 @@
         "content": "$1"
       }
     }
+  },
+  "ext_d_replica_add_pr": {
+    "message": "PRにボタンを追加"
+  },
+  "ext_d_replica_add_prList": {
+    "message": "PR一覧にボタンを追加"
+  },
+  "ext_d_replica_add_issue": {
+    "message": "Issueにボタンを追加"
+  },
+  "ext_d_replica_add_issueList": {
+    "message": "Issue一覧にボタンを追加"
+  },
+  "ext_d_replica_add_repo": {
+    "message": "リポジトリにボタンを追加"
+  },
+  "ext_d_shell_mainNoExceptions": {
+    "message": "既定値は$ARG1$、リポジトリ別の例外なし",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      }
+    }
+  },
+  "ext_d_shell_mainExceptions": {
+    "message": "既定値は$ARG1$、リポジトリ別の例外は$ARG2$件",
+    "placeholders": {
+      "ARG1": {
+        "content": "$1"
+      },
+      "ARG2": {
+        "content": "$2"
+      }
+    }
+  },
+  "ext_d_shell_backupSummary": {
+    "message": "エクスポート、インポート、初期化"
+  },
+  "ext_d_shell_expand": {
+    "message": "展開"
+  },
+  "ext_d_editor_choosePreset": {
+    "message": "プリセットを選択"
+  },
+  "ext_d_editor_replaceHelp": {
+    "message": "ボタンのコマンド、Claudeへの入力、文字、説明を置き換えます。変更した項目があれば先に確認します。"
+  },
+  "ext_d_editor_replace": {
+    "message": "置き換える"
+  },
+  "ext_d_editor_add": {
+    "message": "追加"
+  },
+  "ext_d_editor_back": {
+    "message": "戻る"
+  },
+  "ext_d_editor_variables": {
+    "message": "変数を挿入"
+  },
+  "ext_d_editor_showAll": {
+    "message": "すべて表示"
+  },
+  "ext_d_collapse": {
+    "message": "折りたたむ"
+  },
+  "ext_d_variable_cd": {
+    "message": "リポジトリのフォルダーに移動します。場所はアプリが探します。"
+  },
+  "ext_d_variable_repo": {
+    "message": "リポジトリ名"
+  },
+  "ext_d_variable_owner": {
+    "message": "リポジトリの所有者"
+  },
+  "ext_d_variable_number": {
+    "message": "PRまたはIssueの番号"
+  },
+  "ext_d_variable_branch": {
+    "message": "PRのマージ元ブランチ"
+  },
+  "ext_d_variable_branchUnderbar": {
+    "message": "PRのブランチ名の / を _ に置き換えたもの"
+  },
+  "ext_d_variable_base": {
+    "message": "PRのマージ先ブランチ"
+  },
+  "ext_d_variable_main": {
+    "message": "mainブランチ設定で決まるリポジトリのmainブランチ"
+  },
+  "ext_d_editor_keep": {
+    "message": "そのままにする"
+  },
+  "ext_validate_localFace": {
+    "message": "ボタンの文字を入力してください。"
+  },
+  "ext_validate_localCommand": {
+    "message": "コマンドを入力してください。"
+  },
+  "ext_claudeInput_reorder_hint": {
+    "message": "行をドラッグするか、上下の矢印キーを押すと順序を変更できます。"
   }
 }

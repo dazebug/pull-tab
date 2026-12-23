@@ -146,7 +146,7 @@ function classifyPresetCommand(command, presets) {
 // fields and the Claude warning cannot differ between what a view shows and what Save refuses.
 function validateButtonValue(button) {
   const errors = [];
-  for (const field of ['face', 'label', 'command']) {
+  for (const field of ['face', 'command']) {
     if (!button[field].trim()) errors.push(field);
   }
   const warnings = normalizeClaudeInputs(button.claudeInputs).length > 0
@@ -1282,8 +1282,23 @@ function toStoredButton(button) {
 // Add a blank action with a localized snapshot of its face and description.
 function appendButton(buttons) {
   if (buttons.length >= MAX_BUTTONS) return buttons;
+  return [...buttons, adoptButton(blankButtonValue())];
+}
+
+function blankButtonValue() {
   const text = tr('ext.button.newButton');
-  return [...buttons, adoptButton({ face: text, label: text, command: '' })];
+  return { face: text, label: text, command: '', claudeInputs: [] };
+}
+
+function presetReplacementNeedsConfirmation(button, presets) {
+  const stored = JSON.stringify(toStoredButton(button));
+  const matches = candidate => stored === JSON.stringify(toStoredButton(candidate));
+  return !matches(blankButtonValue()) && !presets.some(preset => matches({
+    face: preset.face,
+    label: preset.description,
+    command: preset.command,
+    claudeInputs: preset.claudeInputs,
+  }));
 }
 
 // A new array with item `from` moved "before" position `insertBefore`, indexed against the original.
@@ -1325,11 +1340,11 @@ function numberedCopy(text, existing, maxLength = Infinity) {
 // change the other.
 function duplicateButton(buttons, index) {
   const source = buttons[index];
-  const textFace = isTextFace(source.face);
+  const numberFace = isTextFace(source.face) || !source.label?.trim();
   const next = buttons.slice();
   next.splice(index + 1, 0, {
     ...source,
-    ...(textFace
+    ...(numberFace
       ? { face: numberedCopy(source.face, buttons.map(button => button.face), FACE_MAX_LENGTH) }
       : { label: numberedCopy(source.label, buttons.map(button => button.label)) }),
     claudeInputs: [...(source.claudeInputs || [])],
