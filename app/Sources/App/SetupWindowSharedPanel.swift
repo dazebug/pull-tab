@@ -151,7 +151,7 @@ final class SetupWindowSharedPanel: NSView {
         let guide = guidePrimaryAction
         func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
             problemBlockViews.filter { $0.problem.severity == severity }
-                .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
+                .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) as? SetupPrimaryButton }
         }
         let eligiblePaneAction: SetupPrimaryButton? = panePrimaryAction.flatMap { button in
             button.isHidden || !button.isEnabled ? nil : button
@@ -160,7 +160,7 @@ final class SetupWindowSharedPanel: NSView {
             errors: actions(for: .error), guide: guide,
             warnings: actions(for: .warning), paneAction: eligiblePaneAction
         )
-        if previousPrimary !== primary { previousPrimary?.setPrimary(false) }
+        previousPrimary?.setPrimary(false)
         primary?.setPrimary(true, acceptsReturn: guide != nil && primary === guide)
         previousPrimary = primary
     }
@@ -553,7 +553,7 @@ final class SetupWindowProblemBlockView: NSView {
     let titleLabel: NSTextField
     let paragraphLabels: [NSTextField]
     let effectLabels: [NSTextField]
-    let actionButtons: [SetupPrimaryButton]
+    let actionButtons: [SetupButton]
     var voiceOverLabelForTesting: String { accessibilityLabelText }
 
     private let contentStack = NSStackView()
@@ -588,10 +588,12 @@ final class SetupWindowProblemBlockView: NSView {
         titleLabel = makeSetupPanelLabel(copy.title, font: Theme.ui(13, .semibold), color: Theme.text)
         paragraphLabels = (0..<2).map { _ in makeSetupPanelLabel("", font: Theme.ui(12), color: Theme.dim) }
         effectLabels = (0..<1).map { _ in makeSetupPanelLabel("", font: Theme.ui(11), color: Theme.dim) }
-        actionButtons = (0..<2).map { _ in
-            let button = SetupPrimaryButton(title: "", target: nil, action: nil)
+        actionButtons = [
+            SetupPrimaryButton(title: "", target: nil, action: nil),
+            SetupButton(title: "", target: nil, action: nil),
+        ]
+        for button in actionButtons {
             button.bezelStyle = .rounded
-            return button
         }
         super.init(frame: .zero)
 

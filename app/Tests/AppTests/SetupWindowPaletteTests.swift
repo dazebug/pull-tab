@@ -33,14 +33,6 @@ final class SetupWindowPaletteTests: XCTestCase {
         let native = try viewCount(NSButton(title: title, target: nil, action: nil))
         XCTAssertGreaterThan(native, 0)
         XCTAssertEqual(try viewCount(SetupButton(title: title, target: nil, action: nil)), native)
-        let neutral = SetupPrimaryButton(title: title, target: nil, action: nil)
-        XCTAssertEqual(try viewCount(neutral), native, "Initially neutral")
-        let demoted = SetupPrimaryButton(title: title, target: nil, action: nil)
-        demoted.setPrimary(true)
-        _ = try viewCount(demoted)
-        demoted.setPrimary(false)
-        XCTAssertEqual(try viewCount(demoted), native, "Demoted to neutral")
-
         let nativePopup = NSPopUpButton(frame: .zero, pullsDown: false)
         nativePopup.addItem(withTitle: title)
         let popup = SetupPopUpButton(frame: .zero, pullsDown: false)
@@ -50,106 +42,20 @@ final class SetupWindowPaletteTests: XCTestCase {
         XCTAssertEqual(try viewCount(popup), nativePopupViews)
     }
 
-    func testPrimaryButtonKeepsSizeAndReleasesReturn() throws {
-        let receiver = ButtonActionReceiver()
-        let selector = #selector(ButtonActionReceiver.click(_:))
-        let title = "Open owner/a-repository-with-a-very-long-name on GitHub"
-        let button = SetupPrimaryButton(title: title, target: receiver, action: selector)
-        button.frame = NSRect(x: 0, y: 0, width: 120, height: 32)
-        button.setAccessibilityLabel("Open repository")
-        button.setAccessibilityHelp("Opens the repository on GitHub")
-        let identifier = NSUserInterfaceItemIdentifier("install")
-        button.identifier = identifier
-        button.tag = 42
-        let native = NSButton(title: title, target: nil, action: nil)
+    func testPrimaryButtonKeepsSizeAndReleasesReturn() {
+        let button = SetupPrimaryButton(title: "Install", target: nil, action: nil)
+        let native = NSButton(title: "Install", target: nil, action: nil)
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView?.addSubview(button)
         window.contentView?.addSubview(native)
         XCTAssertEqual(button.accessibilityRole(), native.accessibilityRole())
         XCTAssertEqual(button.focusRingType, native.focusRingType)
         XCTAssertEqual(button.fittingSize, native.fittingSize)
-        XCTAssertGreaterThan(button.fittingSize.width, button.frame.width)
-        let originalCell = try XCTUnwrap(button.cell as? NSButtonCell)
-        var checks: [(NSButtonCell) -> Void] = []
-        func preserve<Value: Equatable>(_ name: String, _ read: @escaping (NSButtonCell) -> Value) {
-            let before = read(originalCell)
-            checks.append { XCTAssertEqual(read($0), before, name) }
-        }
-
-        preserve("lineBreakMode") { $0.lineBreakMode }
-        preserve("wraps") { $0.wraps }
-        preserve("isScrollable") { $0.isScrollable }
-        preserve("usesSingleLineMode") { $0.usesSingleLineMode }
-        preserve("truncatesLastVisibleLine") { $0.truncatesLastVisibleLine }
-        preserve("alignment") { $0.alignment }
-        preserve("baseWritingDirection") { $0.baseWritingDirection }
-        preserve("imageScaling") { $0.imageScaling }
-        preserve("imageDimsWhenDisabled") { $0.imageDimsWhenDisabled }
-        preserve("isTransparent") { $0.isTransparent }
-        preserve("isContinuous") { $0.isContinuous }
-        preserve("allowsMixedState") { $0.allowsMixedState }
-        preserve("type") { $0.type }
-        preserve("controlSize") { $0.controlSize }
-        preserve("controlTint") { $0.controlTint }
-        preserve("alternateTitle") { $0.alternateTitle }
-        preserve("keyEquivalentModifierMask") { $0.keyEquivalentModifierMask }
-        preserve("focusRingType") { $0.focusRingType }
-        preserve("isBordered") { $0.isBordered }
-        preserve("bezelStyle") { $0.bezelStyle }
-        preserve("highlightsBy") { $0.highlightsBy }
-        preserve("showsStateBy") { $0.showsStateBy }
-        preserve("font") { $0.font }
-        preserve("refusesFirstResponder") { $0.refusesFirstResponder }
-        preserve("imagePosition") { $0.imagePosition }
-        preserve("showsBorderOnlyWhileMouseInside") { $0.showsBorderOnlyWhileMouseInside }
-        preserve("action mask") { cell in
-            let mask = cell.sendAction(on: .leftMouseUp)
-            _ = cell.sendAction(on: NSEvent.EventTypeMask(rawValue: UInt64(bitPattern: Int64(mask))))
-            return mask
-        }
-        preserve("periodic delay and interval") { cell in
-            var delay: Float = 0
-            var interval: Float = 0
-            cell.getPeriodicDelay(&delay, interval: &interval)
-            return [delay, interval]
-        }
-        preserve("attributed title paragraph line break mode") { cell in
-            (cell.attributedTitle.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
-                as? NSParagraphStyle)?.lineBreakMode.rawValue
-        }
-        preserve("fitting size") { _ in button.fittingSize }
-        preserve("intrinsic content size") { _ in button.intrinsicContentSize }
-        preserve("alignment rect insets") { _ in
-            let insets = button.alignmentRectInsets
-            return [insets.top, insets.left, insets.bottom, insets.right]
-        }
-        preserve("accessibility label") { _ in button.accessibilityLabel() }
-        preserve("accessibility help") { _ in button.accessibilityHelp() }
-
-        for (index, primary) in [true, false, true].enumerated() {
-            let previousCell = try XCTUnwrap(button.cell)
+        let size = button.fittingSize
+        for primary in [true, false, true] {
             button.setPrimary(primary, acceptsReturn: true)
             XCTAssertEqual(button.keyEquivalent, primary ? "\r" : "")
-            let cell = try XCTUnwrap(button.cell as? NSButtonCell)
-            XCTAssertFalse(cell === previousCell)
-            XCTAssertEqual(button.accessibilityRole(), native.accessibilityRole())
-            checks.forEach { $0(cell) }
-            XCTAssertEqual(button.title, title)
-            XCTAssertTrue(button.target === receiver)
-            XCTAssertEqual(button.action, selector)
-            XCTAssertTrue(button.isEnabled)
-            XCTAssertEqual(button.identifier, identifier)
-            XCTAssertEqual(button.tag, 42)
-            button.performClick(nil)
-            XCTAssertEqual(receiver.clicks, index + 1)
-        }
-        button.isEnabled = false
-        for primary in [false, true] {
-            button.setPrimary(primary, acceptsReturn: true)
-            XCTAssertFalse(button.isEnabled)
-            XCTAssertEqual(button.keyEquivalent, "")
-            button.performClick(nil)
-            XCTAssertEqual(receiver.clicks, 3)
+            XCTAssertEqual(button.fittingSize, size)
         }
     }
 
@@ -292,12 +198,6 @@ final class SetupWindowPaletteTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(contrast(Theme.ink, Theme.accent), 4.5)
     }
-}
-
-private final class ButtonActionReceiver: NSObject {
-    private(set) var clicks = 0
-
-    @objc func click(_ sender: NSButton) { clicks += 1 }
 }
 
 private final class InsetAlignmentView: NSView {

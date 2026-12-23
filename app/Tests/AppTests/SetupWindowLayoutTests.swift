@@ -95,6 +95,26 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
+    func testGitHubPrimaryButtonsHaveNoNativeSubviews() throws {
+        Settings.lastRequestAt = Date()
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+
+        func primaryButtons(in view: NSView) -> [SetupPrimaryButton] {
+            if let button = view as? SetupPrimaryButton, button.isPrimary {
+                return [button]
+            }
+            return view.subviews.flatMap(primaryButtons(in:))
+        }
+        let buttons = primaryButtons(in: controller.rootStack)
+        XCTAssertTrue(buttons.contains { $0 === controller.githubPane.optionsButton })
+        for button in buttons {
+            XCTAssertEqual(button.subviews.count, 0, button.title)
+        }
+    }
+
     func testBorderedButtonAndPopUpTitlesCenterInCompactBezels() throws {
         func checkButtons(in root: NSView, context: String) throws {
             let compactSetter = NSSelectorFromString("setPrefersCompactControlSizeMetrics:")
@@ -118,6 +138,9 @@ final class SetupWindowLayoutTests: XCTestCase {
                     XCTAssertTrue(button is SetupPopUpButton, name)
                 } else {
                     XCTAssertTrue(button is SetupButton, name)
+                    if let guide = root as? SetupGuidePane {
+                        XCTAssertEqual(button is SetupPrimaryButton, button === guide.primaryAction, name)
+                    }
                 }
                 XCTAssertNotEqual(insets.top, insets.bottom, name)
                 let bounds = NSRect(origin: .zero, size: button.fittingSize)
@@ -1055,7 +1078,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             let switchedButton = block.actionButtons.first { !$0.isHidden }
             XCTAssertEqual(switchedButton != nil, target != nil, String(describing: error))
             if let target, let button = switchedButton {
-                XCTAssertTrue(button.isPrimary)
+                XCTAssertTrue((button as? SetupPrimaryButton)?.isPrimary == true)
                 XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
                 let field = target == "folder" ? pane.workDirectoryField : pane.instructionField
                 XCTAssertNotNil(field.currentEditor(), target)
@@ -1074,7 +1097,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         let missingTerminal = try XCTUnwrap(visibleProblems.first {
             $0.problem.copy == .selectedTerminalNotInstalled(.wezterm)
         })
-        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && $0.isPrimary })
+        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && ($0 as? SetupPrimaryButton)?.isPrimary == true })
     }
 
     func testShortVisibleFrameClampsTheWindowFrameAndLeavesTheDocumentScrollable() throws {

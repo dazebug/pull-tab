@@ -123,8 +123,10 @@ private class SetupButtonCell: NSButtonCell {
 }
 
 private final class SetupPrimaryButtonCell: SetupButtonCell {
+    var isPrimary = false
+
     override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
-        guard isEnabled else {
+        guard isPrimary, isEnabled else {
             super.drawBezel(withFrame: frame, in: controlView)
             return
         }
@@ -137,7 +139,7 @@ private final class SetupPrimaryButtonCell: SetupButtonCell {
     }
 
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
-        guard isEnabled else {
+        guard isPrimary, isEnabled else {
             return super.drawTitle(title, withFrame: frame, in: controlView)
         }
         let inked = NSMutableAttributedString(attributedString: title)
@@ -154,33 +156,15 @@ class SetupButton: NSButton {
 }
 
 final class SetupPrimaryButton: SetupButton {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        // The drawing cell falls back to smaller metrics with the implicit bezel style.
-        bezelStyle = .rounded
+    override class var cellClass: AnyClass? {
+        get { SetupPrimaryButtonCell.self }
+        set {}
     }
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-    }
-
-    var isPrimary: Bool { cell is SetupPrimaryButtonCell }
+    var isPrimary: Bool { (cell as? SetupPrimaryButtonCell)?.isPrimary == true }
 
     func setPrimary(_ primary: Bool, acceptsReturn: Bool = false) {
-        if primary != isPrimary, let previous = cell as? NSButtonCell {
-            let replacement = primary ? SetupPrimaryButtonCell() : SetupButtonCell()
-            replacement.title = previous.title
-            replacement.target = previous.target
-            replacement.action = previous.action
-            replacement.setButtonType(.momentaryPushIn)
-            replacement.tag = previous.tag
-            replacement.isEnabled = previous.isEnabled
-            replacement.bezelStyle = previous.bezelStyle
-            replacement.font = previous.font
-            replacement.lineBreakMode = previous.lineBreakMode
-            replacement.imageScaling = previous.imageScaling
-            cell = replacement
-        }
+        (cell as? SetupPrimaryButtonCell)?.isPrimary = primary
         keyEquivalent = primary && acceptsReturn && isEnabled ? "\r" : ""
         needsDisplay = true
     }
