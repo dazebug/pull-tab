@@ -3574,21 +3574,6 @@ test('a seen unknown list result does not block a different button after handove
   assert.equal(requests, 1);
 });
 
-test('a brief exposure does not acknowledge an unknown outcome', async () => {
-  let requests = 0;
-  const { run, advance } = page(async () => {
-    requests++;
-    return { success: false, failure_code: 'app_reply_lost' };
-  });
-  await press(run);
-  advance(900);
-  await press(run);
-  assert.equal(requests, 1);
-  advance();
-  await press(run);
-  assert.equal(requests, 2);
-});
-
 for (const viaNote of [false, true]) {
   test(`handover preserves a briefly visible lost reply from ${viaNote ? 'a note' : 'a body press'}`, async () => {
     let reject;
@@ -3630,6 +3615,8 @@ for (const interruptedBy of ['viewport', 'hidden tab']) {
     });
     await press(run);
     advance(900);
+    await press(run);
+    assert.equal(requests, 1);
     if (interruptedBy === 'viewport') {
       context.outsideViewport = true;
       run('outcomeObserver.observe(failureNotice.root)');
