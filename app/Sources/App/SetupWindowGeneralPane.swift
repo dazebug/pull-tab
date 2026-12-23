@@ -201,12 +201,12 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
 
         let detailsButton = NSButton(title: "", target: nil, action: nil)
         helpButton = detailsButton
-        let terminalControl = NSPopUpButton(frame: .zero, pullsDown: false)
+        let terminalControl = SetupPopUpButton(frame: .zero, pullsDown: false)
         terminalPopup = terminalControl
         activationSegment = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: target, action: selectors[.tabActivationChanged]!)
-        terminalTestButton = SetupPrimaryButton(title: "", target: target, action: selectors[.testTerminal]!)
+        terminalTestButton = SetupButton(title: "", target: target, action: selectors[.testTerminal]!)
         languageSection = SetupWindowLanguageControls(target: target, change: selectors[.languageChanged]!, restart: selectors[.restartForLanguage]!)
-        guideButton = SetupPrimaryButton(title: "", target: target, action: selectors[.reshowInstall]!)
+        guideButton = SetupButton(title: "", target: target, action: selectors[.reshowInstall]!)
         previewView = SetupWindowPreviewView(model: state.presentation.previews.general)
         generalHelpPopover = NSPopover()
         nativeHostDetailRow = SetupWindowGeneralPopoverRow(title: localized("app.setup.general.connection.nativeHost"))
@@ -457,7 +457,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         action: SetupWindowGeneralAction,
         roleQualifier: String
     ) -> NSButton {
-        let button = SetupPrimaryButton(title: title, target: actionTarget, action: selectors[action]!)
+        let button = SetupButton(title: title, target: actionTarget, action: selectors[action]!)
         button.bezelStyle = .rounded
         button.identifier = setupWindowControlRole(selectors[action]!, roleQualifier)
         return button
@@ -646,13 +646,13 @@ private final class SetupWindowGeneralPopoverRow: NSStackView {
 }
 
 final class SetupWindowLanguageControls: NSStackView {
-    let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let languagePopup = SetupPopUpButton(frame: .zero, pullsDown: false)
     let languageRestartButton: NSButton
     private let languageStatusRow = SetupStatusRow()
     var languageNoteLabel: NSTextField { languageStatusRow.label }
 
     init(target: AnyObject?, change: Selector, restart: Selector, trailing: NSView? = nil) {
-        languageRestartButton = SetupPrimaryButton(title: "", target: target, action: restart)
+        languageRestartButton = SetupButton(title: "", target: target, action: restart)
         super.init(frame: .zero)
         languagePopup.addItem(withTitle: localized("app.language.followSystem"))
         languagePopup.lastItem?.representedObject = automaticLocalePreference

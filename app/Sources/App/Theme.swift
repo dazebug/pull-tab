@@ -98,29 +98,33 @@ func styleSetupSegments(_ control: NSSegmentedControl) {
     }
 }
 
-private final class SetupPrimaryButtonCell: NSButtonCell {
-    var isPrimary = false
+private func setupBezelRect(for bounds: NSRect, in view: NSView) -> NSRect {
+    // alignmentRect(forFrame:) uses the superview's orientation, which can swap the vertical insets.
+    let insets = view.alignmentRectInsets
+    return NSRect(
+        x: bounds.minX + insets.left,
+        y: bounds.minY + (view.isFlipped ? insets.top : insets.bottom),
+        width: bounds.width - insets.left - insets.right,
+        height: bounds.height - insets.top - insets.bottom
+    )
+}
 
-    private func bezelRect(for bounds: NSRect, in view: NSView) -> NSRect {
-        // alignmentRect(forFrame:) uses the superview's orientation, which can swap the vertical insets.
-        let insets = view.alignmentRectInsets
-        return NSRect(
-            x: bounds.minX + insets.left,
-            y: bounds.minY + (view.isFlipped ? insets.top : insets.bottom),
-            width: bounds.width - insets.left - insets.right,
-            height: bounds.height - insets.top - insets.bottom
-        )
-    }
+private func centeredSetupTitle(_ title: NSRect, in bounds: NSRect, of view: NSView?) -> NSRect {
+    guard let view else { return title }
+    var centered = title
+    centered.origin.y = setupBezelRect(for: bounds, in: view).midY - title.height / 2
+    return centered
+}
 
+private class SetupButtonCell: NSButtonCell {
     override func titleRect(forBounds bounds: NSRect) -> NSRect {
-        var title = super.titleRect(forBounds: bounds)
-        guard let controlView else { return title }
-        title.origin.y = bezelRect(for: bounds, in: controlView).midY - title.height / 2
-        return title
+        centeredSetupTitle(super.titleRect(forBounds: bounds), in: bounds, of: controlView)
     }
+}
 
+private final class SetupPrimaryButtonCell: SetupButtonCell {
     override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
-        guard isPrimary, isEnabled else {
+        guard isEnabled else {
             super.drawBezel(withFrame: frame, in: controlView)
             return
         }
@@ -128,12 +132,12 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
             ? Theme.accent.blended(withFraction: 0.1, of: .black) ?? Theme.accent
             : Theme.accent
         fill.setFill()
-        let bezel = bezelRect(for: controlView.bounds, in: controlView)
+        let bezel = setupBezelRect(for: controlView.bounds, in: controlView)
         NSBezierPath(roundedRect: bezel, xRadius: 6, yRadius: 6).fill()
     }
 
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
-        guard isPrimary, isEnabled else {
+        guard isEnabled else {
             return super.drawTitle(title, withFrame: frame, in: controlView)
         }
         let inked = NSMutableAttributedString(attributedString: title)
@@ -142,18 +146,63 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
     }
 }
 
-final class SetupPrimaryButton: NSButton {
+class SetupButton: NSButton {
     override class var cellClass: AnyClass? {
-        get { SetupPrimaryButtonCell.self }
+        get { SetupButtonCell.self }
         set {}
     }
+}
 
-    var isPrimary: Bool { (cell as? SetupPrimaryButtonCell)?.isPrimary == true }
+final class SetupPrimaryButton: SetupButton {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // The drawing cell falls back to smaller metrics with the implicit bezel style.
+        bezelStyle = .rounded
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    var isPrimary: Bool { cell is SetupPrimaryButtonCell }
 
     func setPrimary(_ primary: Bool, acceptsReturn: Bool = false) {
-        (cell as? SetupPrimaryButtonCell)?.isPrimary = primary
+        if primary != isPrimary, let previous = cell as? NSButtonCell {
+            let replacement = primary ? SetupPrimaryButtonCell() : SetupButtonCell()
+            replacement.title = previous.title
+            replacement.target = previous.target
+            replacement.action = previous.action
+            replacement.setButtonType(.momentaryPushIn)
+            replacement.tag = previous.tag
+            replacement.isEnabled = previous.isEnabled
+            replacement.bezelStyle = previous.bezelStyle
+            replacement.isBordered = previous.isBordered
+            replacement.controlSize = previous.controlSize
+            replacement.font = previous.font
+            replacement.imagePosition = previous.imagePosition
+            replacement.highlightsBy = previous.highlightsBy
+            replacement.showsStateBy = previous.showsStateBy
+            replacement.state = previous.state
+            replacement.focusRingType = previous.focusRingType
+            replacement.refusesFirstResponder = previous.refusesFirstResponder
+            replacement.keyEquivalentModifierMask = previous.keyEquivalentModifierMask
+            cell = replacement
+        }
         keyEquivalent = primary && acceptsReturn && isEnabled ? "\r" : ""
         needsDisplay = true
+    }
+}
+
+private final class SetupPopUpButtonCell: NSPopUpButtonCell {
+    override func titleRect(forBounds bounds: NSRect) -> NSRect {
+        centeredSetupTitle(super.titleRect(forBounds: bounds), in: bounds, of: controlView)
+    }
+}
+
+final class SetupPopUpButton: NSPopUpButton {
+    override class var cellClass: AnyClass? {
+        get { SetupPopUpButtonCell.self }
+        set {}
     }
 }
 

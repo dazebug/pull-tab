@@ -304,6 +304,9 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         panel.update(guideOnly, manifest: .registered)
         XCTAssertTrue(guide.isPrimary)
         XCTAssertEqual(guide.keyEquivalent, "\r")
+        let guideCell = try XCTUnwrap(guide.cell)
+        panel.update(guideOnly, manifest: .registered)
+        XCTAssertTrue(guide.cell === guideCell)
         XCTAssertFalse(primary.isPrimary)
         panel.guidePrimaryAction = nil
         XCTAssertTrue(paneAction.isPrimary)

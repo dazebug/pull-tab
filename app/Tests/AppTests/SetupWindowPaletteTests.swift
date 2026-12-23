@@ -14,8 +14,49 @@ final class SetupWindowPaletteTests: XCTestCase {
         XCTAssertNil(setupPrimaryAction(errors: [], guide: nil, warnings: []))
     }
 
-    func testPrimaryButtonKeepsSizeAndReleasesReturn() {
-        let button = SetupPrimaryButton(title: "Install", target: nil, action: nil)
+    func testNeutralControlsKeepNativeDrawingViews() throws {
+        let title = "폴더 선택"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        var nextY: CGFloat = 0
+        func viewCount(_ control: NSButton) throws -> Int {
+            let host = try XCTUnwrap(window.contentView)
+            if control.superview == nil { host.addSubview(control) }
+            control.frame = NSRect(x: 0, y: nextY, width: 180, height: 32)
+            nextY += 36
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(control.bitmapImageRepForCachingDisplay(in: control.bounds))
+            control.cacheDisplay(in: control.bounds, to: bitmap)
+            return control.subviews.count
+        }
+
+        let native = try viewCount(NSButton(title: title, target: nil, action: nil))
+        XCTAssertGreaterThan(native, 0)
+        XCTAssertEqual(try viewCount(SetupButton(title: title, target: nil, action: nil)), native)
+        let neutral = SetupPrimaryButton(title: title, target: nil, action: nil)
+        XCTAssertEqual(try viewCount(neutral), native, "Initially neutral")
+        let demoted = SetupPrimaryButton(title: title, target: nil, action: nil)
+        demoted.setPrimary(true)
+        _ = try viewCount(demoted)
+        demoted.setPrimary(false)
+        XCTAssertEqual(try viewCount(demoted), native, "Demoted to neutral")
+
+        let nativePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        nativePopup.addItem(withTitle: title)
+        let popup = SetupPopUpButton(frame: .zero, pullsDown: false)
+        popup.addItem(withTitle: title)
+        let nativePopupViews = try viewCount(nativePopup)
+        XCTAssertGreaterThan(nativePopupViews, 0)
+        XCTAssertEqual(try viewCount(popup), nativePopupViews)
+    }
+
+    func testPrimaryButtonKeepsSizeAndReleasesReturn() throws {
+        let receiver = ButtonActionReceiver()
+        let selector = #selector(ButtonActionReceiver.click(_:))
+        let button = SetupPrimaryButton(title: "Install", target: receiver, action: selector)
+        let identifier = NSUserInterfaceItemIdentifier("install")
+        button.identifier = identifier
+        button.tag = 42
         let native = NSButton(title: "Install", target: nil, action: nil)
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView?.addSubview(button)
@@ -24,10 +65,38 @@ final class SetupWindowPaletteTests: XCTestCase {
         XCTAssertEqual(button.focusRingType, native.focusRingType)
         XCTAssertEqual(button.fittingSize, native.fittingSize)
         let size = button.fittingSize
-        for primary in [true, false, true] {
+        let font = button.font
+        let bezelStyle = button.bezelStyle
+        let nativeCell = try XCTUnwrap(native.cell as? NSButtonCell)
+        for (index, primary) in [true, false, true].enumerated() {
+            let previousCell = try XCTUnwrap(button.cell)
             button.setPrimary(primary, acceptsReturn: true)
             XCTAssertEqual(button.keyEquivalent, primary ? "\r" : "")
             XCTAssertEqual(button.fittingSize, size)
+            let cell = try XCTUnwrap(button.cell as? NSButtonCell)
+            XCTAssertFalse(cell === previousCell)
+            XCTAssertEqual(cell.highlightsBy, nativeCell.highlightsBy)
+            XCTAssertEqual(cell.showsStateBy, nativeCell.showsStateBy)
+            XCTAssertEqual(button.accessibilityRole(), native.accessibilityRole())
+            XCTAssertEqual(button.focusRingType, native.focusRingType)
+            XCTAssertEqual(button.title, "Install")
+            XCTAssertTrue(button.target === receiver)
+            XCTAssertEqual(button.action, selector)
+            XCTAssertTrue(button.isEnabled)
+            XCTAssertEqual(button.bezelStyle, bezelStyle)
+            XCTAssertEqual(button.font, font)
+            XCTAssertEqual(button.identifier, identifier)
+            XCTAssertEqual(button.tag, 42)
+            button.performClick(nil)
+            XCTAssertEqual(receiver.clicks, index + 1)
+        }
+        button.isEnabled = false
+        for primary in [false, true] {
+            button.setPrimary(primary, acceptsReturn: true)
+            XCTAssertFalse(button.isEnabled)
+            XCTAssertEqual(button.keyEquivalent, "")
+            button.performClick(nil)
+            XCTAssertEqual(receiver.clicks, 3)
         }
     }
 
@@ -170,6 +239,12 @@ final class SetupWindowPaletteTests: XCTestCase {
         }
         XCTAssertGreaterThanOrEqual(contrast(Theme.ink, Theme.accent), 4.5)
     }
+}
+
+private final class ButtonActionReceiver: NSObject {
+    private(set) var clicks = 0
+
+    @objc func click(_ sender: NSButton) { clicks += 1 }
 }
 
 private final class InsetAlignmentView: NSView {

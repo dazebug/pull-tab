@@ -160,7 +160,7 @@ final class SetupWindowSharedPanel: NSView {
             errors: actions(for: .error), guide: guide,
             warnings: actions(for: .warning), paneAction: eligiblePaneAction
         )
-        previousPrimary?.setPrimary(false)
+        if previousPrimary !== primary { previousPrimary?.setPrimary(false) }
         primary?.setPrimary(true, acceptsReturn: guide != nil && primary === guide)
         previousPrimary = primary
     }

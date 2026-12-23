@@ -95,7 +95,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
-    func testBorderedPushButtonTitlesCenterInCompactBezels() throws {
+    func testBorderedButtonAndPopUpTitlesCenterInCompactBezels() throws {
         func checkButtons(in root: NSView, context: String) throws {
             let compactSetter = NSSelectorFromString("setPrefersCompactControlSizeMetrics:")
             var buttons: [NSButton] = []
@@ -103,8 +103,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                 if view.responds(to: compactSetter) {
                     view.setValue(true, forKey: "prefersCompactControlSizeMetrics")
                 }
-                if let button = view as? NSButton, button.isBordered,
-                   !(button is NSPopUpButton) {
+                if let button = view as? NSButton, button.isBordered {
                     buttons.append(button)
                 }
                 view.subviews.forEach(collect)
@@ -115,6 +114,11 @@ final class SetupWindowLayoutTests: XCTestCase {
                 let cell = try XCTUnwrap(button.cell as? NSButtonCell)
                 let insets = button.alignmentRectInsets
                 let name = "\(context)/\(button.title)"
+                if button is NSPopUpButton {
+                    XCTAssertTrue(button is SetupPopUpButton, name)
+                } else {
+                    XCTAssertTrue(button is SetupButton, name)
+                }
                 XCTAssertNotEqual(insets.top, insets.bottom, name)
                 let bounds = NSRect(origin: .zero, size: button.fittingSize)
                 let minYInset = button.isFlipped ? insets.top : insets.bottom

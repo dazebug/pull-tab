@@ -1369,7 +1369,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func makeGuideTerminalPopup() -> NSPopUpButton {
-        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        let popup = SetupPopUpButton(frame: .zero, pullsDown: false)
         popup.autoenablesItems = false
         popup.target = self
         popup.action = #selector(terminalChanged)
