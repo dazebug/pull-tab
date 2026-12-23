@@ -136,7 +136,8 @@ final class SetupGuidePane: NSStackView {
         circle.layer?.borderWidth = 1.5
         circle.layer?.borderColor = (state == .current ? Theme.text : Theme.outline).cgColor
         marker.translatesAutoresizingMaskIntoConstraints = false
-        marker.setAccessibilityElement(false)
+        // AppKit exposes text fields through their cells in the accessibility tree.
+        marker.cell?.setAccessibilityElement(false)
         circle.addSubview(marker)
         NSLayoutConstraint.activate([
             circle.widthAnchor.constraint(equalToConstant: 24),
@@ -293,11 +294,11 @@ final class SetupGuidePane: NSStackView {
                     number.font = Theme.ui(13)
                     number.textColor = Theme.dim
                     number.widthAnchor.constraint(equalToConstant: 20).isActive = true
-                    number.setAccessibilityElement(false)
+                    number.cell?.setAccessibilityElement(false)
                     let instruction = makeSetupWindowWrappingLabel(text)
                     instruction.font = Theme.ui(13)
                     instruction.textColor = Theme.text
-                    instruction.setAccessibilityElement(false)
+                    instruction.cell?.setAccessibilityElement(false)
                     let line = NSStackView(views: [number, instruction])
                     line.alignment = .top
                     line.spacing = 6

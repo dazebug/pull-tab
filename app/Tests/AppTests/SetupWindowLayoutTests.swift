@@ -394,6 +394,11 @@ final class SetupWindowLayoutTests: XCTestCase {
                 XCTAssertTrue(rows.arrangedSubviews.allSatisfy {
                     $0.accessibilityRole() == .group && !($0.accessibilityLabel() ?? "").isEmpty
                 }, tag)
+                for (index, row) in rows.arrangedSubviews.enumerated() {
+                    let children = NSAccessibility.unignoredChildren(from: row.accessibilityChildren() ?? [])
+                    let values = children.compactMap { ($0 as? NSAccessibilityProtocol)?.accessibilityValue() as? String }
+                    XCTAssertFalse(values.contains(String(index + 1)), tag)
+                }
                 XCTAssertEqual(layout.contentSize.height, layout.fittingSize.height, accuracy: 0.5, tag)
                 let fields = visibleWrappingLabels(in: controller.guidePane)
                 let texts = fields.map(\.stringValue)
@@ -440,7 +445,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                         let instruction = try XCTUnwrap(fields.first { $0.stringValue == text })
                         let line = try XCTUnwrap(instruction.superview)
                         XCTAssertEqual(line.accessibilityValue() as? String, "\(index + 1). \(text)", tag)
-                        XCTAssertFalse(instruction.isAccessibilityElement(), tag)
+                        XCTAssertTrue(NSAccessibility.unignoredChildren(from: line.accessibilityChildren() ?? []).isEmpty, tag)
                     }
                     XCTAssertNil(controller.guidePane.primaryAction, tag)
                 case .github:
