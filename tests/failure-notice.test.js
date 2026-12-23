@@ -3265,7 +3265,7 @@ test('Escape leaves a failure notice in place while GitHub has focus', async () 
 test('failure notice uses the space above a button at the bottom of the viewport', () => {
   const { run } = page();
   assert.equal(run('failureNoticePosition({ left: 20, top: 670, bottom: 698 }, 120, 900, 0, 0, 90, 700).top'), 572);
-  assert.equal(run('failureNoticePosition({ left: 20, top: 610, bottom: 698 }, 120, 900, 0, 0, 650, 700).top'), 706);
+  assert.equal(run('failureNoticePosition({ left: 20, top: 610, bottom: 698 }, 120, 900, 0, 0, 650, 700).top'), -48);
 });
 
 for (const route of ['body', 'caret', 'handover']) {
@@ -3736,4 +3736,37 @@ test('pressing again moves an offscreen notice below the same button', async () 
   advance();
   await press(run);
   assert.equal(requests, 2);
+});
+
+test('pressing again keeps the more visible side and the original timer', async () => {
+  let requests = 0;
+  const { run, context, advance, Element } = page(async () => {
+    requests++;
+    return { success: false, failure_code: 'app_reply_lost' };
+  });
+  context.document.documentElement.clientHeight = 240;
+  const rect = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function () {
+    return this.className === 'terminal-failure-notice' ? { width: 120, height: 150 } : rect.call(this);
+  };
+  let top = 170;
+  context.view.body.getBoundingClientRect = () => ({ left: 20, top, bottom: top + 27 });
+  await press(run);
+  const root = run('failureNotice.root');
+  top = 149;
+  await run('tryInsertButton()');
+  assert.equal(root.style.top, '-9px');
+  advance(600);
+  await press(run);
+  assert.equal(run('failureNotice.root'), root);
+  assert.equal(root.style.top, '-9px');
+  assert.equal(requests, 1);
+  advance(400);
+  await press(run);
+  assert.equal(requests, 2);
+});
+
+test('initial notice placement chooses the side with more visible height', () => {
+  const { run } = page();
+  assert.equal(run('failureNoticePosition({ left: 20, top: 149, bottom: 176 }, 120, 900, 0, 0, 150, 240).top'), -9);
 });

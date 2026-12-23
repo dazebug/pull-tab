@@ -1948,7 +1948,7 @@ function dismissFailureNotice(restoreFocus = false) {
   }
 }
 
-function placeFailureNotice({ discardMissing = false } = {}) {
+function placeFailureNotice({ discardMissing = false, reconsiderSide = false } = {}) {
   if (!failureNotice) return;
   const anchor = failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view);
   if (!anchor) {
@@ -1959,7 +1959,7 @@ function placeFailureNotice({ discardMissing = false } = {}) {
   const rect = anchor.getBoundingClientRect();
   const { width, height } = root.getBoundingClientRect();
   const { left, top, above } = failureNoticePosition(rect, width, document.documentElement.clientWidth,
-    window.scrollX, window.scrollY, height, document.documentElement.clientHeight, failureNotice.above);
+    window.scrollX, window.scrollY, height, document.documentElement.clientHeight, failureNotice.above, reconsiderSide);
   Object.assign(failureNotice, { anchor, above });
   root.style.left = `${left}px`;
   root.style.top = `${top}px`;
@@ -2091,8 +2091,7 @@ function showFailureNotice(identity, failure, keyboard, kind, view, seen = () =>
   const anchor = failureAnchor(identity, kind, view);
   if (anchor && failureNotice?.root.isConnected && failureNotice.anchor === anchor &&
       failureNotice.identity === identity && failureNotice.failure === failure) {
-    delete failureNotice.above;
-    placeFailureNotice();
+    placeFailureNotice({ reconsiderSide: true });
     if (keyboard) failureNotice.refocus();
     return;
   }

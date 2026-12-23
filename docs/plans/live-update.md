@@ -157,6 +157,8 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 
 - 네 번째 판정의 두 건 반영 — 다시 누를 때 안내 위치 재계산, 업데이트 전 준비를 명령보다 먼저 안내
 
+- 다섯 번째 판정의 두 건 반영 — 안내의 절반이 보이면 자리를 유지하고, 탭의 증상으로 새로고침 여부를 안내
+
 ## 열린 질문
 
 - 없음. Chrome과 LaunchServices 관측은 드라이버 실측 표에 남겼다.
