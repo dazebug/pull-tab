@@ -178,14 +178,10 @@ enum Settings {
         ) != nil
 
         return {
-            guideReopenLock.withLock {
-                if folderReady {
-                    finishSetupGuide(arrivedAt: arrivedAt)
-                } else if toolChecksInFlight > 0 {
-                    pendingGuideSuccesses.append(arrivedAt)
-                } else if zoxideHasHistory == true {
-                    finishSetupGuide(arrivedAt: arrivedAt)
-                }
+            if folderReady {
+                guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
+            } else {
+                refreshToolAvailability(judging: arrivedAt)
             }
         }
     }
@@ -263,31 +259,24 @@ enum Settings {
     /// one `command not found` line in the pane and is corrected by the next check.
     static var claudeIsExecutable: Bool { toolExecutables?["claude"] ?? true }
 
-    private static var toolChecksInFlight = 0
-    private static var pendingGuideSuccesses: [Date] = []
+    private static let toolCheckQueue = DispatchQueue(label: "PullTab.toolCheck", qos: .utility)
+    static var toolCheck: () -> ToolCheckResult? = { checkTools() }
 
-    /// Asked again on every launch — the user may have installed something since. When no answer
-    /// comes back the previous one is left as it is.
-    static func refreshToolAvailability(check: @escaping () -> ToolCheckResult? = { checkTools() }) {
-        guideReopenLock.withLock { toolChecksInFlight += 1 }
-        DispatchQueue.global(qos: .utility).async {
-            let result = check()
-            if result == nil {
+    /// Asked at launch, when the folder step becomes active, and after a successful command without a ready folder.
+    /// Checks run serially so an older answer cannot replace the latest one.
+    static func refreshToolAvailability(judging arrivedAt: Date? = nil) {
+        let check = toolCheck
+        toolCheckQueue.async {
+            if arrivedAt != nil, guideReopenLock.withLock({ setupGuideFinished && reopenedAt == nil }) { return }
+            if let result = check() {
+                toolAvailability = result.available
+                toolExecutables = result.executable
+                if let history = result.zoxideHasHistory { zoxideHasHistory = history }
+            } else {
                 checkoutLog("tool check failed — no login-shell form returned an answer we could parse")
             }
-            guideReopenLock.withLock {
-                if let result {
-                    toolAvailability = result.available
-                    toolExecutables = result.executable
-                    if let history = result.zoxideHasHistory { zoxideHasHistory = history }
-                }
-                toolChecksInFlight -= 1
-                if toolChecksInFlight == 0 {
-                    if zoxideHasHistory == true {
-                        for arrival in pendingGuideSuccesses { finishSetupGuide(arrivedAt: arrival) }
-                    }
-                    pendingGuideSuccesses.removeAll()
-                }
+            if let arrivedAt, zoxideHasHistory == true {
+                guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
             }
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)

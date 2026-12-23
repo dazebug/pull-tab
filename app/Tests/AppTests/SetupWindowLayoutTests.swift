@@ -77,12 +77,14 @@ final class SetupWindowLayoutTests: XCTestCase {
         hotKey: StubSlackThreadHotKey = StubSlackThreadHotKey()
     ) -> SetupWindowController {
         Settings.terminal = terminal
+        var effects = SetupWindowControllerEffects.live
+        effects.refreshToolAvailability = {}
         return SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
             slackHotKey: hotKey, loginItem: StubLoginItem(),
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
             extensionFolderStatusProvider: { extensionFolder },
-            loginShellPathProvider: { "/bin/zsh" }
+            loginShellPathProvider: { "/bin/zsh" }, effects: effects
         ))
     }
 

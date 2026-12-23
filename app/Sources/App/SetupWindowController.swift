@@ -342,6 +342,7 @@ struct SetupWindowControllerEffects {
             .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
     }
+    var refreshToolAvailability: () -> Void = { Settings.refreshToolAvailability() }
     var beep: () -> Void = { NSSound.beep() }
     var showWarning: (NSWindow?, String, String) -> Void = { window, title, message in
         let alert = NSAlert()
@@ -651,6 +652,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             rootStack?.resumeDeferredWindowUpdates()
         }
         refresh()
+        if !guidePane.isHidden, guidePane.model?.expanded == .folder { effects.refreshToolAvailability() }
     }
 
     func windowDidResignKey(_ notification: Notification) {

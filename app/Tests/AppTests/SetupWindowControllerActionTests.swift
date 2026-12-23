@@ -588,6 +588,24 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(effects.beeps - previousBeeps, 1, "GitHub failure after window closes")
     }
 
+    func testKeyWindowRefreshesToolsOnlyForTheVisibleFolderStep() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        let effects = SetupWindowControllerEffectsStub()
+        let controller = guideController(effects)
+        let key = Notification(name: NSWindow.didBecomeKeyNotification, object: controller.window)
+        controller.windowDidBecomeKey(key)
+        XCTAssertEqual(effects.toolRefreshes, 1)
+        controller.presentCurrentProblems(in: .github)
+        controller.windowDidBecomeKey(key)
+        XCTAssertEqual(effects.toolRefreshes, 1)
+        Settings.baseDirectory = FileManager.default.currentDirectoryPath
+        controller.presentCurrentProblems(in: .general)
+        controller.windowDidBecomeKey(key)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
+        XCTAssertEqual(effects.toolRefreshes, 1)
+    }
+
     func testGuideRestoresWindowLevelAndStaysSilentAfterClose() throws {
         let restore = SetupWindowTestSupport.seedGuide(.chrome)
         defer { restore() }
@@ -883,6 +901,7 @@ final class SetupWindowControllerEffectsStub {
     var installError: Error?
     var warnings: [String] = []
     var warningMessages: [String] = []
+    var toolRefreshes = 0
     var beeps = 0
     var announcementApplications: [NSApplication] = []
     var announcements: [String] = []
@@ -938,6 +957,7 @@ final class SetupWindowControllerEffectsStub {
                 self?.announcementApplications.append(application)
                 self?.announcements.append(message)
             },
+            refreshToolAvailability: { [weak self] in self?.toolRefreshes += 1 },
             beep: { [weak self] in self?.beeps += 1 },
             showWarning: { [weak self] _, title, message in
                 self?.warnings.append(title)

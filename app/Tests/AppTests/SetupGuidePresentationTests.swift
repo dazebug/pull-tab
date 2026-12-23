@@ -147,12 +147,6 @@ final class SetupGuidePresentationTests: XCTestCase {
             if let date = notification.object as? Date { notifications.append(date) }
         }
         defer { NotificationCenter.default.removeObserver(observer) }
-        let missing = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: "")
-        Settings.baseDirectory = directory
-        XCTAssertNotNil(missing)
-        missing?()
-        XCTAssertFalse(Settings.setupGuideFinished)
-
         let ready = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory)
         Settings.baseDirectory = ""
         Settings.setupGuideReopenedAt = reopen
@@ -173,47 +167,51 @@ final class SetupGuidePresentationTests: XCTestCase {
         XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
         Settings.setupGuideReopenedAt = nil
         XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
-        Settings.setupGuideFinished = false
-        Settings.zoxideHasHistory = true
-        let stale = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: "")
-        Settings.zoxideHasHistory = false
-        stale?()
-        XCTAssertFalse(Settings.setupGuideFinished)
-
-        Settings.setupGuideReopenedAt = arrival
-        let corrected = Settings.prepareSetupGuideCommandSuccess(arrivedAt: reopen, baseDirectory: "")
-        XCTAssertNotNil(corrected)
-        Settings.zoxideHasHistory = true
-        corrected?()
-        XCTAssertTrue(Settings.setupGuideFinished)
-        XCTAssertNil(Settings.setupGuideReopenedAt)
     }
 
-    func testGuideWaitsForTheCurrentToolCheckBeforeUsingZoxideHistory() throws {
+    func testGuideUsesAToolCheckStartedAfterAnUnqualifiedSuccess() throws {
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }
         let savedAvailability = Settings.toolAvailability
         let savedExecutables = Settings.toolExecutables
+        let savedCheck = Settings.toolCheck
         defer {
             Settings.toolAvailability = savedAvailability
             Settings.toolExecutables = savedExecutables
+            Settings.toolCheck = savedCheck
         }
-        for (stored, checked) in [(true as Bool?, false), (nil, true)] {
+        for (stored, checked) in [(true, false as Bool?), (false, true), (true, nil)] {
             Settings.setupGuideFinished = false
             Settings.zoxideHasHistory = stored
-            let finished = expectation(forNotification: .terminalCheckoutToolsChecked, object: nil)
+            let finished = expectation(description: "both checks published their answers")
+            finished.expectedFulfillmentCount = 2
             let release = DispatchSemaphore(value: 0)
-            let success = try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: Date(), baseDirectory: ""))
-            Settings.refreshToolAvailability {
-                guard release.wait(timeout: .now() + 5) == .success else { return nil }
-                return ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: checked)
+            Settings.toolCheck = {
+                _ = release.wait(timeout: .now() + 5)
+                return ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: stored)
             }
-            success()
+            Settings.refreshToolAvailability()
+            Settings.toolCheck = {
+                checked.map { ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: $0) }
+            }
+            let observer = NotificationCenter.default.addObserver(
+                forName: .terminalCheckoutToolsChecked, object: nil, queue: .main
+            ) { _ in
+                finished.fulfill()
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: Date(), baseDirectory: ""))()
             XCTAssertFalse(Settings.setupGuideFinished)
             release.signal()
             wait(for: [finished], timeout: 5)
-            XCTAssertEqual(Settings.setupGuideFinished, checked)
+            XCTAssertEqual(Settings.setupGuideFinished, checked ?? stored)
         }
+        Settings.setupGuideFinished = false
+        Settings.toolCheck = { XCTFail("A ready folder must not start a tool check"); return nil }
+        try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(
+            arrivedAt: Date(), baseDirectory: FileManager.default.currentDirectoryPath
+        ))()
+        XCTAssertTrue(Settings.setupGuideFinished)
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {
