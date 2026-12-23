@@ -171,14 +171,25 @@ final class HostProtocolTests: XCTestCase {
         let canonical = CanonicalSocketOverride(path)
         let drain = WorkDrain()
         let lock = NSLock()
-        var successes = 0
+        var successes: [(arrivedAt: Date, baseDirectory: String)] = []
+        let directoryBeforeAdmission = "/tmp/before-admission"
+        let directoryAtExecution = "/tmp/at-execution"
         let enteredTerminal = DispatchSemaphore(value: 0)
         let finishTerminal = DispatchSemaphore(value: 0)
         let drainReady = DispatchSemaphore(value: 0)
+        let defaults = UserDefaults.standard
+        let previousTerminal = defaults.object(forKey: "terminal")
+        let previousDirectory = defaults.object(forKey: "baseDirectory")
+        defer {
+            defaults.set(previousTerminal, forKey: "terminal")
+            defaults.set(previousDirectory, forKey: "baseDirectory")
+        }
         Settings.terminal = .iterm
+        Settings.baseDirectory = directoryBeforeAdmission
         let server = HostServer(
             socketPath: path, drain: drain, recordsRequestEvidence: false,
             runInTerminal: { command, _, _, _ in
+                Settings.baseDirectory = directoryBeforeAdmission
                 if command.contains("fail") { throw CommandError.badRequest("test failure") }
                 if command.contains("disconnected") {
                     enteredTerminal.signal()
@@ -188,11 +199,12 @@ final class HostProtocolTests: XCTestCase {
                 }
                 return .none
             },
+            beforeExecQueueAdmission: { Settings.baseDirectory = directoryAtExecution },
             openSettings: { _ in },
-            prepareCommandSuccess: { _, _ in
+            prepareCommandSuccess: { arrivedAt, baseDirectory in
                 return {
                     lock.lock()
-                    successes += 1
+                    successes.append((arrivedAt, baseDirectory))
                     lock.unlock()
                 }
             }
@@ -204,7 +216,7 @@ final class HostProtocolTests: XCTestCase {
         }
         try server.start()
 
-        func count() -> Int {
+        func observations() -> [(arrivedAt: Date, baseDirectory: String)] {
             lock.lock()
             defer { lock.unlock() }
             return successes
@@ -223,12 +235,22 @@ final class HostProtocolTests: XCTestCase {
                 "command": "echo {repo}", "items": [["variables": ["repo": "fail"]], ["variables": ["repo": "fail"]]]
             ]), 2)
         ]
+        var previousCount = 0
         for (payload, expected) in cases {
             let socket = try XCTUnwrap(connectToUnixSocket(path: path))
             defer { close(socket) }
+            let sentAt = Date()
             XCTAssertTrue(writeFramedMessage(payload, toFD: socket))
             XCTAssertNotNil(readFramedMessage(fromFD: socket))
-            XCTAssertEqual(count(), expected, String(decoding: payload, as: UTF8.self))
+            let repliedAt = Date()
+            let recorded = observations()
+            XCTAssertEqual(recorded.count, expected, String(decoding: payload, as: UTF8.self))
+            if expected > previousCount, let latest = recorded.last {
+                XCTAssertGreaterThanOrEqual(latest.arrivedAt, sentAt)
+                XCTAssertLessThan(latest.arrivedAt, repliedAt)
+            }
+            previousCount = expected
+            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryAtExecution })
         }
 
         let success = try JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]])
@@ -241,12 +263,12 @@ final class HostProtocolTests: XCTestCase {
         finishTerminal.signal()
         XCTAssertEqual(entered, .success)
         XCTAssertEqual(drainReady.wait(timeout: .now() + 5), .success)
-        XCTAssertEqual(count(), 3)
+        XCTAssertEqual(observations().count, 3)
         let closing = try XCTUnwrap(connectToUnixSocket(path: path))
         defer { close(closing) }
         XCTAssertTrue(writeFramedMessage(success, toFD: closing))
         XCTAssertNotNil(readFramedMessage(fromFD: closing))
-        XCTAssertEqual(count(), 3)
+        XCTAssertEqual(observations().count, 3)
     }
 
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.
