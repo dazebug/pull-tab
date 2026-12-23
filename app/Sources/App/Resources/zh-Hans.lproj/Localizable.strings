@@ -86,7 +86,7 @@
 "app.setup.install.chrome.step.developerMode" = "在右上角开启开发者模式。";
 "app.setup.install.chrome.step.filePicker" = "在文件选择器中按 ⇧⌘G → ⌘V → Return → 选择。";
 "app.setup.install.chrome.step.keepMode" = "请保持开发者模式开启。关闭后扩展程序会停用。";
-"app.setup.install.chrome.step.loadUnpacked" = "点击左上角的“加载已解压的扩展程序”。";
+"app.setup.install.chrome.step.loadUnpacked" = "点击左上角的“加载未打包的扩展程序”。";
 "app.setup.install.step.done" = "已完成";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host 尚未注册。应用会在启动时检查并修复，但这次未能完成。";
 "app.setup.install.nativeHost.problem.wrongExtensionID" = "Native Host 指向了不同的扩展程序 ID。应用会在启动时检查并修复，但这次未能完成。";

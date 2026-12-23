@@ -86,7 +86,7 @@
 "app.setup.install.chrome.step.developerMode" = "오른쪽 위에서 개발자 모드를 켭니다.";
 "app.setup.install.chrome.step.filePicker" = "파일 선택 창에서 ⇧⌘G → ⌘V → Enter → 선택을 누릅니다.";
 "app.setup.install.chrome.step.keepMode" = "개발자 모드는 켠 채로 둡니다. 끄면 확장이 꺼집니다.";
-"app.setup.install.chrome.step.loadUnpacked" = "왼쪽 위에서 「압축해제된 확장 프로그램을 로드합니다」를 누릅니다.";
+"app.setup.install.chrome.step.loadUnpacked" = "왼쪽 위에서 「압축해제된 확장 프로그램 로드」를 누릅니다.";
 "app.setup.install.step.done" = "완료";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host가 등록되지 않았습니다. 앱은 실행될 때마다 등록을 확인하고 고치지만, 이번에는 고치지 못했습니다.";
 "app.setup.install.nativeHost.problem.wrongExtensionID" = "Native Host의 확장 ID가 현재 설정과 다릅니다. 앱은 실행될 때마다 확인하고 고치지만, 이번에는 고치지 못했습니다.";

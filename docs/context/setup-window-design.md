@@ -8,7 +8,7 @@
 **Source:** user decision (2026-10-03); PR #108; mockups A, B, B2 and C, not kept in the repository; `app/Sources/App/SetupWindowController.swift`, `app/Sources/App/SetupWindowGeneralPane.swift`, `app/Sources/App/SetupWindowGitHubPane.swift`, `app/Sources/App/SetupWindowSlackPane.swift`, and `app/Sources/App/SetupWindowPreviewView.swift`
 **Revisit when:** the user chooses a different settings-window structure or preview treatment
 
-The old setup window stacked eleven equally weighted cards into a 600 × 1410 pt scroll and showed its help paragraphs even when nothing needed attention. The chosen B2 mockup has a macOS preference toolbar for General, GitHub and Slack and shows one pane at a time, with a shared problem and first-install area below the toolbar. Showing one pane at a time lets each category include its own preview without stacking all three panes into a long window. In the A mockup, terminal and after-running settings were shared by two entry points and sat above the tabs, so they remained visible from either tab; its usual mockup size was 720 × 515 pt. B2's mockup sizes were General 720 × 405 pt, GitHub 720 × 328 pt and Slack 720 × 364 pt. The B mockup was the shortest usual state at 600 × 279 pt for General, but had no illustration; the user asked to add the explanatory illustration. C used A's tab and shared-settings structure without illustrations as a comparison.
+The old setup window stacked eleven equally weighted cards into a 600 × 1410 pt scroll and showed its help paragraphs even when nothing needed attention. The chosen B2 mockup has a macOS preference toolbar for General, GitHub and Slack and shows one pane at a time, with a shared problem and first-install area below the toolbar (first-time setup is now [a guide in General](#first-time-setup-opens-one-step-at-a-time)). Showing one pane at a time lets each category include its own preview without stacking all three panes into a long window. In the A mockup, terminal and after-running settings were shared by two entry points and sat above the tabs, so they remained visible from either tab; its usual mockup size was 720 × 515 pt. B2's mockup sizes were General 720 × 405 pt, GitHub 720 × 328 pt and Slack 720 × 364 pt. The B mockup was the shortest usual state at 600 × 279 pt for General, but had no illustration; the user asked to add the explanatory illustration. C used A's tab and shared-settings structure without illustrations as a comparison.
 
 **Rejected — A, tabs with previews and shared settings above the tabs.** A kept terminal and after-running settings visible from both tabs and measured 720 × 515 pt in its usual mockup state; the user chose B2's pane-specific arrangement.
 
@@ -106,3 +106,25 @@ Diagnostics mixed with settings made it hard to tell what to do first. Each pane
 **Rejected — collapse diagnostics in place.** Even collapsed, diagnostics would occupy the settings pane and compete with its actions.
 
 **Rejected — always show unused Slack controls.** Showing every control made untouched Slack settings look incomplete even for people who never use the shortcut.
+
+## First-time setup opens one step at a time
+
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed — the user chose a guide that takes the General pane until it is finished or closed (2026-12-22)
+**Source:** user decision (2026-12-22); `app/Sources/App/SetupGuidePresentation.swift`, `app/Sources/App/SetupGuidePane.swift` and `tools/install-app.sh`
+**Revisit when:** the extension is installed from the Chrome Web Store, or setup needs a step whose end the app cannot observe
+
+The first-install checklist showed all of its steps at once, while the terminal and the repository folder were chosen elsewhere in the window, and any request finished it, even a rejected one. The guide opens only the first unfinished step. Each step ends with something the app can observe: an installed terminal, an existing folder or a zoxide history, a contact from the extension, and a command that ran. A `hello` ends the Chrome step but not the GitHub step, because a loaded extension does not show that a button works.
+
+The app stores one value: whether the guide was finished or closed. The open step is worked out from the current state each time, so a terminal removed later or a folder set elsewhere cannot leave a wrong mark. When the guide is opened again from Help, contacts and commands from before that moment do not count. Otherwise someone who opened it because a button does not work would see four finished steps.
+
+While the guide shows, the problem area leaves out what the steps already say. Other errors stay, and a warning appears only if it would make the first button fail or is the reason the window opened.
+
+The folder suggestion comes from the installer. It looks at the folder Pull Tab was cloned into and passes the path and the number of repositories as launch arguments. The app shows the path as text and does not read the folder until the person accepts it, because macOS asks for permission when an app first reads Desktop, Documents or Downloads. The installer needs at least two repositories there: Pull Tab's own clone alone does not show that repositories are kept in that folder.
+
+**Rejected — finish setup when the extension connects.** The first press can still fail on a missing folder or a macOS permission, and the guide would already be gone.
+
+**Rejected — let the app search for repositories.** It would read folders before the person accepted one.
+
+**Rejected — pass the suggestion in a file or a default.** It would outlive the installation that made it.

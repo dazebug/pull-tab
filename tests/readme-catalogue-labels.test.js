@@ -12,11 +12,15 @@ const readmes = [
   { file: 'README.zh-Hant.md', appLocale: 'zh-Hant', extensionLocale: 'zh_TW' },
 ];
 
-function appCatalogueValues(locale) {
+function appCatalogue(locale) {
   const file = path.join(root, 'app/Sources/App/Resources', `${locale}.lproj/Localizable.strings`);
   const result = spawnSync('plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' });
   assert.equal(result.status, 0, `could not read app catalogue ${file}: ${result.stderr}`);
-  return Object.values(JSON.parse(result.stdout));
+  return JSON.parse(result.stdout);
+}
+
+function appCatalogueValues(locale) {
+  return Object.values(appCatalogue(locale));
 }
 
 function extensionCatalogueValues(locale) {
@@ -95,4 +99,37 @@ test('the preset instructions name the Add action and both tables use the option
     const rows = [...tables.matchAll(/^\| ([^|]+) \|/gm)].map(match => match[1]).slice(1);
     assert.equal(rows.filter(name => tabs.has(name)).length, 18, file);
   }
+});
+
+// Chrome 159 locale.pak, checked on 2026-12-23.
+const chromeInstallationLabels = {
+  en: ['Developer mode', 'Load unpacked', 'Select'],
+  ko: ['개발자 모드', '압축해제된 확장 프로그램 로드', '선택'],
+  ja: ['デベロッパー モード', 'パッケージ化されていない拡張機能を読み込む', '選択'],
+  'zh-Hans': ['开发者模式', '加载未打包的扩展程序', '选择'],
+  'zh-Hant': ['開發人員模式', '載入未封裝項目', '選取'],
+};
+
+test('installation instructions use Chrome’s localized button names', () => {
+  const failures = [];
+  for (const [locale, [mode, load, select]] of Object.entries(chromeInstallationLabels)) {
+    const messages = appCatalogue(locale);
+    for (const [step, label] of Object.entries({
+      developerMode: mode, keepMode: mode, loadUnpacked: load, filePicker: select,
+    })) {
+      if (!messages[`app.setup.install.chrome.step.${step}`]?.includes(label)) {
+        failures.push(`${locale} app step ${step}: expected ${label}`);
+      }
+    }
+  }
+  for (const { file, appLocale } of readmes) {
+    const markdown = fs.readFileSync(path.join(root, file), 'utf8');
+    const setup = markdown.split('<a name="3-finish-in-the-setup-window"></a>')[1];
+    const step = setup?.split(/\n#{2,3} /, 1)[0].split('\n').find(line =>
+      /^\d+\. /.test(line) && line.includes('`chrome://extensions`') && line.includes('⇧⌘G'));
+    for (const label of chromeInstallationLabels[appLocale]) {
+      if (!step?.includes(label)) failures.push(`${file} installation step: expected ${label}`);
+    }
+  }
+  assert.deepEqual(failures, [], failures.join('\n'));
 });

@@ -83,9 +83,9 @@
 "app.setup.action.showClaudeInstallHelp" = "claude のインストール方法を表示";
 "app.setup.action.showGhInstallHelp" = "gh のインストール方法を表示";
 "app.setup.action.showZoxideInstallHelp" = "zoxide のインストール方法を表示";
-"app.setup.install.chrome.step.developerMode" = "右上のデベロッパーモードをオンにします。";
+"app.setup.install.chrome.step.developerMode" = "右上のデベロッパー モードをオンにします。";
 "app.setup.install.chrome.step.filePicker" = "ファイル選択画面で ⇧⌘G → ⌘V → Return → 選択 を押します。";
-"app.setup.install.chrome.step.keepMode" = "デベロッパーモードはオンのままにします。オフにすると拡張機能が無効になります。";
+"app.setup.install.chrome.step.keepMode" = "デベロッパー モードはオンのままにします。オフにすると拡張機能が無効になります。";
 "app.setup.install.chrome.step.loadUnpacked" = "左上の「パッケージ化されていない拡張機能を読み込む」をクリックします。";
 "app.setup.install.step.done" = "完了";
 "app.setup.install.nativeHost.problem.notRegistered" = "Native Host が登録されていません。アプリは起動時に確認して修復しますが、今回は修復できませんでした。";

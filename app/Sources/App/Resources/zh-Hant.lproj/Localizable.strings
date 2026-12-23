@@ -85,7 +85,7 @@
 "app.setup.action.showGhInstallHelp" = "檢視 gh 安裝說明";
 "app.setup.action.showZoxideInstallHelp" = "檢視 zoxide 安裝說明";
 "app.setup.install.chrome.step.developerMode" = "在右上角開啟開發人員模式。";
-"app.setup.install.chrome.step.filePicker" = "在檔案選擇器中按 ⇧⌘G → ⌘V → Return → 選擇。";
+"app.setup.install.chrome.step.filePicker" = "在檔案選擇器中按 ⇧⌘G → ⌘V → Return → 選取。";
 "app.setup.install.chrome.step.keepMode" = "請保持開發人員模式開啟。關閉後擴充功能會停用。";
 "app.setup.install.chrome.step.loadUnpacked" = "點選左上角的「載入未封裝項目」。";
 "app.setup.install.step.done" = "已完成";

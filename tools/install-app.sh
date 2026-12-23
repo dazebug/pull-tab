@@ -212,11 +212,8 @@ install_app_locked() {
     echo ""
     echo "=== Installation complete! Launching the app ==="
     echo ""
-    echo "The app's General pane includes a first-install checklist; Native Host registration is automatic and checked whenever the app starts:"
-    echo "  Step 1: [Install in Chrome] → follow the checklist's four steps in chrome://extensions"
-    echo "  Step 2: On a GitHub pull-request page, press a Pull Tab button that runs a command to confirm the extension reached the app. The orange can only opens the button editor."
-    echo "  Step 3: Choose a terminal in General, open Help if needed, then verify it with [Open test tab] or [Open test workspace]"
-    echo "  Step 4: Set Repository folder in the GitHub pane or configure Slack in the Slack pane if you use those workflows"
+    echo "First time here? The window that opens takes you through four steps, one at a time."
+    echo "Updating? Click ↻ on the Pull Tab card at chrome://extensions so that Chrome loads the new version."
     echo ""
     launch_installed_app
 }
