@@ -300,9 +300,23 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(try appSocketBlock(in: controller).actionFeedbackTextForTesting, localized("app.language.restartFailed"))
     }
 
-    func testOnlyGuideFolderPanelsCanCreateDirectories() {
-        XCTAssertTrue(makeSetupFolderPanel(message: "Guide", allowsCreation: true).canCreateDirectories)
-        XCTAssertFalse(makeSetupFolderPanel(message: nil, allowsCreation: false).canCreateDirectories)
+    func testOnlyGuideFolderActionsAllowDirectoryCreation() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        let effects = SetupWindowControllerEffectsStub()
+        let controller = guideController(effects)
+
+        sendAction(try guideControl(.chooseFolder, in: controller))
+        Settings.baseDirectory = FileManager.default.currentDirectoryPath
+        controller.presentCurrentProblems(in: .general)
+        sendAction(try guideControl(.changeFolder, in: controller))
+        controller.presentCurrentProblems(in: .github)
+        sendAction(controller.githubPane.chooseBaseDirectoryButton)
+        controller.presentCurrentProblems(in: .slack)
+        sendAction(controller.slackPane.chooseWorkDirectoryButton)
+
+        XCTAssertEqual(effects.folderRequests.map(\.allowsCreation), [true, true, false, false])
+        XCTAssertEqual(effects.folderRequests.map { $0.message != nil }, [true, true, false, false])
     }
 
     func testInstallRecoveryReopensBeforeChromeReportsItsResult() throws {
@@ -534,7 +548,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let folder = Settings.baseDirectory
         sendAction(try guideControl(.changeFolder, in: controller))
         XCTAssertEqual(Settings.baseDirectory, folder)
-        XCTAssertEqual(effects.folderMessages.count, 1)
+        XCTAssertEqual(effects.folderRequests.count, 1)
         XCTAssertTrue(effects.openedInChrome.isEmpty)
         XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
     }
@@ -942,7 +956,7 @@ final class SetupWindowControllerEffectsStub {
     var onInstall: () -> Void = {}
     var copiedPaths: [String] = []
     var folderChoice: String?
-    var folderMessages: [String?] = []
+    var folderRequests: [(message: String?, allowsCreation: Bool)] = []
     var terminalMenu: NSMenu?
     var installError: Error?
     var warnings: [String] = []
@@ -994,8 +1008,8 @@ final class SetupWindowControllerEffectsStub {
                 if self?.deferChromeCompletion == true { self?.pendingChromeCompletion = completion }
                 else { completion(self?.chromeOpens ?? false) }
             },
-            chooseFolder: { [weak self] _, message, _, completion in
-                self?.folderMessages.append(message)
+            chooseFolder: { [weak self] _, message, allowsCreation, completion in
+                self?.folderRequests.append((message, allowsCreation))
                 if let path = self?.folderChoice { completion(path) }
             },
             announceGuideStep: { [weak self] application, message in
