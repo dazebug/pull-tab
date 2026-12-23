@@ -49,7 +49,7 @@ A terminal with no API to address a pane at all (Warp) is covered instead by a h
 | `SetupWindowController` and General pane | Add the terminal to the popup and its install detection, preserve the selected terminal, and update [Open test tab] or [Open test workspace] feedback. Keep After pressing a button disabled with “Switch to terminal” selected on Warp without changing the stored choice |
 | `SetupGuidePresentation` | The guide's Terminal step uses the same terminal list. Decide which of the terminal's problems would make the first button fail and must show while the guide is visible, and whether the GitHub step should mention a macOS permission (today only iTerm2) |
 | `SetupWindowSharedPanel` | Add or update the problem-block text and action for the terminal's install, permission, or connection states; keep denied socket access distinct from a terminal that is not running |
-| `SetupWindowPreviewView` | Match the General and GitHub preview drawings and captions to the terminal and its list-run arrangement. Rex can split one tab into panes or open a tab per row |
+| `SetupWindowPreviewView` | Match the General and GitHub preview drawings and captions to the terminal and its list-run arrangement. Rex opens one session, split into panes or with a tab per row |
 | Help popover in General | Add the terminal's status and any non-destructive control; cmux actions copy the setting and open the existing file, or check status again, without writing the file |
 | `app/Info.plist` | `NSAppleEventsUsageDescription` is the single one for the whole app — update it if the copy hard-codes a terminal name |
 | `install.sh` | The preflight's terminal-detection list and guidance copy. Finding none exits 1 and blocks installation, so missing this makes installation itself fail on machines that have only the new terminal (its detection criteria differ from the app's) |
@@ -102,7 +102,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 
 **Window selection**
 
-- [ ] With two or more windows open and the second one active, run → the tab appears in the expected window (for Rex, use the session-selection check below)
+- [ ] With two or more windows open and the second one active, run → the tab appears in the expected window (for Rex, use the [Rex session checks](#rex) below)
 - [ ] Fallback when no window to attach the tab to is found
 - [ ] Fallback when the chosen window closed just before tab creation (giving up here pops a new window)
 - [ ] With the terminal not running at all — does it open as a new window, and is claude input abandoned in that case?
@@ -244,26 +244,29 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 - [ ] With shell integration disabled in a cmux pane, `debug.terminals` leaves tty null: the command runs, claude input is abandoned, and the reason is logged.
 - [ ] When adding a cmux channel such as dev or staging, update `CmuxChannel`'s bundle and pointer data, the `Terminal` mapping, App selection and status, tests, install preflight, README, and context before adding its device checks.
 
+<a name="rex"></a>
+
 **Rex**
 
 - [ ] On a Mac or test account with Rex as the only supported terminal, run install preflight → Rex is listed among the detected terminals and the installation proceeds.
-- [ ] Check Help in General in four conditions → **Rex not installed** when absent, **Rex unavailable** with no connected local Mac app client (including when only the server is running), **Remote Control required for foreground tabs** when the local app refuses Remote Control, and **Reachable** when it accepts Remote Control.
-- [ ] With Remote Control off, request a foreground tab → the request fails with guidance to enable Remote Control in Rex settings, and the session's tab list is unchanged.
-- [ ] Leave Remote Control off and request a background tab → the command runs in a new tab, the selected tab stays selected, and the frontmost app keeps keyboard focus.
-- [ ] With Rex quit, request a background tab → the request is rejected without starting Rex. Then request a foreground tab with Remote Control enabled → Pull Tab starts Rex and shows the new tab. Record the time from the request to the tab becoming visible and note any first-window behavior.
+- [ ] Check Help in General in four conditions → **Rex not installed** when absent, **Rex unavailable** with no connected local Mac app client (including when only the server is running), **Remote Control required for foreground sessions** when the local app refuses Remote Control, and **Reachable** when it accepts Remote Control.
+- [ ] With Remote Control off, request a foreground session → the request fails with guidance to enable Remote Control in Rex settings, and the session list is unchanged.
+- [ ] Leave Remote Control off and request a background session → the command runs in a new session, the displayed session stays selected, and the frontmost app keeps keyboard focus.
+- [ ] With Rex quit, request a background session → the request is rejected without starting Rex. Then request a foreground session with Remote Control enabled → Pull Tab starts Rex and shows the new session. Record the time from the request to the session becoming visible and note any first-window behavior.
 - [ ] Start with the Rex server stopped. Open Help in General, refresh the status, and try a background request → neither the GUI nor the server starts. Every CLI invocation must use `--autostart=false`; the foreground cold-start check above exercises the separate, explicit GUI launch.
-- [ ] Open two local Rex windows, note the order their sessions attached, then focus the earlier window. Run a button and record the target session ID → the tab goes to the last attached session, even when a different window was in front before the request. If a remote client is attached, confirm its session receives no new tab.
-- [ ] Run a button that types claude inputs into a background tab, then keep another app or tab selected throughout delivery → all inputs reach the target block in order. Confirm with the transcript and app log. Repeat with a single plain-text opening message to cover the argv route.
+- [ ] Open two local Rex windows and focus the one opened first. Run a button → one new session exists and no existing session gained a tab. Record which window switches to it.
+- [ ] With the foreground choice and Rex already showing a session, run a button → the open window switches to the new session. Record the time from the request.
+- [ ] Run a button that types claude inputs into a background session, then keep another app or session selected throughout delivery → all inputs reach the target block in order. Confirm with the transcript and app log. Repeat with a single plain-text opening message to cover the argv route.
 - [ ] In a running Claude TUI, exercise clearing an input with a `!` shell-mode prefix → Ctrl+U clears the text and Backspace removes the prefix. Verify the following plain input appears as a user message in the transcript.
 - [ ] Replace the prepared Claude process before submission → the new process receives no submission from the old delivery. Check the transcript and app log for a withheld CR.
 - [ ] Send commands of exactly 1023 and 1024 UTF-8 bytes before CR, with distinct end markers → the first fits the canonical limit (1024 bytes including CR), and the second waits for raw mode or reports failure before writing. Also cover 1023 total bytes including CR and compare NFC and NFD inputs byte for byte. No truncated command may run.
 - [ ] Build several thousand lines of scrollback, including an old copy of the input probe text, then schedule input → only reflection on the current screen counts. Exercise a bounded format reply with a blob and an unreadable tail → a complete tail permits the normal reflection check, and an unreadable tail withholds CR.
-- [ ] With Rex selected and the arrangement unset, send batches of 1, 3, and 25 rows → one new tab with one pane per row. Compare `session.view`, block transcripts, and item results in source order. Each command and scheduled input must reach only its own pane. For mixed results, verify each failure stays with its own row.
-- [ ] Select **tab** in the GitHub pane's **When running multiple items** section and run a multi-row batch → one new tab per row, one block per tab. With Rex selected, the settings row shows **pane** and **tab** and hides the workspace name field. The preview shows one split tab or one tab per row according to the selection.
-- [ ] With the foreground choice, start from another app and run a 3-row pane batch → Rex displays the new active tab and focuses the first pane. Record whether Rex comes to the front. Schedule typed claude input in the displayed narrow panes and check that each pane receives only its own input.
+- [ ] With Rex selected and the arrangement unset, send batches of 1, 3, and 25 rows → one new session with one tab split into a pane per row. Compare `session.view`, block transcripts, and item results in source order. Each command and scheduled input must reach only its own pane. For mixed results, verify each failure stays with its own row.
+- [ ] Select **tab** in the GitHub pane's **When running multiple items** section and run a multi-row batch → one new session with one tab per row, one block per tab. With Rex selected, the settings row shows **pane** and **tab** and hides the workspace name field. The preview shows one new session containing a split tab or one tab per row according to the selection.
+- [ ] With the foreground choice, start from another app and run a 3-row pane batch → Rex displays the new session and focuses the first pane. Record whether Rex comes to the front. Schedule typed claude input in the displayed narrow panes and check that each pane receives only its own input.
 - [ ] Run one batch from the real GitHub PR list button and one from the issue list button. Check that the selected rows, terminal output, and result badges agree.
-- [ ] With a local foreground Rex client that has no session, run a split batch through `session.create` with one layout in `initial_windows`. Replay the same request with the same idempotency key. Expect one session, one tab, and the same ordered block IDs on replay.
-- [ ] Use a probe that alters the creation reply after a successful split, or delays the reply past the response deadline. In both cases the created tab remains and no command is sent. In a separate run, expire the deadline after the first write and verify that its result survives and the unsent rows report the deadline failure.
+- [ ] With the foreground choice and a local Rex client that has no session, run a split batch → Rex shows the new session. Record what happens to the front window.
+- [ ] Use a probe that alters the creation reply after a successful split, or delays the reply past the response deadline. In both cases the created session remains and no command is sent. In a separate run, expire the deadline after the first write and verify that its result survives and the unsent rows report the deadline failure.
 - [ ] When Rex is updated, run `rex --autostart=false api list` with the server running and confirm that the methods used by the app are still available in their API and block scopes. Record the Rex version, API revision, exit status and stderr for Remote Control refusal (403 with code `refused`), missing block, absent server (exit 4 with the autostart-disabled diagnostic), and a lost reply (exit 1 with `Error: reading API control: …`; reproducing it takes a relay that closes the connection after forwarding the request).
 
 ## 3. Verification tools

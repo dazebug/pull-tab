@@ -41,7 +41,7 @@
 | Warp | No Automation permission | The Accessibility permission, and the target tab stays visible while input is delivered |
 | cmux | Socket control mode `automation` (`password` and `allowAll` also work) | Shell integration must expose the surface's tty; delivery can continue in a background tab |
 | cmux NIGHTLY | The same as cmux; a separate selection that never falls back to stable | The same as cmux |
-| Rex | Enable **Remote Control** in Rex settings under **General**. Required only for **Switch to terminal**. | Typed input is addressed to the tab's terminal block and continues in the background. No additional permission is needed. |
+| Rex | Enable **Remote Control** in Rex settings under **General**. Required only for **Switch to terminal**. | Typed input is addressed to the new session's terminal block and continues in the background. No additional permission is needed. |
 
 The last column applies only to typed claude input. A button with no claude input, or whose one input rides in the opening message, needs only the required setup — see [claude input](#claude-input).
 
@@ -66,15 +66,15 @@ The settings window opens on General with the **First-time setup** guide: four s
 
 After the guide, the three toolbar panes hold the settings:
 
-- **General** — Use [Open test tab] ([Open test workspace] for cmux) to check that a command opens in a new tab or workspace. This test does not verify that Chrome sent a request or that claude input was delivered. Under **After pressing a button**, choose whether the new terminal comes to the front or the current screen stays. Warp always switches to its new tab and shows this choice disabled. For Rex, enable Remote Control before testing **Switch to terminal**. With **Keep current screen**, open Rex first.
-- **GitHub** — Change the repository folder here. In cmux pane or tab placement, leave **Workspace name for the group** blank for a new workspace, or enter a name to reuse a matching workspace or create it. With Rex selected, list runs open one new tab with a pane per row by default, up to 25 rows. Choose **tab** under **When running multiple items** in the GitHub pane to open one tab per row.
+- **General** — Use [Open test tab] ([Open test workspace] for cmux, [Open test session] for Rex) to check that a command opens in a new tab, workspace or session. This test does not verify that Chrome sent a request or that claude input was delivered. Under **After pressing a button**, choose whether the new terminal comes to the front or the current screen stays. Warp always switches to its new tab and shows this choice disabled. For Rex, enable Remote Control before testing **Switch to terminal**. With **Keep current screen**, open Rex first.
+- **GitHub** — Change the repository folder here. In cmux pane or tab placement, leave **Workspace name for the group** blank for a new workspace, or enter a name to reuse a matching workspace or create it. With Rex selected, a list run opens one new session, by default with a pane per row, up to 25 rows. Choose **tab** under **When running multiple items** in the GitHub pane to open a tab per row in that session.
 - **Slack** — Set the work folder and, optionally, a message to send with the link. Set a shortcut if you want to open Slack threads from the keyboard.
 
 <details>
 <summary>More on the settings window</summary>
 
 - **First-time setup** — Native Host registration is checked and repaired when the app starts. Step 3 ends when the extension contacts the app, and step 4 when a command from GitHub has opened in the terminal, because a loaded extension does not show that a button works. The orange can only opens the button editor. [Close guide] ends the guide; [Show setup guide again] in Help brings it back, and it then waits for a new contact and a new command. A guide opened this way also ends when you close the window.
-- **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
+- **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground sessions**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.
 - **Repository folder** — Commands try zoxide first. If zoxide has no matching repository and this field is set, the app looks under the selected folder and clones a missing repository there with `gh`, which must be installed and authenticated.
@@ -197,7 +197,7 @@ If a button's command runs `claude`, select it on the example page to edit up to
 - Delivery holds while claude's trust prompt for a first-time folder is up. Accept within about **15 seconds** and it continues; take longer and it gives up from that input on.
 - The log says **sent**, not delivered. Whether claude turned a submitted line into a message is not something anything outside the TUI can establish, so the app does not claim it. If a return key never took effect, that input is lost and the log still counts it as sent.
 - **On cmux and cmux NIGHTLY, delivery is addressed to the created surface and continues in a background tab**; neither channel uses Warp's focus-dependent screen proof or needs Accessibility permission.
-- **Rex sends typed input to the new tab's terminal block**. Delivery continues in background tabs and needs no Accessibility permission.
+- **Rex sends typed input to the new session's terminal block**. Delivery continues in background sessions and needs no Accessibility permission.
 
 </details>
 
@@ -224,7 +224,7 @@ Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ i
 
 ### Known limits
 
-- With multiple Rex windows, the new tab can go to the session of the most recently attached window. Rex does not report which window is frontmost.
+- With Rex, each press opens its own session. Pull Tab does not close sessions, so close the ones you no longer need in Rex.
 - With **Keep current screen**, open Rex first. Pull Tab refuses background requests while Rex is closed.
 - Inputs are single-line only.
 - The app clears the input box before each input and attempts cleanup when delivery ends; this can erase a draft you type during delivery. Cleanup can fail, leaving text that Enter would submit.
@@ -343,7 +343,7 @@ flowchart LR
     APP --> TERM["your terminal"]
 ```
 
-macOS attributes Automation permission to the *responsible process*, so a native host that Chrome spawned and that drove the terminal itself would put that permission on Chrome. Here the relay Chrome spawns only forwards bytes to the app's unix socket, launching the app in the background if it isn't running. The app, started through LaunchServices as its own responsible process, validates the request, renders the command, decides how claude input is delivered, and drives the terminal — so the permission attaches to Pull Tab, never to the browser. Why each piece is shaped this way is recorded in [`docs/context/`](docs/context/index.md). Rex uses its own Remote Control setting to show foreground tabs and requires no macOS Automation permission.
+macOS attributes Automation permission to the *responsible process*, so a native host that Chrome spawned and that drove the terminal itself would put that permission on Chrome. Here the relay Chrome spawns only forwards bytes to the app's unix socket, launching the app in the background if it isn't running. The app, started through LaunchServices as its own responsible process, validates the request, renders the command, decides how claude input is delivered, and drives the terminal — so the permission attaches to Pull Tab, never to the browser. Why each piece is shaped this way is recorded in [`docs/context/`](docs/context/index.md). Rex uses its own Remote Control setting to show foreground sessions and requires no macOS Automation permission.
 
 ## Security
 
@@ -402,14 +402,14 @@ The pane's shell integration may be off, so `debug.terminals` has no tty for the
 <details>
 <summary><b>Rex Remote Control is off</b></summary>
 
-If Help shows **Remote Control required for foreground tabs**, a foreground request fails before creating a tab. For “Switch to terminal”, enable Remote Control in Rex Settings → General → Remote Control. “Keep current screen” works without it. Then select [Check Rex status again].
+If Help shows **Remote Control required for foreground sessions**, a foreground request fails before creating a session. For “Switch to terminal”, enable Remote Control in Rex Settings → General → Remote Control. “Keep current screen” works without it. Then select [Check Rex status again].
 
 </details>
 
 <details>
 <summary><b>Rex is not running</b></summary>
 
-If Help shows **Rex unavailable**, select [Open Rex] in the problem block at the top of the settings window. Then, in Help, select [Check Rex status again] before requesting a background tab. Background tabs require Rex to be running. Foreground requests start Rex when needed.
+If Help shows **Rex unavailable**, select [Open Rex] in the problem block at the top of the settings window. Then, in Help, select [Check Rex status again] before requesting a background session. Background sessions require Rex to be running. Foreground requests start Rex when needed.
 
 </details>
 

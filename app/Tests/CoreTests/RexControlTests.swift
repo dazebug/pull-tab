@@ -141,7 +141,7 @@ final class RexControlTests: XCTestCase {
     }
 
     func testLostReplyClassificationRequiresExitOneAndTheControlReadPrefix() {
-        // Measured with the bundled CLI 1.0.1 when the connection closed after Rex had created the tab.
+        // Measured with the bundled CLI 1.0.1 when the connection closed after `session.new_window` had created the tab.
         let lost = "Error: reading API control: reading control message: failed to get reader: failed to read frame header: EOF"
         XCTAssertEqual(classifyRexFailure(status: 1, stderr: lost), .replyLost(lost))
         XCTAssertEqual(classifyRexFailure(status: 1, stderr: lost + "\n"), .replyLost(lost))
