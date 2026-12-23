@@ -64,7 +64,7 @@ final class HostServer {
         String, Terminal, ClaudeDelivery.Admission?, TabActivation
     ) throws -> TerminalSessionHandle
     private let runCmuxBatchFactory: (CmuxBatchExecutionRequest) -> CmuxGroupedExecution
-    private let runRexPaneBatchFactory: (GroupedBatchExecutionRequest) -> [Result<TerminalSessionHandle, Error>]
+    private let runRexBatchFactory: (GroupedBatchExecutionRequest, RexPlacementArrangement) -> [Result<TerminalSessionHandle, Error>]
     private let deliverGroupedClaudeInputs: (
         [String], TerminalSessionHandle, DeliveryTimeline, ClaudeDelivery.Admission
     ) -> Void
@@ -101,9 +101,9 @@ final class HostServer {
                 deadlineExceeded: request.deadlineExceeded
             )
         },
-        runRexPaneBatch: @escaping (GroupedBatchExecutionRequest) -> [Result<TerminalSessionHandle, Error>] = { request in
-            Core.runRexPaneBatch(
-                request.prepared.map(\.command), activation: request.activation,
+        runRexBatch: @escaping (GroupedBatchExecutionRequest, RexPlacementArrangement) -> [Result<TerminalSessionHandle, Error>] = { request, arrangement in
+            Core.runRexBatch(
+                request.prepared.map(\.command), arrangement: arrangement, activation: request.activation,
                 deadlineExceeded: request.deadlineExceeded
             )
         },
@@ -134,7 +134,7 @@ final class HostServer {
         self.prepareCommandSuccess = prepareCommandSuccess
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
-        self.runRexPaneBatchFactory = runRexPaneBatch
+        self.runRexBatchFactory = runRexBatch
         self.deliverGroupedClaudeInputs = deliverGroupedClaudeInputs
         self.timelineFactory = timelineFactory
         self.log = log
@@ -342,18 +342,13 @@ final class HostServer {
                     executeGroupedBatch = { request in
                         self.executeCmuxBatch(request, channel: channel)
                     }
-                } else if terminal == .rex, let items = json["items"] as? [Any],
-                          shouldRunRexPaneBatch(
-                              arrangement: RexPlacementArrangement(
-                                  storedValue: Settings.rexPlacementArrangement
-                              ),
-                              itemCount: items.count
-                          ) {
+                } else if terminal == .rex, json["items"] != nil {
+                    let arrangement = RexPlacementArrangement(storedValue: Settings.rexPlacementArrangement)
                     executeGroupedBatch = { request in
                         GroupedBatchExecution(
-                            results: self.runRexPaneBatchFactory(request),
-                            placementMessage: "Rex grouped placement: pane",
-                            itemCreatedMessage: "Rex pane created"
+                            results: self.runRexBatchFactory(request, arrangement),
+                            placementMessage: "Rex grouped placement: \(arrangement.rawValue)",
+                            itemCreatedMessage: "Rex \(arrangement.rawValue) created"
                         )
                     }
                 } else {

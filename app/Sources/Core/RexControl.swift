@@ -66,7 +66,6 @@ public enum RexAPIMethod: String {
     case clientList = "client.list"
     case clientPerform = "client.perform"
     case createSession = "session.create"
-    case newWindow = "session.new_window"
 }
 
 public enum RexBlockMethod: String {
@@ -226,10 +225,7 @@ private func decodeRexResponse<T: Decodable>(_ type: T.Type, from json: String, 
 
 public struct RexLocalMacClient: Equatable {
     public let id: String
-    public let sessionIDs: [String]
-    /// The session attached last. Rex lists a client's sessions in attachment order (measured:
-    /// docs/context/rex-integration.md), so this may not be the window the user looked at last.
-    public var selectedSessionID: String? { sessionIDs.last }
+    public let hasSessions: Bool
 }
 
 public func rexLocalMacClient(from json: String) throws -> RexLocalMacClient? {
@@ -275,7 +271,7 @@ public func rexLocalMacClient(from json: String) throws -> RexLocalMacClient? {
     for session in sessions {
         try RexIdentifierKind.session.validate(session)
     }
-    return RexLocalMacClient(id: client.client_id, sessionIDs: sessions)
+    return RexLocalMacClient(id: client.client_id, hasSessions: !sessions.isEmpty)
 }
 
 public enum RexConnectionStatus: Equatable {
@@ -301,26 +297,41 @@ public func classifyRexConnectionStatus(
     }
 }
 
-struct RexCreatedWindow {
+struct RexCreatedWindow: Decodable {
     let windowID: String
-    let firstBlockID: String
-    let blockIDs: [String?]
+    let blockIDs: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case windowID = "window_id"
+        case blockIDs = "block_ids"
+    }
 }
 
-func rexCreatedWindow(from json: String) throws -> RexCreatedWindow {
+func rexCreatedSession(
+    from json: String, blockCounts: [Int]
+) throws -> (sessionID: String, windows: [RexCreatedWindow]) {
     struct Response: Decodable {
-        let window_id: String?
-        let block_ids: [String?]?
+        let session_id: String
+        let initial_windows: [RexCreatedWindow]
     }
-    let method = RexAPIMethod.newWindow.rawValue
+    let method = RexAPIMethod.createSession.rawValue
     let response = try decodeRexResponse(Response.self, from: json, method: method)
-    guard let window = response.window_id, let blocks = response.block_ids,
-          let firstBlock = blocks.first, let block = firstBlock else {
+    try RexIdentifierKind.session.validate(response.session_id)
+    let windows = response.initial_windows
+    let blocks = windows.flatMap(\.blockIDs)
+    // The reply order is the only mapping from prepared rows to blocks.
+    guard windows.map({ $0.blockIDs.count }) == blockCounts,
+          Set(windows.map(\.windowID)).count == windows.count,
+          Set(blocks).count == blocks.count else {
         throw RexControlError.invalidResponse(method)
     }
-    try RexIdentifierKind.window.validate(window)
-    try RexIdentifierKind.block.validate(block)
-    return RexCreatedWindow(windowID: window, firstBlockID: block, blockIDs: blocks)
+    for window in windows {
+        try RexIdentifierKind.window.validate(window.windowID)
+    }
+    for block in blocks {
+        try RexIdentifierKind.block.validate(block)
+    }
+    return (response.session_id, windows)
 }
 
 public func rexChildPID(from json: String) throws -> Int32? {

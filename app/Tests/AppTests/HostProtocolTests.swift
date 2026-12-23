@@ -1659,12 +1659,10 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertFalse(ClaudeDelivery.isInFlight)
     }
 
-    func testITermAndRexTabBatchesUsePerItemRunner() throws {
+    func testITermBatchesUsePerItemRunner() throws {
         let defaults = UserDefaults.standard
         let originalTerminal = defaults.object(forKey: "terminal")
-        let originalRexArrangement = defaults.object(forKey: RexPlacementStorageKey.arrangement)
         defer { defaults.set(originalTerminal, forKey: "terminal") }
-        defer { restore(originalRexArrangement, forKey: RexPlacementStorageKey.arrangement) }
 
         let emptyVariables: [String: Any] = [:]
         let request: [String: Any] = [
@@ -1700,8 +1698,8 @@ final class HostProtocolTests: XCTestCase {
                     results: [], path: .layoutCreate, didFallbackToTabs: false
                 )
             },
-            runRexPaneBatch: { _ in
-                XCTFail("Rex tab arrangement must use the per-item runner")
+            runRexBatch: { _, _ in
+                XCTFail("iTerm must use the per-item runner")
                 return []
             }
         )
@@ -1712,18 +1710,15 @@ final class HostProtocolTests: XCTestCase {
             try? FileManager.default.removeItem(atPath: directory)
         }
 
-        Settings.rexPlacementArrangement = RexPlacementArrangement.tab.rawValue
-        for terminal: Terminal in [.iterm, .rex] {
-            defaults.set(terminal.rawValue, forKey: "terminal")
-            let relay = RelayAtTheDoor()
-            relay.connectAndAsk(request, at: path, givingUp: 10)
-            let response = try answer(for: relay)
-            XCTAssertEqual(response["success"] as? Bool, true, terminal.rawValue)
-        }
+        defaults.set(Terminal.iterm.rawValue, forKey: "terminal")
+        let relay = RelayAtTheDoor()
+        relay.connectAndAsk(request, at: path, givingUp: 10)
+        let response = try answer(for: relay)
+        XCTAssertEqual(response["success"] as? Bool, true)
         lock.lock()
         let observed = (perItemTerminals, groupedCalls)
         lock.unlock()
-        XCTAssertEqual(observed.0, [.iterm, .iterm, .rex, .rex])
+        XCTAssertEqual(observed.0, [.iterm, .iterm])
         XCTAssertEqual(observed.1, 0)
     }
 

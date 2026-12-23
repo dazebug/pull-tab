@@ -17,7 +17,8 @@ final class RexBatchProtocolTests: XCTestCase {
 
     private func send(
         _ request: [String: Any],
-        runRexPaneBatch: @escaping (GroupedBatchExecutionRequest) -> [Result<TerminalSessionHandle, Error>],
+        arrangement: RexPlacementArrangement? = nil,
+        runRexBatch: @escaping (GroupedBatchExecutionRequest, RexPlacementArrangement) -> [Result<TerminalSessionHandle, Error>],
         deliver: @escaping ([String], TerminalSessionHandle, DeliveryTimeline, ClaudeDelivery.Admission) -> Void = { _, _, _, admission in
             admission.end()
             XCTFail("Unexpected Claude input delivery")
@@ -39,7 +40,7 @@ final class RexBatchProtocolTests: XCTestCase {
         }
         defaults.set(Terminal.rex.rawValue, forKey: "terminal")
         Settings.tabActivation = .background
-        defaults.removeObject(forKey: RexPlacementStorageKey.arrangement)
+        defaults.set(arrangement?.rawValue, forKey: RexPlacementStorageKey.arrangement)
 
         let directory = "/tmp/tc-rex-batch-\(UUID().uuidString.prefix(8))"
         let path = directory + "/s.sock"
@@ -50,7 +51,7 @@ final class RexBatchProtocolTests: XCTestCase {
                 XCTFail("Unexpected per-item launch")
                 return .none
             },
-            runRexPaneBatch: runRexPaneBatch,
+            runRexBatch: runRexBatch,
             deliverGroupedClaudeInputs: deliver,
             timelineFactory: { arrival, label in
                 DeliveryTimeline(emit: emitTimeline, startedAt: arrival, label: label)
@@ -77,14 +78,22 @@ final class RexBatchProtocolTests: XCTestCase {
         .rex(sessionID: "session:123", blockID: blockID, cliPath: "/test/rex")
     }
 
-    func testUnsetRexArrangementRunsOneOrderedPaneBatchWithRexTimeline() throws {
+    func testRexArrangementsRunOneOrderedBatchWithRexTimeline() throws {
+        for stored: RexPlacementArrangement? in [nil, .tab] {
+            try assertOrderedBatch(stored: stored)
+        }
+    }
+
+    private func assertOrderedBatch(stored: RexPlacementArrangement?) throws {
+        let expected = stored ?? .pane
         let lock = NSLock()
         var groupedCommands: [[String]] = []
         var lines: [String] = []
         var logs: [String] = []
         let response = try send(
-            batchRequest(),
-            runRexPaneBatch: { request in
+            batchRequest(), arrangement: stored,
+            runRexBatch: { request, arrangement in
+                XCTAssertEqual(arrangement, expected)
                 lock.withLock { groupedCommands.append(request.prepared.map(\.command)) }
                 XCTAssertEqual(request.activation, .background)
                 XCTAssertFalse(request.deadlineExceeded())
@@ -98,14 +107,14 @@ final class RexBatchProtocolTests: XCTestCase {
         XCTAssertEqual(items.map { $0["success"] as? Bool }, [true, true, true])
         let observed = lock.withLock { (groupedCommands, lines, logs) }
         XCTAssertEqual(observed.0, [rowNumbers.map { "echo row-\($0)" }])
-        XCTAssertEqual(observed.2, ["Rex grouped placement: pane"])
+        XCTAssertEqual(observed.2, ["Rex grouped placement: \(expected.rawValue)"])
         for index in 1...3 {
             let label = "[item \(index)/3]"
             let stages = observed.1.filter { $0.hasPrefix(label) }
             XCTAssertEqual(stages.count, 3)
             XCTAssertTrue(stages.first?.contains("request received") == true)
-            XCTAssertTrue(stages.dropFirst().first?.contains("Rex grouped placement: pane") == true)
-            XCTAssertTrue(stages.last?.contains("Rex pane created") == true)
+            XCTAssertTrue(stages.dropFirst().first?.contains("Rex grouped placement: \(expected.rawValue)") == true)
+            XCTAssertTrue(stages.last?.contains("Rex \(expected.rawValue) created") == true)
         }
         XCTAssertFalse((observed.1 + observed.2).contains { $0.lowercased().contains("cmux") })
     }
@@ -118,7 +127,7 @@ final class RexBatchProtocolTests: XCTestCase {
         let itemError = CommandError.badRequest("middle pane failed")
         let response = try send(
             batchRequest(typed: true),
-            runRexPaneBatch: { _ in
+            runRexBatch: { _, _ in
                 XCTAssertTrue(ClaudeDelivery.isInFlight)
                 return [.success(self.rexHandle("block:31")), .failure(itemError), .success(self.rexHandle("block:19"))]
             },
@@ -154,7 +163,7 @@ final class RexBatchProtocolTests: XCTestCase {
     }
 
     func testRexPaneResultCountMismatchReleasesEveryAdmission() throws {
-        let response = try send(batchRequest(typed: true), runRexPaneBatch: { _ in
+        let response = try send(batchRequest(typed: true), runRexBatch: { _, _ in
             XCTAssertTrue(ClaudeDelivery.isInFlight)
             return [.success(self.rexHandle("block:31"))]
         })

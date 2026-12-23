@@ -51,7 +51,6 @@ final class RexControlTests: XCTestCase {
     }
 
     func testRPCArgumentsUseFixedMethodsAndDisableAutostart() throws {
-        XCTAssertEqual(rexAPIArguments(.newWindow), ["--autostart=false", "api", "call", "session.new_window", "-"])
         // These are the block methods listed by Rex when the qualified write name is refused.
         let methods: [(RexBlockMethod, String)] = [
             (.write, "write"), (.process, "process"), (.inputMode, "input_mode"),
@@ -102,7 +101,7 @@ final class RexControlTests: XCTestCase {
                 XCTAssertEqual(arguments, try rexBlockArguments(.write, sessionID: self.session, blockID: self.block))
                 XCTAssertEqual(Array(try XCTUnwrap(payload["data"]).utf8), Array(self.input.utf8))
             case "api":
-                XCTAssertEqual(arguments, rexAPIArguments(.newWindow))
+                XCTAssertEqual(arguments, rexAPIArguments(.createSession))
                 XCTAssertEqual(Array(try XCTUnwrap(payload["label"]).utf8), Array(decomposed.utf8))
             default:
                 XCTFail("Unexpected rex arguments")
@@ -110,7 +109,7 @@ final class RexControlTests: XCTestCase {
             return (0, "{}", "")
         })
         _ = try run.call(.write, sessionID: session, blockID: block, parameters: ["data": input], timeout: 2)
-        _ = try run.call(.newWindow, parameters: ["label": decomposed], timeout: 2)
+        _ = try run.call(.createSession, parameters: ["label": decomposed], timeout: 2)
     }
 
     func testCLIErrorClassificationRequiresMeasuredStatusAndWholeStderr() {
@@ -178,46 +177,34 @@ final class RexControlTests: XCTestCase {
         XCTAssertNil(try rexLocalMacClient(from: "[\(remoteMac),\(lost),\(ios),\(cli)]"))
         let local = try XCTUnwrap(rexLocalMacClient(from: "[\(ios),\(cli),\(mac)]"))
         XCTAssertEqual(local.id, client)
-        XCTAssertEqual(local.selectedSessionID, session)
+        XCTAssertTrue(local.hasSessions)
         let last = "session:abc-def"
         let multiple = mac.replacingOccurrences(
             of: "\"\(session)\"", with: "\"\(session)\",\"session:123\",\"\(last)\""
         )
-        XCTAssertEqual(try rexLocalMacClient(from: "[\(multiple)]")?.selectedSessionID, last)
+        XCTAssertEqual(try rexLocalMacClient(from: "[\(multiple)]")?.hasSessions, true)
         let empty = mac.replacingOccurrences(of: "[\"\(session)\"]", with: "[]")
-        XCTAssertNil(try rexLocalMacClient(from: "[\(empty)]")?.selectedSessionID)
+        XCTAssertEqual(try rexLocalMacClient(from: "[\(empty)]")?.hasSessions, false)
         let secondMac = mac.replacingOccurrences(of: client, with: "client:abcdef")
         XCTAssertThrowsError(try rexLocalMacClient(from: "[\(mac),\(secondMac)]")) {
             XCTAssertEqual($0 as? RexControlError, .ambiguousLocalClients)
         }
     }
 
-    func testNewWindowReturnsFirstBlockAndValidatesIdentifiers() throws {
-        let response = #"{"window_id":"window:01a252a3-a5bb-76b6-8653-cc8a46558ba5","block_ids":["block:01a252a3-a5aa-7451-8e26-c046bdc445f9"],"revision":2}"#
-        let created = try rexCreatedWindow(from: response)
-        XCTAssertEqual(created.windowID, window)
-        XCTAssertEqual(created.firstBlockID, block)
-        XCTAssertEqual(created.blockIDs, [block])
-        let multiple = try rexCreatedWindow(
-            from: response.replacingOccurrences(of: "\"\(block)\"]", with: "\"\(block)\",\"block:abc\"]")
-        )
-        XCTAssertEqual(multiple.firstBlockID, block)
-        XCTAssertEqual(multiple.blockIDs, [block, "block:abc"])
-        XCTAssertThrowsError(try rexCreatedWindow(from: response.replacingOccurrences(of: "[\"\(block)\"]", with: "[]")))
-        XCTAssertThrowsError(try rexCreatedWindow(from: response.replacingOccurrences(of: window, with: client)))
-    }
-
-    func testNewWindowRejectsMissingTargetsButAllowsNullableLaterBlocks() throws {
-        let nullable = try rexCreatedWindow(from: #"{"window_id":"\#(window)","block_ids":["\#(block)",null],"revision":2}"#)
-        XCTAssertEqual(nullable.firstBlockID, block)
-        XCTAssertEqual(nullable.blockIDs, [block, nil])
-        for response in [
-            #"{"window_id":null,"block_ids":["\#(block)"],"revision":2}"#,
-            #"{"window_id":"\#(window)","block_ids":null,"revision":2}"#,
-            #"{"window_id":"\#(window)","block_ids":[null,"\#(block)"],"revision":2}"#,
-        ] {
-            XCTAssertThrowsError(try rexCreatedWindow(from: response))
+    func testSessionCreationValidatesIdentifiersAndPreservesBlockOrder() throws {
+        let response = #"{"session_id":"\#(session)","initial_windows":[{"window_id":"\#(window)","block_ids":["\#(block)","block:abc"],"revision":2}]}"#
+        let created = try rexCreatedSession(from: response, blockCounts: [2])
+        XCTAssertEqual(created.sessionID, session)
+        XCTAssertEqual(created.windows.first?.windowID, window)
+        XCTAssertEqual(created.windows.first?.blockIDs, [block, "block:abc"])
+        for id in [session, window, block] {
+            XCTAssertThrowsError(try rexCreatedSession(
+                from: response.replacingOccurrences(of: id, with: client), blockCounts: [2]
+            ))
         }
+        XCTAssertThrowsError(try rexCreatedSession(
+            from: response.replacingOccurrences(of: #""block:abc""#, with: "null"), blockCounts: [2]
+        ))
     }
 
     func testTerminalMetadataUsesChildPIDCanonicalModeAndPositiveSize() throws {
@@ -239,7 +226,7 @@ final class RexControlTests: XCTestCase {
     }
 
     func testConnectionStatusRequiresOneLocalClientAndAWorkingControlProbe() {
-        let local = RexLocalMacClient(id: client, sessionIDs: [session])
+        let local = RexLocalMacClient(id: client, hasSessions: true)
         XCTAssertEqual(classifyRexConnectionStatus(installed: false), .notInstalled)
         XCTAssertEqual(classifyRexConnectionStatus(installed: true, client: .success(nil)), .notRunning)
         for error: RexControlError in [.serverNotRunning, .ambiguousLocalClients, .subprocessFailed("offline")] {
