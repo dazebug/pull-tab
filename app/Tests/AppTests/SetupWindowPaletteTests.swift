@@ -53,38 +53,91 @@ final class SetupWindowPaletteTests: XCTestCase {
     func testPrimaryButtonKeepsSizeAndReleasesReturn() throws {
         let receiver = ButtonActionReceiver()
         let selector = #selector(ButtonActionReceiver.click(_:))
-        let button = SetupPrimaryButton(title: "Install", target: receiver, action: selector)
+        let title = "Open owner/a-repository-with-a-very-long-name on GitHub"
+        let button = SetupPrimaryButton(title: title, target: receiver, action: selector)
+        button.frame = NSRect(x: 0, y: 0, width: 120, height: 32)
+        button.setAccessibilityLabel("Open repository")
+        button.setAccessibilityHelp("Opens the repository on GitHub")
         let identifier = NSUserInterfaceItemIdentifier("install")
         button.identifier = identifier
         button.tag = 42
-        let native = NSButton(title: "Install", target: nil, action: nil)
+        let native = NSButton(title: title, target: nil, action: nil)
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView?.addSubview(button)
         window.contentView?.addSubview(native)
         XCTAssertEqual(button.accessibilityRole(), native.accessibilityRole())
         XCTAssertEqual(button.focusRingType, native.focusRingType)
         XCTAssertEqual(button.fittingSize, native.fittingSize)
-        let size = button.fittingSize
-        let font = button.font
-        let bezelStyle = button.bezelStyle
-        let nativeCell = try XCTUnwrap(native.cell as? NSButtonCell)
+        XCTAssertGreaterThan(button.fittingSize.width, button.frame.width)
+        let originalCell = try XCTUnwrap(button.cell as? NSButtonCell)
+        var checks: [(NSButtonCell) -> Void] = []
+        func preserve<Value: Equatable>(_ name: String, _ read: @escaping (NSButtonCell) -> Value) {
+            let before = read(originalCell)
+            checks.append { XCTAssertEqual(read($0), before, name) }
+        }
+
+        preserve("lineBreakMode") { $0.lineBreakMode }
+        preserve("wraps") { $0.wraps }
+        preserve("isScrollable") { $0.isScrollable }
+        preserve("usesSingleLineMode") { $0.usesSingleLineMode }
+        preserve("truncatesLastVisibleLine") { $0.truncatesLastVisibleLine }
+        preserve("alignment") { $0.alignment }
+        preserve("baseWritingDirection") { $0.baseWritingDirection }
+        preserve("imageScaling") { $0.imageScaling }
+        preserve("imageDimsWhenDisabled") { $0.imageDimsWhenDisabled }
+        preserve("isTransparent") { $0.isTransparent }
+        preserve("isContinuous") { $0.isContinuous }
+        preserve("allowsMixedState") { $0.allowsMixedState }
+        preserve("type") { $0.type }
+        preserve("controlSize") { $0.controlSize }
+        preserve("controlTint") { $0.controlTint }
+        preserve("alternateTitle") { $0.alternateTitle }
+        preserve("keyEquivalentModifierMask") { $0.keyEquivalentModifierMask }
+        preserve("focusRingType") { $0.focusRingType }
+        preserve("isBordered") { $0.isBordered }
+        preserve("bezelStyle") { $0.bezelStyle }
+        preserve("highlightsBy") { $0.highlightsBy }
+        preserve("showsStateBy") { $0.showsStateBy }
+        preserve("font") { $0.font }
+        preserve("refusesFirstResponder") { $0.refusesFirstResponder }
+        preserve("imagePosition") { $0.imagePosition }
+        preserve("showsBorderOnlyWhileMouseInside") { $0.showsBorderOnlyWhileMouseInside }
+        preserve("action mask") { cell in
+            let mask = cell.sendAction(on: .leftMouseUp)
+            _ = cell.sendAction(on: NSEvent.EventTypeMask(rawValue: UInt64(bitPattern: Int64(mask))))
+            return mask
+        }
+        preserve("periodic delay and interval") { cell in
+            var delay: Float = 0
+            var interval: Float = 0
+            cell.getPeriodicDelay(&delay, interval: &interval)
+            return [delay, interval]
+        }
+        preserve("attributed title paragraph line break mode") { cell in
+            (cell.attributedTitle.attribute(.paragraphStyle, at: 0, effectiveRange: nil)
+                as? NSParagraphStyle)?.lineBreakMode.rawValue
+        }
+        preserve("fitting size") { _ in button.fittingSize }
+        preserve("intrinsic content size") { _ in button.intrinsicContentSize }
+        preserve("alignment rect insets") { _ in
+            let insets = button.alignmentRectInsets
+            return [insets.top, insets.left, insets.bottom, insets.right]
+        }
+        preserve("accessibility label") { _ in button.accessibilityLabel() }
+        preserve("accessibility help") { _ in button.accessibilityHelp() }
+
         for (index, primary) in [true, false, true].enumerated() {
             let previousCell = try XCTUnwrap(button.cell)
             button.setPrimary(primary, acceptsReturn: true)
             XCTAssertEqual(button.keyEquivalent, primary ? "\r" : "")
-            XCTAssertEqual(button.fittingSize, size)
             let cell = try XCTUnwrap(button.cell as? NSButtonCell)
             XCTAssertFalse(cell === previousCell)
-            XCTAssertEqual(cell.highlightsBy, nativeCell.highlightsBy)
-            XCTAssertEqual(cell.showsStateBy, nativeCell.showsStateBy)
             XCTAssertEqual(button.accessibilityRole(), native.accessibilityRole())
-            XCTAssertEqual(button.focusRingType, native.focusRingType)
-            XCTAssertEqual(button.title, "Install")
+            checks.forEach { $0(cell) }
+            XCTAssertEqual(button.title, title)
             XCTAssertTrue(button.target === receiver)
             XCTAssertEqual(button.action, selector)
             XCTAssertTrue(button.isEnabled)
-            XCTAssertEqual(button.bezelStyle, bezelStyle)
-            XCTAssertEqual(button.font, font)
             XCTAssertEqual(button.identifier, identifier)
             XCTAssertEqual(button.tag, 42)
             button.performClick(nil)

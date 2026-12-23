@@ -176,16 +176,9 @@ final class SetupPrimaryButton: SetupButton {
             replacement.tag = previous.tag
             replacement.isEnabled = previous.isEnabled
             replacement.bezelStyle = previous.bezelStyle
-            replacement.isBordered = previous.isBordered
-            replacement.controlSize = previous.controlSize
             replacement.font = previous.font
-            replacement.imagePosition = previous.imagePosition
-            replacement.highlightsBy = previous.highlightsBy
-            replacement.showsStateBy = previous.showsStateBy
-            replacement.state = previous.state
-            replacement.focusRingType = previous.focusRingType
-            replacement.refusesFirstResponder = previous.refusesFirstResponder
-            replacement.keyEquivalentModifierMask = previous.keyEquivalentModifierMask
+            replacement.lineBreakMode = previous.lineBreakMode
+            replacement.imageScaling = previous.imageScaling
             cell = replacement
         }
         keyEquivalent = primary && acceptsReturn && isEnabled ? "\r" : ""
