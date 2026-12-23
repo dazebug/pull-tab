@@ -64,7 +64,7 @@ final class SetupGuidePresentationTests: XCTestCase {
         }
         let routes: [(SetupWindowBaseDirectoryStatus, SetupGuidePresentation.Value?, SetupGuidePresentation.Value)] = [
             (folder, .path("/repos"), .path("/repos")),
-            (.normalized("/removed", directoryExists: false), nil, .path("/removed")),
+            (.normalized("/removed", directoryExists: false), nil, .noFolder),
             (.unconfigured, nil, .noFolder),
             (.invalidStoredValue, nil, .noFolder),
         ]
@@ -78,13 +78,22 @@ final class SetupGuidePresentationTests: XCTestCase {
                 XCTAssertEqual(model.states[1], value.map(State.complete) ?? .current)
             }
         }
-        let noRoute = SetupWindowSnapshot(terminalInstallations: [installed], tools: .init(
-            available: ["zoxide": false], executable: [:]
-        ))
-        for (withoutFolder, contact, step) in [(false, nil as Date?, SetupGuideStep.folder), (true, nil, .chrome), (true, time, .github)] {
-            let model = SetupGuidePresentation(snapshot: noRoute, withoutFolder: withoutFolder, contact: contact)
-            XCTAssertEqual(model.expanded, step)
-            XCTAssertEqual(model.problems.contains { $0.copy == .criticalToolUnavailable(name: "zoxide") }, withoutFolder)
+        for (directory, required, _) in routes {
+            for zoxide in [false, true] {
+                let snapshot = SetupWindowSnapshot(
+                    terminalInstallations: [installed], tools: .init(available: ["zoxide": zoxide], executable: [:]),
+                    baseDirectory: directory
+                )
+                for (withoutFolder, contact) in [(false, nil as Date?), (true, nil), (true, time)] {
+                    let model = SetupGuidePresentation(snapshot: snapshot, withoutFolder: withoutFolder, contact: contact)
+                    XCTAssertEqual(model.expanded, required == nil && !withoutFolder ? .folder : contact == nil ? .chrome : .github)
+                    XCTAssertEqual(model.problems.contains { $0.copy == .criticalToolUnavailable(name: "zoxide") },
+                                   required == nil && withoutFolder && !zoxide)
+                }
+                let ordinary = SetupWindowPresentationModel.make(from: snapshot).problems
+                XCTAssertEqual(SetupGuidePresentation(snapshot: snapshot, pane: .github, withoutFolder: true).problems, ordinary)
+                XCTAssertEqual(SetupGuidePresentation(snapshot: snapshot, withoutFolder: true, finished: true).problems, ordinary)
+            }
         }
         let candidate = SetupGuidePresentation.Candidate(path: "/repos", repositoryCount: 14)
         let missing = SetupWindowSnapshot(terminalInstallations: [installed])
@@ -93,7 +102,8 @@ final class SetupGuidePresentationTests: XCTestCase {
             ("without candidate", .init(snapshot: missing), .picker),
             ("with candidate", .init(snapshot: missing, candidate: candidate), .candidate(candidate)),
             ("configured", .init(snapshot: configured, candidate: candidate), .picker),
-            ("no answer", .init(snapshot: missing), .picker)
+            ("missing saved folder", .init(snapshot: .init(terminalInstallations: [installed],
+             baseDirectory: .normalized("/removed", directoryExists: false)), candidate: candidate), .candidate(candidate))
         ]
         for (label, model, expected) in folders {
             XCTAssertEqual(model.folderCard, expected, label)

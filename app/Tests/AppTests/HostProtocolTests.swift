@@ -250,7 +250,7 @@ final class HostProtocolTests: XCTestCase {
                 XCTAssertLessThan(latest.arrivedAt, repliedAt)
             }
             previousCount = expected
-            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryAtExecution })
+            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryBeforeAdmission })
         }
 
         let success = try JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]])
@@ -269,6 +269,67 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertTrue(writeFramedMessage(success, toFD: closing))
         XCTAssertNotNil(readFramedMessage(fromFD: closing))
         XCTAssertEqual(observations().count, 3)
+    }
+
+    func testQueuedCommandsUseTheFolderAnswerAtArrival() throws {
+        for skipFolder in [false, true] {
+            let restore = SetupWindowTestSupport.seedGuide(.folder)
+            defer { restore() }
+            let directory = "/tmp/tc-guide-\(UUID().uuidString.prefix(8))"
+            let path = directory + "/s"
+            let canonical = CanonicalSocketOverride(path)
+            let firstEntered = DispatchSemaphore(value: 0)
+            let releaseFirst = DispatchSemaphore(value: 0)
+            let admitted = DispatchSemaphore(value: 0)
+            let server = HostServer(
+                socketPath: path, drain: WorkDrain(), recordsRequestEvidence: false,
+                runInTerminal: { command, _, _, _ in
+                    if command.contains("hold-first") {
+                        firstEntered.signal()
+                        _ = releaseFirst.wait(timeout: .now() + 10)
+                    }
+                    return .none
+                },
+                beforeExecQueueAdmission: { admitted.signal() },
+                prepareCommandSuccess: Settings.prepareSetupGuideCommandSuccess
+            )
+            defer {
+                releaseFirst.signal()
+                server.stop()
+                _ = canonical
+                try? FileManager.default.removeItem(atPath: directory)
+            }
+            try server.start()
+
+            func send(_ command: String) throws -> Int32 {
+                let socket = try XCTUnwrap(connectToUnixSocket(path: path))
+                let payload = try JSONSerialization.data(withJSONObject: ["command_template": command])
+                XCTAssertTrue(writeFramedMessage(payload, toFD: socket))
+                XCTAssertEqual(admitted.wait(timeout: .now() + 2), .success)
+                return socket
+            }
+
+            let first = try send("echo hold-first")
+            defer { close(first) }
+            XCTAssertEqual(firstEntered.wait(timeout: .now() + 2), .success)
+            let second = try send("echo queued")
+            defer { close(second) }
+
+            if skipFolder {
+                Settings.setupGuideWithoutFolder = true
+            } else {
+                Settings.baseDirectory = directory
+            }
+            releaseFirst.signal()
+            XCTAssertNotNil(readFramedMessage(fromFD: first))
+            XCTAssertNotNil(readFramedMessage(fromFD: second))
+            XCTAssertFalse(Settings.setupGuideFinished, "A queued command arrived before the folder answer")
+
+            let third = try send("echo after-answer")
+            defer { close(third) }
+            XCTAssertNotNil(readFramedMessage(fromFD: third))
+            XCTAssertTrue(Settings.setupGuideFinished)
+        }
     }
 
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.

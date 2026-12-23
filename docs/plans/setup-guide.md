@@ -183,7 +183,7 @@ Remove `app.button.installInChrome` once the checklist is removed.
 | D14 | 드라이버 | Chrome installation button names | Use Chrome’s translated labels and pin them in a table-driven test | Chrome 159 locale.pak, 2026-12-23 | |
 | D15 | 드라이버 | Independent review | Snapshot request readiness and arrival. Serialize Chrome opens, offer the folder picker immediately, focus guide controls and distinguish Change labels. Exclude symlink children and describe terminal opening | First independent review | Keep missing-folder zoxide status, path restrictions, Change behavior, vanished candidates, language rebuild feedback and extension-folder errors unchanged |
 | D16 | Driver | Second independent review | Check zoxide history on terminal opening, clear the satisfied reopen timestamp, reject vanished candidates, surface missing extension folders after contact on step 4, and deduplicate Chrome opens by address | Second independent review | 바뀜 |
-| D17 | Driver | Folder step | An existing folder or an explicit answer completes step 2. Store the answer alongside the guide completion flag. | Fifth independent review | |
+| D17 | Driver | Folder step | An existing folder or an explicit answer completes step 2. Store the answer alongside the guide completion flag. Judge the answer at request arrival and treat a missing folder as no folder in the guide. | Fifth independent review | |
 
 ## 전수 소탕 표
 

@@ -92,7 +92,8 @@ struct SetupGuidePresentation: Equatable {
             return .pending
         }
 
-        if case .unconfigured = snapshot.baseDirectory {
+        let hasFolder = Self.folderValue(snapshot.baseDirectory, withoutFolder: false) != nil
+        if !hasFolder {
             folderCard = candidate.map(FolderCard.candidate) ?? .picker
         } else {
             folderCard = .picker
@@ -109,25 +110,26 @@ struct SetupGuidePresentation: Equatable {
 
         let ordinaryProblems = SetupWindowPresentationModel.make(from: snapshot).problems
         problems = card == nil ? ordinaryProblems : ordinaryProblems.compactMap {
-            Self.guideProblem($0, card: card, activation: snapshot.tabActivation)
+            Self.guideProblem($0, card: card, hasFolder: hasFolder, activation: snapshot.tabActivation)
         }
     }
 
     static func folderValue(_ directory: SetupWindowBaseDirectoryStatus, withoutFolder: Bool) -> Value? {
-        if case .normalized(let path, let exists) = directory, exists || withoutFolder { return .path(path) }
+        if case .normalized(let path, directoryExists: true) = directory { return .path(path) }
         return withoutFolder ? .noFolder : nil
     }
 
     private static func guideProblem(
-        _ problem: SetupWindowProblem, card: SetupGuideStep?, activation: TabActivation
+        _ problem: SetupWindowProblem, card: SetupGuideStep?, hasFolder: Bool, activation: TabActivation
     ) -> SetupWindowProblem? {
         if problem.openingReasonOrder != nil { return problem }
         switch problem.copy {
         case .selectedTerminalNotInstalled, .cmuxNotInstalled,
              .iTermAutomation(.notDetermined):
             return nil
-        case .criticalToolUnavailable(name: "zoxide"):
-            return card == .chrome || card == .github ? problem : nil
+        case .criticalToolUnavailable(name: "zoxide"), .toolUnavailable(name: "zoxide"):
+            guard !hasFolder, card == .chrome || card == .github else { return nil }
+            return .init(severity: .error, copy: .criticalToolUnavailable(name: "zoxide"))
         case .extensionFolderMissingAfterRequest:
             return card == .github ? problem : nil
         case .manifestWrongRelayPath, .manifestWrongExtensionID:

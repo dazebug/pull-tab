@@ -601,7 +601,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
             XCTAssertTrue(Settings.setupGuideWithoutFolder)
             XCTAssertEqual(Settings.baseDirectory, path)
             XCTAssertEqual(effects.openedInChrome, connected ? [] : ["chrome://extensions"])
-            XCTAssertEqual(controller.guidePane.model?.states[1], .complete(.path(path)))
+            XCTAssertEqual(controller.guidePane.model?.states[1], .complete(.noFolder))
             sendAction(try guideControl(.dismiss, in: controller))
             XCTAssertTrue(Settings.setupGuideWithoutFolder)
             sendAction(controller.generalPane.guideButton)
