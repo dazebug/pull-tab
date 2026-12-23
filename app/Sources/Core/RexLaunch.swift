@@ -24,10 +24,19 @@ func runInRex(
     let target = try withCommandUnsent { try prepareRexSession(
         blockCounts: [1], activation: activation, rpc: rpc, open: open, now: now, sleep: sleep
     ) }
+    defer {
+        showRexSession(target, activation: activation, rpc: rpc, open: open)
+    }
     return try sendRexCommand(
         command, sessionID: target.sessionID, blockID: target.windows[0].blockIDs[0],
         rpc: rpc, now: now, sleep: sleep
     )
+}
+
+struct RexPreparedSession {
+    let clientID: String
+    let sessionID: String
+    let windows: [RexCreatedWindow]
 }
 
 func prepareRexSession(
@@ -35,7 +44,7 @@ func prepareRexSession(
     open: (String, [String]) throws -> Void,
     now: () -> TimeInterval, sleep: (TimeInterval) -> Void,
     deadlineExceeded: () -> Bool = { false }
-) throws -> (sessionID: String, windows: [RexCreatedWindow]) {
+) throws -> RexPreparedSession {
     func openApp() throws {
         try open("/usr/bin/open", ["-b", rexBundleID])
     }
@@ -64,24 +73,28 @@ func prepareRexSession(
         rpc: rpc, blockCounts: blockCounts, deadlineExceeded: deadlineExceeded
     )
     try checkRexBatchDeadline(deadlineExceeded)
-    if activation == .foreground {
-        do {
-            _ = try rexClientPerformance(from: rpc.call(.clientPerform, parameters: [
-                "client_id": client.id, "action": "session.select",
-                "args": ["session_id": target.sessionID, "window_id": target.windows[target.windows.count - 1].windowID],
-            ]))
-        } catch {
-            checkoutLog("Rex created the session, but session.select failed: \(errorMessage(error))")
-        }
-        try checkRexBatchDeadline(deadlineExceeded)
-        do {
-            try openApp()
-        } catch {
-            checkoutLog("Rex created the session, but app activation failed: \(errorMessage(error))")
-        }
-    }
+    return RexPreparedSession(clientID: client.id, sessionID: target.sessionID, windows: target.windows)
+}
 
-    return target
+func showRexSession(
+    _ target: RexPreparedSession, activation: TabActivation, rpc: RexRPC,
+    open: (String, [String]) throws -> Void, deadlineExceeded: () -> Bool = { false }
+) {
+    guard activation == .foreground, !deadlineExceeded() else { return }
+    do {
+        _ = try rexClientPerformance(from: rpc.call(.clientPerform, parameters: [
+            "client_id": target.clientID, "action": "session.select",
+            "args": ["session_id": target.sessionID, "window_id": target.windows[target.windows.count - 1].windowID],
+        ]))
+    } catch {
+        checkoutLog("Rex created the session, but session.select failed: \(errorMessage(error))")
+    }
+    guard !deadlineExceeded() else { return }
+    do {
+        try open("/usr/bin/open", ["-b", rexBundleID])
+    } catch {
+        checkoutLog("Rex created the session, but app activation failed: \(errorMessage(error))")
+    }
 }
 
 func sendRexCommand(

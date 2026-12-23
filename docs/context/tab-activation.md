@@ -14,7 +14,7 @@ The General pane's **After pressing a button** choice (`tabActivation` in `UserD
 
 **Reason:** a new tab that comes to the front takes the keyboard with it. Reproduced while testing iTerm2 delivery: iTerm2 activated on the new tab while the maintainer was typing in another app, the typing landed in the new tab's shell, and claude never started there. Claude input does not need the tab in front on any terminal but Warp — reads and writes are addressed by session, pane or surface — so the tab only has to be in front for the user to look at it, and that is their call.
 
-**Why Rex selects before activating:** a session the server creates is not shown by the Mac app on its own. In foreground mode `session.select` displays it, then LaunchServices activates Rex.
+**Why Rex selects before activating:** a session the server creates is not shown by the Mac app on its own. In foreground mode `session.select` displays it, then LaunchServices activates Rex. The command is written before both, so the new shell is never in front and empty.
 
 **Why iTerm2 and WezTerm select the old tab again:** leaving the app in the background is not enough. Creating a tab selects it in its window, so a user typing in that same window would still be typing into the new session.
 

@@ -85,13 +85,13 @@ func runRexBatch(
                 )
             }
         }
-        guard arrangement == .tab else { return commands.indices.map(sendRow) }
-        // Write to the last tab first. It is the active one, in a background session too, so the person can type there as
-        // soon as the session shows, and what they type would run in front of a command written later.
-        let lastResult = sendRow(commands.count - 1)
-        var results = commands.indices.dropLast().map(sendRow)
-        results.append(lastResult)
-        return results
+        let frontIndex = arrangement == .pane ? 0 : commands.count - 1
+        // Write the front command before showing the session so typing cannot land ahead of it.
+        let frontResult = sendRow(frontIndex)
+        showRexSession(target, activation: activation, rpc: rpc, open: open, deadlineExceeded: deadlineExceeded)
+        return commands.indices.map { index in
+            index == frontIndex ? frontResult : sendRow(index)
+        }
     } catch {
         return Array(repeating: .failure(CommandNotSent(error)), count: commands.count)
     }

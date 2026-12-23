@@ -81,6 +81,37 @@ final class RexLaunchTests: XCTestCase {
         )
     }
 
+    func testForegroundShowsSessionEvenWhenWriteFails() {
+        let calls = Calls()
+        calls.blockOverride = { $0.method == "write" ? (0, #"{"bytes_written":0}"#, "") : nil }
+        XCTAssertThrowsError(try launch(calls, activation: .foreground)) {
+            guard case TerminalError.rexRPCFailed(let message) = $0 else {
+                return XCTFail("Expected the write error, got \($0)")
+            }
+            XCTAssertTrue(message.contains("write"))
+        }
+        XCTAssertEqual(calls.methods, ["client.list", "client.perform", "session.create", "input_mode", "write",
+                                      "client.perform", "open"])
+    }
+
+    func testSelectionFailureStillActivatesAndKeepsWrittenHandles() throws {
+        for isBatch in [false, true] {
+            let calls = Calls()
+            calls.overrides = { [weak calls] method in
+                method == "client.perform" && calls?.entries.last?.params["action"] as? String == "session.select"
+                    ? (1, "", "Selection failed") : nil
+            }
+            if isBatch {
+                calls.blockIDs = paneBlocks.map(Optional.some)
+                XCTAssertEqual(try launchPanes(calls, activation: .foreground).map(launchedBlock), paneBlocks)
+            } else {
+                XCTAssertEqual(try launchedBlock(.success(launch(calls, activation: .foreground))), block)
+            }
+            let first = ["client.list", "client.perform", "session.create", "input_mode", "write", "client.perform", "open"]
+            XCTAssertEqual(calls.methods, isBatch ? first + ["input_mode", "write", "input_mode", "write"] : first)
+        }
+    }
+
     func testForegroundRefusalCreatesNothing() {
         let calls = Calls()
         calls.overrides = { method in
@@ -109,12 +140,12 @@ final class RexLaunchTests: XCTestCase {
         XCTAssertNil(create.params["session_id"])
     }
 
-    func testForegroundChecksCreatesSelectsActivatesAndWritesInOrder() throws {
+    func testForegroundWritesCommandBeforeShowingSession() throws {
         let calls = Calls()
         _ = try launch(calls, activation: .foreground)
         XCTAssertEqual(calls.methods, [
-            "client.list", "client.perform", "session.create", "client.perform", "open",
-            RexBlockMethod.inputMode.rawValue, RexBlockMethod.write.rawValue,
+            "client.list", "client.perform", "session.create", RexBlockMethod.inputMode.rawValue, RexBlockMethod.write.rawValue,
+            "client.perform", "open",
         ])
         XCTAssertEqual(calls.entries.first { $0.method == "client.perform" }?.params["action"] as? String, "client.update.status")
         let create = try XCTUnwrap(calls.entries.first { $0.method == "session.create" }?.params)
@@ -127,7 +158,7 @@ final class RexLaunchTests: XCTestCase {
         XCTAssertEqual(selection["client_id"] as? String, client)
         XCTAssertEqual(selection["action"] as? String, "session.select")
         XCTAssertEqual(selection["args"] as? [String: String], ["session_id": session, "window_id": window])
-        XCTAssertEqual(calls.entries.last?.params["data"] as? String, command + "\r")
+        XCTAssertEqual(calls.entries.first { $0.method == "write" }?.params["data"] as? String, command + "\r")
     }
 
     func testBackgroundWithoutClientOrServerRefusesBeforeAnySideEffect() {
@@ -247,7 +278,7 @@ final class RexLaunchTests: XCTestCase {
                 continue
             }
             _ = try launch(calls, activation: activation)
-            XCTAssertEqual(Array(calls.methods.prefix(5)), ["client.list", "client.perform", "session.create", "client.perform", "open"])
+            XCTAssertEqual(calls.methods, ["client.list", "client.perform", "session.create", "input_mode", "write", "client.perform", "open"])
             let create = try XCTUnwrap(calls.entries.first { $0.method == "session.create" }?.params)
             XCTAssertNotNil(UUID(uuidString: create["idempotency_key"] as? String ?? ""))
             XCTAssertEqual(create["initial_windows"] as? [[String: [String: [String: String]]]], [
@@ -349,8 +380,8 @@ final class RexLaunchTests: XCTestCase {
         calls.blockIDs = paneBlocks.map(Optional.some)
         XCTAssertEqual(try launchPanes(calls, activation: .foreground).map(launchedBlock), paneBlocks)
         XCTAssertEqual(calls.methods, [
-            "client.list", "client.perform", "session.create", "client.perform", "open",
-            "input_mode", "write", "input_mode", "write", "input_mode", "write",
+            "client.list", "client.perform", "session.create", "input_mode", "write", "client.perform", "open",
+            "input_mode", "write", "input_mode", "write",
         ])
         let actions = calls.entries.filter { $0.method == "client.perform" }
         XCTAssertEqual(actions.map { $0.params["action"] as? String }, ["client.update.status", "session.select"])
@@ -388,10 +419,10 @@ final class RexLaunchTests: XCTestCase {
             XCTAssertEqual(writes.map(\.blockID), writeOrder.map { paneBlocks[$0] })
             XCTAssertEqual(writes.map { $0.params["data"] as? String }, writeOrder.map { paneCommands[$0] + "\r" })
             XCTAssertEqual(try results.map(launchedBlock), paneBlocks)
-            let foreground = ["client.list", "client.perform", "session.create", "client.perform", "open"]
-            let background = ["client.list", "session.create"]
+            let foreground = ["client.list", "client.perform", "session.create", "input_mode", "write", "client.perform", "open"]
+            let background = ["client.list", "session.create", "input_mode", "write"]
             XCTAssertEqual(calls.methods, (activation == .foreground ? foreground : background)
-                + ["input_mode", "write", "input_mode", "write", "input_mode", "write"])
+                + ["input_mode", "write", "input_mode", "write"])
             let selection = calls.entries.first { $0.params["action"] as? String == "session.select" }
             XCTAssertEqual(selection?.params["args"] as? [String: String],
                            activation == .foreground ? ["session_id": session, "window_id": "window:2"] : nil)
@@ -523,14 +554,18 @@ final class RexLaunchTests: XCTestCase {
         afterCreateResults.forEach { assertDeadlineFailure($0) }
         XCTAssertEqual(afterCreate.methods, ["client.list", "client.perform", "session.create"])
 
-        let afterSelect = Calls()
-        afterSelect.blockIDs = paneBlocks.map(Optional.some)
-        let afterSelectResults = launchPanes(afterSelect, activation: .foreground) {
-            afterSelect.entries.contains { $0.params["action"] as? String == "session.select" }
+        for expiry in ["write", "session.select"] {
+            let calls = Calls()
+            calls.blockIDs = paneBlocks.map(Optional.some)
+            let results = launchPanes(calls, activation: .foreground) {
+                calls.entries.contains { $0.method == expiry || $0.params["action"] as? String == expiry }
+            }
+            XCTAssertEqual(results.count, 3)
+            XCTAssertEqual(try launchedBlock(XCTUnwrap(results.first)), paneBlocks[0])
+            results.dropFirst().forEach { assertDeadlineFailure($0) }
+            let throughWrite = ["client.list", "client.perform", "session.create", "input_mode", "write"]
+            XCTAssertEqual(calls.methods, expiry == "write" ? throughWrite : throughWrite + ["client.perform"])
         }
-        XCTAssertEqual(afterSelectResults.count, 3)
-        afterSelectResults.forEach { assertDeadlineFailure($0) }
-        XCTAssertEqual(afterSelect.methods, ["client.list", "client.perform", "session.create", "client.perform"])
 
         let noClients = (Int32(0), #"{"clients":[]}"#, "")
         let beforeOpen = Calls()
