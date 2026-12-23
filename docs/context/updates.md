@@ -38,11 +38,11 @@ Installing the app replaces the extension's files, but Chrome keeps running the 
 **Source:** `injectOpenTabs` in `extension/background.js`, the handover at the end of `extension/content.js`, and `tests/failure-notice.test.js`.
 **Revisit when:** Chrome runs a reloaded extension's content scripts in open tabs itself, or the page gains state that text cannot carry.
 
-Chrome does not run a reloaded extension's content scripts in tabs that are already open. Their buttons stayed on the page and could only ask for a reload. The worker now injects the files the manifest declares. The new copy fires a DOM event. The old copy answers only when its extension context is gone: it stops its listeners and timers, removes what it drew, and leaves its unsent notes and unknown outcomes as JSON on the document element. Nothing is sent again. A run still waiting for its answer becomes an unknown outcome because the old copy can no longer receive it.
+Chrome does not run a reloaded extension's content scripts in tabs that are already open. Their buttons stayed on the page and could only ask for a reload. The worker now injects the files the manifest declares. The new copy fires a DOM event. The old copy answers only when its extension context is gone: it stops its listeners and timers, removes what it drew, and leaves its unsent notes, notices and list results, and the rows selected with Pull Tab's own checkboxes as JSON on the document element. Nothing is sent again. A run still waiting for its answer becomes an unknown outcome because the old copy can no longer receive it.
 
-The page can read and forge that JSON. Notes only go back into the note box, where the page could already change them, and an unknown outcome is shown in Pull Tab's own words.
+The page can read and forge that JSON. Notes only fill the note box. Notices and list results use Pull Tab’s own wording, with any diagnostic shown as plain text.
 
-Versions from before the handover do not answer the event, so the new copy removes their buttons. A tab whose old note box holds text is left alone until it reloads, because nothing else keeps that text.
+Versions from before the handover leave no mark on the page. The new copy removes their buttons, except in a tab where such a version still holds a note with text or waits for an answer: that tab is left alone until it reloads, because nothing else keeps them.
 
 **Cost, accepted:** a tab that is navigating during the reload can receive the files twice. The second copy stops at its first declaration, so the page keeps one set of buttons and the extension card lists "Identifier … has already been declared".
 

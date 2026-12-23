@@ -362,8 +362,9 @@ async function injectOpenTabs({ matches, css, js }) {
     void (async () => {
       const [probe] = await chrome.scripting.executeScript({
         target, func: () => (typeof contentLifetime !== 'undefined' && !contentLifetime.signal.aborted) ||
-          Array.from(document.querySelectorAll('.terminal-note-popover input:not(.terminal-note-input)'))
-            .some(input => input.value !== ''),
+          (!Object.hasOwn(document.documentElement.dataset, 'pullTabHandover') &&
+            (Array.from(document.querySelectorAll('.terminal-note-popover input')).some(input => input.value !== '') ||
+              !!document.querySelector('.terminal-cmd-btn:disabled, .terminal-issue-btn:disabled, .terminal-list-btn:disabled, .terminal-open-btn:disabled'))),
       });
       if (probe?.result) return;
       if (css?.length) await chrome.scripting.insertCSS({ target, files: css });

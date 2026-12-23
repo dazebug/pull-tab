@@ -67,6 +67,9 @@ function page(sendMessage, sharedDocument, href = 'https://github.com/o/r/pull/7
     window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener: unbind(windowEvents) },
     location: { href },
     history: {}, MutationObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
+    IntersectionObserver: class { constructor(callback) { this.callback = callback; }
+      observe(target) { this.callback([{ target, intersectionRatio: context.outsideViewport ? 0 : 1 }]); }
+      unobserve() {} disconnect() {} },
     ResizeObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
     chrome: { storage: { onChanged: { addListener: fn => storageListeners.push(fn) } }, runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
     console: { error() {}, warn() {} }, URL, TextEncoder, AbortController, Event, setInterval: schedule(intervals), setTimeout: schedule(timers),
@@ -439,7 +442,7 @@ function listPage({ native = true, acceptsClick = true } = {}) {
     lastTarget = pageTargetOfUrl(location.href);
     readListSelection = () => ({ rows, mode: selectionMode, selected: rows.filter(row => row.control.checked) });
     const sendingSearch = pageURLIdentity(location.href);
-    listRuns.set(sendingSearch, { search: sendingSearch });
+    listRuns.set(sendingSearch, { search: sendingSearch, listKey: listRunKey(lastTarget), kind: lastTarget.kind });
   `);
   const items = [{ key: 'o/r/pr/7', success: true }, {
     key: 'o/r/pr/8', success: false, command_not_sent: true, failure_code: 'deadline_exceeded',
@@ -1687,7 +1690,7 @@ test('the result marker blocks a repeat only in the search that sent it', async 
   assert.equal(requests, 2);
 });
 
-for (const scenario of ['PR reply after issue send', 'PR reply before issue send', 'two PR searches']) {
+for (const scenario of ['PR reply after issue send', 'PR reply before issue send']) {
   test(`unseen list results survive ${scenario}`, async () => {
     const { run, context, row, summaryAnchor } = listPage();
     const requests = [];
@@ -3034,6 +3037,7 @@ test('handover keeps pending detail, note and list outcomes without resending or
     assert.equal(old.run('contentLifetime.signal.aborted'), true);
     if (kind === 'list') {
       assert.equal(next.run('currentListRun().refusal.failure_code'), 'app_reply_lost');
+      await next.run('tryInsertButton()');
       assert.match(old.summaryAnchor.summary.textContent, /Could not confirm/i);
     } else {
       assert.equal(next.run('[...waitingNotices.values()][0].failure.failure_code'), 'app_reply_lost');
@@ -3069,7 +3073,7 @@ test('handover ignores malformed payloads and only removes legacy controls', () 
 });
 
 
-test('handover retains a visible unknown outcome without carrying page-supplied error text', async () => {
+test('handover retains a visible unknown outcome and its diagnostic as text', async () => {
   const old = page(async () => ({ success: false, failure_code: 'app_reply_lost', error: 'private raw text' }));
   await press(old.run);
   assert.ok(old.run('failureNotice'));
@@ -3077,7 +3081,7 @@ test('handover retains a visible unknown outcome without carrying page-supplied 
   const next = page(() => assert.fail('handover must not send'), old.context.document);
   await next.run('tryInsertButton()');
   assert.match(next.run('failureNotice.root.textContent'), /Could not confirm/i);
-  assert.doesNotMatch(next.run('failureNotice.root.textContent'), /private raw text/);
+  assert.match(next.run('failureNotice.root.textContent'), /private raw text/);
 });
 
 test('handover preserves drafts on a page with no button target', () => {
@@ -3180,4 +3184,306 @@ test('a waiting notice with no anchor does not hold back a drawn button', async 
   await run('tryInsertButton()');
   assert.equal(run('failureNotice?.identity'), run('ready'));
   assert.deepEqual(JSON.parse(run('JSON.stringify([...waitingNotices.keys()])')), [run('missing')]);
+});
+
+for (const route of ['another PR', 'another PR before redraw', 'another PR with handover', 'Commits']) {
+  test(`an unanswered run follows its execution identity through ${route}`, async () => {
+    let reply;
+    let requests = 0;
+    const old = page(() => { requests++; return new Promise(resolve => { reply = resolve; }); });
+    const start = old.context.location.href;
+    const pending = press(old.run);
+    old.context.location.href = route === 'Commits' ? start + '/commits' : start.replace('/7', '/8');
+    old.run('onUrlChange()');
+    reply({ success: false, failure_code: 'app_reply_lost' });
+    await pending;
+    let current = old;
+    if (route.endsWith('handover')) {
+      delete old.context.chrome.runtime.id;
+      current = page(undefined, old.context.document, old.context.location.href);
+    }
+    if (route !== 'Commits') current.context.location.href = start;
+    if (route.endsWith('before redraw')) {
+      await current.run('runSplitButton(view, { target: pageTargetOfUrl(location.href), bodyPress: true })');
+      assert.equal(requests, 1);
+    } else await current.run('tryInsertButton()');
+    assert.equal(current.run('failureNotice?.failure.failure_code'), 'app_reply_lost');
+  });
+}
+
+for (const visibility of ['offscreen', 'hidden tab']) {
+  test(`an unseen notice (${visibility}) survives a marked body press and blocks a resend until seen`, async () => {
+    let requests = 0;
+    const { run, context } = page(async () => { requests++; return { success: false, failure_code: 'app_reply_lost' }; });
+    context.outsideViewport = visibility === 'offscreen';
+    context.document.hidden = visibility === 'hidden tab';
+    await press(run);
+    await run('runSplitButton(view, { target: pageTargetOfUrl(location.href), bodyPress: true })');
+    assert.equal(run('failureNotice?.failure.failure_code'), 'app_reply_lost');
+    run('splitButtonRuns.clear(failureNotice.identity, splitButtonRuns.tokenOf(failureNotice.identity))');
+    await press(run);
+    assert.equal(requests, 1);
+    assert.equal(run('failureNotice.view'), context.view);
+    context.outsideViewport = false;
+    context.document.hidden = false;
+    run("document.dispatchEvent(new Event('visibilitychange'))");
+    await press(run);
+    assert.equal(requests, 2);
+  });
+}
+
+test('Escape leaves a failure notice in place while GitHub has focus', async () => {
+  const { run, context, Element, documentEvents } = page(async () => ({ success: false, error: 'unknown' }));
+  await press(run);
+  context.document.activeElement = new Element('input');
+  documentEvents.keydown.forEach(listener => listener({
+    key: 'Escape', stopPropagation: () => assert.fail('Escape was intercepted'), preventDefault: () => assert.fail('Escape default was prevented'),
+  }));
+  assert.ok(run('failureNotice'));
+  context.document.activeElement = Object.assign(new Element('button'), { closest: () => context.view.body });
+  let intercepted = false;
+  documentEvents.keydown.forEach(listener => listener({
+    key: 'Escape', stopPropagation() { intercepted = true; }, preventDefault() {},
+  }));
+  assert.equal(intercepted, true);
+  assert.equal(run('failureNotice'), null);
+});
+
+test('failure notice uses the space above a button at the bottom of the viewport', () => {
+  const { run } = page();
+  assert.equal(run('failureNoticePosition({ left: 20, top: 670, bottom: 698 }, 120, 900, 0, 0, 90, 700).top'), 572);
+  assert.equal(run('failureNoticePosition({ left: 20, top: 610, bottom: 698 }, 120, 900, 0, 0, 650, 700).top'), 706);
+});
+
+for (const route of ['body', 'note', 'handover']) {
+  test(`an unknown list result in another search is shown before sending again via ${route}`, async () => {
+    const old = listPage();
+    let requests = 0;
+    let reply;
+    const send = () => {
+      requests++;
+      return requests === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ success: false });
+    };
+    old.context.chrome.runtime.sendMessage = send;
+    const button = harness => harness.run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')").children;
+    const first = button(old)[0].events.click(trustedClick);
+    const original = old.context.location.href;
+    old.context.location.href += '?q=other';
+    old.run('onUrlChange()');
+    reply({ success: false, failure_code: 'app_reply_lost' });
+    await first;
+    let next = old;
+    if (route === 'handover') {
+      delete old.context.chrome.runtime.id;
+      next = page(send, old.context.document, old.context.location.href);
+      next.context.location.href = original;
+      next.context.rows = old.context.rows;
+      next.run("readListSelection = () => ({ rows, mode: 'native', selected: rows }); onUrlChange();");
+    }
+    const [body, caret] = button(next);
+    let press = () => body.events.click(trustedClick);
+    if (route === 'note') {
+      caret.events.click(trustedClick);
+      next.run("notePopover.input.value = 'note'; syncNoteSend(notePopover)");
+      const sendButton = next.run('notePopover.send');
+      press = () => sendButton.events.click(trustedClick);
+    }
+    await press();
+    assert.equal(requests, 1);
+    assert.equal(next.run('currentListRun().copy.glyph'), 'warning');
+    await press();
+    assert.equal(requests, 2);
+  });
+}
+
+for (const busy of [false, true]) {
+  test(`handover keeps a mixed list reply ${busy ? 'while it waits for the next frame' : 'after drawing'}`, async () => {
+    const old = listPage();
+    let resume;
+    if (busy) old.context.requestAnimationFrame = callback => { resume = callback; };
+    const pending = old.finish();
+    if (!busy) await pending;
+    delete old.context.chrome.runtime.id;
+    const next = page(undefined, old.context.document, old.context.location.href);
+    await next.run('tryInsertButton()');
+    assert.match(next.run('currentListRun()?.copy.title') ?? '', /1 opened.*1 failed/i);
+    assert.match(old.summaryAnchor.summary.textContent, /1 opened.*1 failed/i);
+    assert.equal(next.run('currentListRun().byKey.size'), 2);
+    resume?.();
+    await pending;
+  });
+}
+
+test('handover retains a known failure with the settings action', async () => {
+  const old = page(async () => ({
+    success: false, command_not_sent: true, failure_code: 'terminal_missing', terminal_name: 'iTerm2',
+  }));
+  await press(old.run);
+  delete old.context.chrome.runtime.id;
+  const next = page(undefined, old.context.document);
+  await next.run('tryInsertButton()');
+  assert.equal(next.run('failureNotice?.failure.failure_code'), 'terminal_missing');
+  assert.match(next.run('failureNotice.root.textContent'), /Open Pull Tab settings/i);
+});
+
+test('handover restores rows selected in owned checkboxes', () => {
+  const old = listPage({ native: false });
+  old.run("listSelectionState = { kind: 'pr-list', mode: 'owned', rows };");
+  delete old.context.chrome.runtime.id;
+  const next = page(undefined, old.context.document, old.context.location.href);
+  const rows = [old.row('o/r/pr/7', '7'), old.row('o/r/pr/8', '8')];
+  next.context.rows = rows;
+  next.run("syncListSelectionControls('pr-list', rows, 'owned')");
+  assert.deepEqual(rows.map(row => row.ownedCheckbox.checked), [true, true]);
+});
+
+test('handover places a queued unknown before a run still waiting for an answer', async () => {
+  const old = page();
+  old.run(`
+    const target = pageTargetOfUrl(location.href);
+    queueFailureNotice({ identity: splitButtonIdentity(target, 'pr', 'alpha'), kind: 'pr', failure: { failure_code: 'app_reply_lost' } });
+    splitButtonRuns.start(splitButtonIdentity(target, 'pr', 'beta'));
+  `);
+  delete old.context.chrome.runtime.id;
+  const next = page(undefined, old.context.document);
+  assert.deepEqual(JSON.parse(next.run('JSON.stringify([...waitingNotices.keys()].map(key => JSON.parse(key).at(-1)))')),
+    ['alpha', 'beta']);
+});
+
+test('an unseen notice waiting behind a note survives a move to Commits', async () => {
+  const { run, context } = page();
+  run(`
+    view.caret = document.createElement('button'); view.before = [];
+    openNotePopover(view);
+    publishFailureNotice({ identity: drawingIdentityOn(view, pageTargetOfUrl(location.href)),
+      kind: 'pr', view, failure: { failure_code: 'app_reply_lost' } });
+  `);
+  context.location.href += '/commits';
+  await run('tryInsertButton()');
+  assert.equal(run('failureNotice?.failure.failure_code'), 'app_reply_lost');
+});
+
+for (const control of ['body', 'caret']) {
+  test(`a handed-over duplicate uses the pressed ${control} anchor without sending`, async () => {
+    const old = page();
+    const a = savedButton('alpha'), b = savedButton('beta'), duplicate = { ...b, face: 'Alias', label: 'Alias' };
+    old.context.configs = [a, b];
+    old.run(`
+      const target = pageTargetOfUrl(location.href);
+      for (const config of configs) queueFailureNotice({ identity: splitButtonIdentity(target, 'pr',
+        buttonFingerprint(config)), kind: 'pr', failure: { failure_code: 'app_reply_lost' } });
+    `);
+    delete old.context.chrome.runtime.id;
+    const next = page(() => assert.fail('unknown result was resent'), old.context.document);
+    const mount = mountSavedGroup(next, 'pr', [a, b, duplicate]);
+    await next.run('tryInsertButton()');
+    assert.match(next.run('failureNotice.identity'), /alpha/);
+    const [body, caret] = mount.views().at(-1).children;
+    await (control === 'body' ? body : caret).events.click(realClick);
+    assert.equal(next.run('failureNotice.view.body'), body);
+  });
+}
+
+test('list copy waits for native selection repair even if the page redraws', async () => {
+  const harness = listPage();
+  let resume;
+  harness.context.requestAnimationFrame = callback => { resume = callback; };
+  const pending = harness.finish();
+  assert.ok(resume);
+  harness.run('paintListResults(rows)');
+  const prematureSummary = harness.summaryAnchor.summary;
+  resume();
+  await pending;
+  assert.equal(prematureSummary, undefined);
+  assert.equal(harness.run('currentListRun().repaired'), true);
+  assert.doesNotMatch(harness.summaryAnchor.summary.textContent, /Select only the failed rows first/);
+});
+
+for (const navigate of [false, true]) {
+  test(`an edited button's unknown outcome falls back to the can${navigate ? ' after returning to the PR' : ''}`, async () => {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { run, context } = harness;
+    const mount = mountSavedGroup(harness, 'pr', [savedButton('before')]);
+    const original = mount.views()[0].children[0];
+    const pending = original.events.click(realClick);
+    await mount.change([savedButton('after')]);
+    original.isConnected = false;
+    const href = context.location.href;
+    if (navigate) {
+      context.location.href = href.replace('/7', '/8');
+      run('onUrlChange()');
+    }
+    reply({ success: false, failure_code: 'app_reply_lost' });
+    await pending;
+    if (navigate) {
+      context.location.href = href;
+      run('onUrlChange()');
+      mountSavedGroup(harness, 'pr', [savedButton('after')]);
+      await run('tryInsertButton()');
+    }
+    assert.equal(run('failureNotice?.failure.failure_code'), 'app_reply_lost');
+    assert.equal(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)'),
+      run("optionsCanAnchors.get('options:pr')"));
+  });
+}
+
+test('a handed-over known failure waits for its button group to be drawn', async () => {
+  const old = page(async () => ({ success: false, command_not_sent: true, failure_code: 'terminal_missing' }));
+  const config = savedButton('known');
+  const group = mountSavedGroup(old, 'pr', [config]);
+  await group.views()[0].children[0].events.click(realClick);
+  delete old.context.chrome.runtime.id;
+  old.context.document.querySelector = () => null;
+  const next = page(undefined, old.context.document);
+  await next.run('tryInsertButton()');
+  assert.equal(next.run('failureNotice'), null);
+  mountSavedGroup(next, 'pr', [config]);
+  await next.run('tryInsertButton()');
+  assert.equal(next.run('failureNotice?.failure.failure_code'), 'terminal_missing');
+});
+
+test('a visible notice keeps its original side when scrolling makes room below', async () => {
+  const harness = page(async () => ({ success: false, failure_code: 'app_reply_lost' }));
+  let bottom = 698;
+  harness.context.view.body.getBoundingClientRect = () => ({ left: 20, top: bottom - 28, bottom });
+  await press(harness.run);
+  assert.equal(harness.run('failureNotice.root.style.top'), '634px');
+  bottom = 500;
+  await harness.run('tryInsertButton()');
+  assert.equal(harness.run('failureNotice.root.style.top'), '436px');
+});
+
+test('an undrawn current-search result takes priority over another search’s unknown result', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  context.chrome.runtime.sendMessage = () => assert.fail('the press must reveal a result');
+  run(`
+    const current = currentListRun();
+    installListResult(current, items, null, false);
+    const other = { ...current, search: current.search + '?q=other' };
+    installListResult(other, [], { failure_code: 'app_reply_lost' }, false);
+    listRuns.set(other.search, other);
+  `);
+  await run("createCommandButton({ face: 'Open', command: 'echo ok' }, 0, 'pr-list')").events.click(trustedClick);
+  assert.match(summaryAnchor.summary.textContent, /1 opened.*1 failed/i);
+  assert.equal(run('currentListRun() === current && listRuns.get(other.search) === other'), true);
+});
+
+test('a marked body reveals its unseen result even when another notice is visible', async () => {
+  const harness = page(() => assert.fail('the press must reveal a result'));
+  harness.context.outsideViewport = true;
+  const { run } = harness;
+  mountSavedGroup(harness, 'pr', ['alpha', 'beta'].map(name => savedButton(name)));
+  run(`
+    const [a, b] = buttonDrawings.get(findButtonGroup('pr')).views;
+    const target = pageTargetOfUrl(location.href);
+    const identity = drawingIdentityOn(b, target);
+    splitButtonRuns.finish(identity, splitButtonRuns.start(identity), 'unknown');
+    for (const view of [a, b]) publishFailureNotice({
+      view, identity: drawingIdentityOn(view, target), kind: 'pr', failure: { failure_code: 'app_reply_lost' },
+    });
+  `);
+  assert.match(run('failureNotice.identity'), /alpha/);
+  await run('runSplitButton(b, { target, bodyPress: true })');
+  assert.equal(run('failureNotice.view'), run('b'));
 });

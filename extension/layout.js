@@ -78,9 +78,13 @@ function notePopoverPosition({ anchor, size, viewport, scroll }) {
   return { placement: below ? 'below' : 'above', left: left + scroll.x, top: top + scroll.y, maxHeight };
 }
 
-function failureNoticePosition(anchor, width, viewportWidth, scrollX, scrollY) {
+function failureNoticePosition(anchor, width, viewportWidth, scrollX, scrollY, height, viewportHeight, above) {
+  const below = anchor.bottom + 8;
+  const upper = anchor.top - height - 8;
+  above ??= below + height > viewportHeight && upper >= 0;
   return {
     left: Math.max(8, Math.min(anchor.left - 4, viewportWidth - width - 8)) + scrollX,
-    top: anchor.bottom + 8 + scrollY,
+    top: (above ? upper : below) + scrollY,
+    above,
   };
 }
