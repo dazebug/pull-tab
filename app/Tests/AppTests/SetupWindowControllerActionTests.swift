@@ -935,38 +935,38 @@ final class SetupWindowControllerActionTests: XCTestCase {
         controller.presentCurrentProblems(in: .github)
         controller.presentCurrentProblems(in: .general)
         controller.refreshForTesting()
-        XCTAssertEqual(effects.backgroundFileChecks.map(\.path), [clone.path])
+        XCTAssertEqual(effects.backgroundFolderChecks.map(\.path), [clone.path])
 
-        let first = try XCTUnwrap(effects.backgroundFileChecks.first)
+        let first = try XCTUnwrap(effects.backgroundFolderChecks.first)
         let button = try XCTUnwrap(controller.guidePane.primaryAction)
         let readsBeforeAnswer = statusReads
         first.complete(true)
         XCTAssertTrue(controller.guidePane.primaryAction === button)
         XCTAssertEqual(statusReads, readsBeforeAnswer)
-        XCTAssertEqual(effects.backgroundFileChecks.count, 1)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
         try press(localized("app.setup.guide.github.openRepository", "dazebug/pull-tab"),
                   url: "https://github.com/dazebug/pull-tab")
 
         controller.refreshForTesting()
-        XCTAssertEqual(effects.backgroundFileChecks.count, 2)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 2)
         XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
-        effects.backgroundFileChecks[1].complete(false)
+        effects.backgroundFolderChecks[1].complete(false)
         XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
 
         controller.refreshForTesting()
-        let pending = try XCTUnwrap(effects.backgroundFileChecks.last)
+        let pending = try XCTUnwrap(effects.backgroundFolderChecks.last)
         effects.folderChoice = other.path
         sendAction(try guideControl(.changeFolder, in: controller))
         XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
         pending.complete(true)
         try press(genericTitle, url: "https://github.com/")
-        XCTAssertEqual(effects.backgroundFileChecks.map(\.path), [
+        XCTAssertEqual(effects.backgroundFolderChecks.map(\.path), [
             clone.path, clone.path, clone.path, other.appendingPathComponent("pull-tab/.git").path,
         ])
         Settings.baseDirectory = ""
         controller.presentCurrentProblems(in: .general)
         sendAction(try guideControl(.skipFolder, in: controller))
-        XCTAssertEqual(effects.backgroundFileChecks.count, 4)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 4)
         XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
     }
 
@@ -978,7 +978,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
             let effects = SetupWindowControllerEffectsStub()
             let controller = guideController(effects)
             XCTAssertEqual(controller.guidePane.model?.expanded, step)
-            XCTAssertTrue(effects.backgroundFileChecks.isEmpty)
+            XCTAssertTrue(effects.backgroundFolderChecks.isEmpty)
         }
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }
@@ -987,31 +987,35 @@ final class SetupWindowControllerActionTests: XCTestCase {
         effects.folderChoice = FileManager.default.currentDirectoryPath
         let controller = guideController(effects)
         XCTAssertEqual(controller.guidePane.model?.expanded, .folder)
-        XCTAssertTrue(effects.backgroundFileChecks.isEmpty)
+        XCTAssertTrue(effects.backgroundFolderChecks.isEmpty)
         sendAction(try guideControl(.chooseFolder, in: controller))
         XCTAssertEqual(controller.guidePane.model?.expanded, .github)
-        XCTAssertEqual(effects.backgroundFileChecks.count, 1)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
 
         let window = try XCTUnwrap(controller.window)
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
         Settings.recordExtensionVersion("test", at: Date())
         controller.refreshForTesting()
-        try XCTUnwrap(effects.backgroundFileChecks.first).complete(true)
-        XCTAssertEqual(effects.backgroundFileChecks.count, 1)
+        try XCTUnwrap(effects.backgroundFolderChecks.first).complete(true)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
         XCTAssertEqual(controller.guidePane.opensOwnRepository, false)
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: window))
         XCTAssertFalse(controller.guidePane.opensOwnRepository)
-        XCTAssertEqual(effects.backgroundFileChecks.count, 2)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 2)
     }
 
-    func testBackgroundFileCheckAnswersAsynchronouslyOnMain() throws {
+    func testBackgroundFolderCheckAnswersAsynchronouslyOnMain() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        for (path, expected) in [(directory.path, true), (directory.appendingPathComponent("missing").path, false)] {
+        let file = directory.appendingPathComponent(".git")
+        try Data().write(to: file)
+        for (path, expected) in [
+            (directory.path, true), (file.path, false), (directory.appendingPathComponent("missing").path, false),
+        ] {
             let reply = expectation(description: path)
             var returned = false
-            SetupWindowControllerEffects.live.fileExistsInBackground(path) { exists in
+            SetupWindowControllerEffects.live.directoryExistsInBackground(path) { exists in
                 XCTAssertTrue(Thread.isMainThread)
                 XCTAssertTrue(returned)
                 XCTAssertEqual(exists, expected)
@@ -1241,7 +1245,7 @@ final class SetupWindowControllerEffectsStub {
     var deferChromeCompletion = false
     var pendingChromeCompletion: ((Bool) -> Void)?
     var openedInChrome: [String] = []
-    var backgroundFileChecks: [(path: String, complete: (Bool) -> Void)] = []
+    var backgroundFolderChecks: [(path: String, complete: (Bool) -> Void)] = []
 
     var dependencies: SetupWindowControllerEffects {
         SetupWindowControllerEffects(
@@ -1282,8 +1286,8 @@ final class SetupWindowControllerEffectsStub {
                 if self?.deferChromeCompletion == true { self?.pendingChromeCompletion = completion }
                 else { completion(self?.chromeOpens ?? false) }
             },
-            fileExistsInBackground: { [weak self] path, complete in
-                self?.backgroundFileChecks.append((path, complete))
+            directoryExistsInBackground: { [weak self] path, complete in
+                self?.backgroundFolderChecks.append((path, complete))
             },
             chooseFolder: { [weak self] _, message, allowsCreation, completion in
                 self?.folderRequests.append((message, allowsCreation))

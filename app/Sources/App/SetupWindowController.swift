@@ -335,9 +335,10 @@ struct SetupWindowControllerEffects {
     let installExtensionCopyIfNeeded: () throws -> Void
     let openInChrome: (String, @escaping (Bool) -> Void) -> Void
     // Folder contents in iCloud or on slow storage can take time to check.
-    var fileExistsInBackground: (String, @escaping (Bool) -> Void) -> Void = { path, completion in
+    var directoryExistsInBackground: (String, @escaping (Bool) -> Void) -> Void = { path, completion in
         DispatchQueue.global(qos: .userInitiated).async {
-            let exists = FileManager.default.fileExists(atPath: path)
+            var isDirectory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
             DispatchQueue.main.async { completion(exists) }
         }
     }
@@ -809,7 +810,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         guard repositoryCheck?.folder != path else { return }
         let id = UUID()
         repositoryCheck = (path, id)
-        effects.fileExistsInBackground(path + "/pull-tab/.git") { [weak self] exists in
+        // A linked worktree keeps its .git file even after its clone moves. Git then refuses the folder.
+        effects.directoryExistsInBackground(path + "/pull-tab/.git") { [weak self] exists in
             guard let self, self.repositoryCheck?.id == id else { return }
             self.repositoryCheck = nil
             // Updating the title avoids checking terminals and tools again.
