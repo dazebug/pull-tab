@@ -564,6 +564,28 @@ final class SetupWindowControllerActionTests: XCTestCase {
         sendAction(try guideControl(.openGitHub, in: controller))
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
         XCTAssertEqual(effects.beeps, 5)
+
+        effects.deferChromeCompletion = true
+        for (action, otherPane) in [(SetupGuideAction.openChrome, SetupWindowPane.github), (.openGitHub, .slack)] {
+            if action == .openChrome {
+                UserDefaults.standard.removeObject(forKey: Settings.extensionVersionEvidenceKey)
+            } else {
+                Settings.recordExtensionVersion("test", at: Date())
+            }
+            controller.presentCurrentProblems(in: .general)
+            let previousBeeps = effects.beeps
+            sendAction(try guideControl(action, in: controller))
+            controller.presentCurrentProblems(in: otherPane)
+            try XCTUnwrap(effects.pendingChromeCompletion)(false)
+            XCTAssertEqual(effects.beeps - previousBeeps, 1, "\(action) failure with hidden guide")
+            controller.presentCurrentProblems(in: .general)
+            XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
+        }
+        let previousBeeps = effects.beeps
+        sendAction(try guideControl(.openGitHub, in: controller))
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: controller.window))
+        try XCTUnwrap(effects.pendingChromeCompletion)(false)
+        XCTAssertEqual(effects.beeps - previousBeeps, 1, "GitHub failure after window closes")
     }
 
     func testGuideRestoresWindowLevelAndStaysSilentAfterClose() throws {

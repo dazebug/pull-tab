@@ -1390,15 +1390,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             showError(localized("app.alert.extensionFolderFailed"), error)
             return
         }
-        let reportFailure: () -> Void = { [weak self, beep = effects.beep] in
-            if let self, !self.windowHasClosed, !reopenGuide || self.guidePane.model?.expanded == .chrome {
-                self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: .chrome)
-                self.refresh()
-                if self.guidePane.model?.expanded != .chrome { beep() }
-            } else {
-                beep()
-            }
-        }
+        let reportFailure = chromeFailure(for: .chrome, onlyWhenVisible: reopenGuide)
         guard effects.writeClipboard(Installer.extensionDirectory) else {
             reportFailure()
             return
@@ -1435,9 +1427,21 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func openOptionsPage() { openChromeWithAudibleFailure(Installer.optionsPageURL) }
 
+    private func chromeFailure(for step: SetupGuideStep, onlyWhenVisible: Bool = false) -> () -> Void {
+        { [weak self, beep = effects.beep] in
+            guard let self, !self.windowHasClosed else { beep(); return }
+            if !onlyWhenVisible || (!self.guidePane.isHidden && self.guidePane.model?.expanded == step) {
+                self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: step)
+                self.refresh()
+            }
+            if self.guidePane.isHidden || self.guidePane.model?.expanded != step { beep() }
+        }
+    }
+
     @objc private func openGuideGitHub() {
-        openChrome("https://github.com/") { [weak self] opened in
-            self?.guidePane.setFeedback(opened ? nil : localized("app.setup.guide.chrome.openFailed"), for: .github)
+        openChrome("https://github.com/") { [weak self, reportFailure = chromeFailure(for: .github)] opened in
+            guard opened else { reportFailure(); return }
+            self?.guidePane.setFeedback(nil, for: .github)
             self?.refresh()
         }
     }
