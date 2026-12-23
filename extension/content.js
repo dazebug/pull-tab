@@ -2307,7 +2307,7 @@ function acceptHandover() {
   document.dispatchEvent(new Event(handoverEvent));
   const raw = root.dataset.pullTabHandover;
   root.dataset.pullTabHandover = '';
-  if (!raw || raw.length > 1_000_000) return;
+  if (!raw) return;
   let state;
   try { state = JSON.parse(raw); } catch { return; }
   const kinds = Object.keys(BUTTON_KINDS);

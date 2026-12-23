@@ -3102,13 +3102,18 @@ test('handover preserves drafts on a page with no button target', () => {
   assert.equal(next.run("noteDrafts.get('other page')?.[0].text"), 'draft');
 });
 
-test('handover preserves a long unsent draft and the drafts beside it', () => {
-  const old = page();
-  old.run("noteDrafts.set('page', [{ shown: 'first', text: 'x'.repeat(4097) }, { shown: 'second', text: 'kept' }])");
+test('handover preserves a long unsent draft and the drafts beside it', async () => {
+  const old = page(() => new Promise(() => {}));
+  old.run("noteDrafts.set('page', [{ shown: 'first', text: 'x'.repeat(510000) }, { shown: 'second', text: 'y'.repeat(510000) }])");
+  void press(old.run);
   delete old.context.chrome.runtime.id;
-  const next = page(undefined, old.context.document);
-  assert.equal(next.run("noteDrafts.get('page')?.[0].text.length"), 4097);
-  assert.equal(next.run("noteDrafts.get('page')?.[1].text"), 'kept');
+  let sends = 0;
+  const next = page(async () => { sends++; return { success: true }; }, old.context.document);
+  await press(next.run);
+  assert.equal(sends, 0);
+  assert.match(next.run('failureNotice.root.textContent'), /Could not confirm/i);
+  assert.equal(next.run("noteDrafts.get('page')?.[0].text"), 'x'.repeat(510000));
+  assert.equal(next.run("noteDrafts.get('page')?.[1].text"), 'y'.repeat(510000));
 });
 
 for (const nextAction of ['close', 'body', 'caret']) {
