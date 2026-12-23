@@ -345,11 +345,11 @@ final class SetupWindowControllerActionTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         effects.deferChromeCompletion = true
         let open = try XCTUnwrap(controller.guidePane.primaryAction)
-        sendAction(open)
-        sendAction(open)
         XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("openExtensionsPage"), to: controller, from: nil))
+        sendAction(open)
+        sendAction(open)
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
-        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
+        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory, Installer.extensionDirectory])
         effects.deferChromeCompletion = false
         effects.pendingChromeCompletion?(false)
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
@@ -374,7 +374,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(window.level, .normal)
         XCTAssertEqual(effects.announcements.count, 1)
         XCTAssertTrue(effects.announcementApplications.first === NSApp)
-        XCTAssertEqual(effects.beeps, 0)
+        XCTAssertEqual(effects.beeps, 1)
         XCTAssertNil(controller.guidePane.feedback)
     }
 
@@ -442,7 +442,10 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let directory = FileManager.default.currentDirectoryPath
         controller.setupGuideCandidate = .init(path: directory, repositoryCount: 1)
         NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+        effects.chromeOpens = false
         sendAction(try XCTUnwrap(controller.guidePane.primaryAction))
+        XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
+        XCTAssertEqual(effects.beeps, 0)
         XCTAssertEqual(Settings.baseDirectory, directory)
         XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])

@@ -1,4 +1,4 @@
-import Core
+@testable import Core
 import Foundation
 import XCTest
 @testable import App
@@ -187,6 +187,33 @@ final class SetupGuidePresentationTests: XCTestCase {
         corrected?()
         XCTAssertTrue(Settings.setupGuideFinished)
         XCTAssertNil(Settings.setupGuideReopenedAt)
+    }
+
+    func testGuideWaitsForTheCurrentToolCheckBeforeUsingZoxideHistory() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        let savedAvailability = Settings.toolAvailability
+        let savedExecutables = Settings.toolExecutables
+        defer {
+            Settings.toolAvailability = savedAvailability
+            Settings.toolExecutables = savedExecutables
+        }
+        for (stored, checked) in [(true as Bool?, false), (nil, true)] {
+            Settings.setupGuideFinished = false
+            Settings.zoxideHasHistory = stored
+            let finished = expectation(forNotification: .terminalCheckoutToolsChecked, object: nil)
+            let release = DispatchSemaphore(value: 0)
+            let success = try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: Date(), baseDirectory: ""))
+            Settings.refreshToolAvailability {
+                guard release.wait(timeout: .now() + 5) == .success else { return nil }
+                return ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: checked)
+            }
+            success()
+            XCTAssertFalse(Settings.setupGuideFinished)
+            release.signal()
+            wait(for: [finished], timeout: 5)
+            XCTAssertEqual(Settings.setupGuideFinished, checked)
+        }
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {

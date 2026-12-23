@@ -40,9 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cleanUpBeforeExit(server: self?.server)
         }
         Settings.initializeSetupGuide()
+        Settings.refreshToolAvailability()
         startServer()
         Installer.autoSetup()
-        Settings.refreshToolAvailability()
         setupMainMenu()
         // The menu bar is built once, so its titles keep whatever language they were built in
         // until something rebuilds them. Registered here rather than inside

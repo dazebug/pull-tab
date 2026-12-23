@@ -407,7 +407,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var languageChange = SetupWindowGeneralLanguageChange.unchanged
     private var terminalTestResult = SetupWindowGeneralTerminalTestResult.notRun
     private var terminalTestAttempt = 0
-    private var chromeURLsInFlight: Set<String> = []
+    private var chromeCompletions: [String: [(Bool) -> Void]] = [:]
     private var guideChromeOpened = false
     var setupGuideCandidate: SetupGuidePresentation.Candidate?
     private(set) var guidePane: SetupGuidePane!
@@ -1371,10 +1371,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func openChrome(_ url: String, completion: @escaping (Bool) -> Void) {
-        guard chromeURLsInFlight.insert(url).inserted else { return }
+        chromeCompletions[url, default: []].append(completion)
+        guard chromeCompletions[url]?.count == 1 else { return }
         effects.openInChrome(url) { [weak self] opened in
-            self?.chromeURLsInFlight.remove(url)
-            completion(opened)
+            let completions = self?.chromeCompletions.removeValue(forKey: url) ?? []
+            completions.forEach { $0(opened) }
         }
     }
 
@@ -1384,16 +1385,16 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private func prepareAndOpenChrome(reopenGuide: Bool) {
         let url = "chrome://extensions"
-        guard !chromeURLsInFlight.contains(url) else { return }
         do { try effects.installExtensionCopyIfNeeded() }
         catch {
             showError(localized("app.alert.extensionFolderFailed"), error)
             return
         }
         let reportFailure: () -> Void = { [weak self, beep = effects.beep] in
-            if let self, !self.windowHasClosed, self.guidePane.model?.expanded == .chrome {
+            if let self, !self.windowHasClosed, !reopenGuide || self.guidePane.model?.expanded == .chrome {
                 self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: .chrome)
                 self.refresh()
+                if self.guidePane.model?.expanded != .chrome { beep() }
             } else {
                 beep()
             }
