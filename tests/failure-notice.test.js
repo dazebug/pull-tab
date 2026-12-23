@@ -3649,3 +3649,75 @@ for (const interruptedBy of ['viewport', 'hidden tab']) {
     assert.equal(requests, 2);
   });
 }
+
+for (const focus of ['body', 'summary close']) test(`an unseen unknown outcome off screen ignores Escape from ${focus}`, async () => {
+  const { run, context } = page(async () => ({ success: false, failure_code: 'app_reply_lost' }));
+  context.outsideViewport = true;
+  await press(run);
+  if (focus === 'summary close') run(`
+    const summaryClose = document.createElement('button');
+    summaryClose.closest = selector => selector.includes('.terminal-list-result-summary') ? summaryClose : null;
+    summaryClose.focus();
+  `);
+  let prevented = 0;
+  const escape = () => {
+    context.escape = { type: 'keydown', key: 'Escape', stopPropagation() {}, preventDefault() { prevented++; } };
+    run('document.dispatchEvent(escape)');
+  };
+  escape();
+  assert.equal(prevented, 0);
+  assert.equal(run('waitingNotices.size'), 1);
+  context.outsideViewport = false;
+  run('outcomeObserver.observe(failureNotice.root)');
+  escape();
+  assert.equal(prevented, 1);
+  assert.equal(run('waitingNotices.size'), 0);
+});
+
+test('notes of a repository button stay with their pull request', () => {
+  const old = page();
+  const { run, context } = old;
+  run("view.kind = 'repo'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view); notePopover.input.value = 'seven'; closeNotePopover()");
+  context.location.href = 'https://github.com/o/r/pull/8';
+  run('openNotePopover(view)');
+  assert.equal(run('notePopover.input.value') ?? '', '');
+  run("notePopover.input.value = 'eight'; closeNotePopover()");
+  context.location.href = 'https://github.com/o/r/pull/7';
+  run('openNotePopover(view)');
+  assert.equal(run('notePopover.input.value'), 'seven');
+  delete context.chrome.runtime.id;
+  const next = page(undefined, context.document, context.location.href);
+  next.run("view.kind = 'repo'; view.before = []; view.caret = document.createElement('button'); openNotePopover(view)");
+  assert.equal(next.run('notePopover.input.value'), 'seven');
+  next.run('closeNotePopover()');
+  next.context.location.href = 'https://github.com/o/r/pull/8';
+  next.run('openNotePopover(view)');
+  assert.equal(next.run('notePopover.input.value'), 'eight');
+});
+
+for (const list of [false, true]) {
+  test(`pressing again keeps the notice that is already there (${list ? 'cross-search list' : 'detail'})`, async () => {
+    const harness = list ? listPage() : page();
+    const { run, context, advance } = harness;
+    let requests = 0;
+    context.chrome.runtime.sendMessage = async () => {
+      requests++;
+      return { success: false, failure_code: 'app_reply_lost' };
+    };
+    const button = list ? run("createCommandButton({face:'Run',command:'echo list'},0,'pr-list')") : null;
+    const click = () => list ? button.events.click(trustedClick) : press(run);
+    await click();
+    if (list) {
+      context.location.href += '?q=other';
+      run('onUrlChange()');
+      await click();
+    }
+    const root = run('failureNotice.root');
+    advance(600);
+    await click();
+    assert.ok(run('failureNotice.root') === root);
+    advance(400);
+    await click();
+    assert.equal(requests, 2);
+  });
+}

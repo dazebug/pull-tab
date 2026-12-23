@@ -1143,7 +1143,7 @@ function revealListOutcome(view, target, keyboard) {
   const previous = [...listRuns.values()].find(run => unseenList(run) && run.listKey === listRunKey(target));
   if (!previous) return false;
   closeNotePopover({ restoreFocus: false, showPending: false });
-  showFailureNotice(undefined, unknownOutcome, keyboard, view.kind, view, () => { previous.seen = true; });
+  showFailureNotice(previous, unknownOutcome, keyboard, view.kind, view, () => { previous.seen = true; });
   return true;
 }
 
@@ -1166,8 +1166,8 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     revealUnknownOutcome(waiting, view, keyboard);
     return;
   }
-  dismissFailureNotice();
   if (revealUnknownOutcome(waiting, view, keyboard) || refuseReloadedPress(view, keyboard, popover)) return;
+  dismissFailureNotice();
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   if (waiting) waitingNotices.delete(run.identity);
@@ -1337,7 +1337,7 @@ function toggleNotePopover(view, keyboard) {
 // refused by the worker rather than sent to. Its draft is kept under that page's identity.
 function openNotePopover(view) {
   const target = pageTargetOfUrl(location.href);
-  const key = splitButtonIdentity(target, view.kind);
+  const key = JSON.stringify([target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, view.kind, null]);
   if (!noteDrafts.has(key)) noteDrafts.set(key, []);
   const drafts = noteDrafts.get(key);
   const offered = drafts.findLast(entry => !entry.sending && entry.shown === view.shown);
@@ -1960,7 +1960,7 @@ function placeFailureNotice({ discardMissing = false } = {}) {
   const { width, height } = root.getBoundingClientRect();
   const { left, top, above } = failureNoticePosition(rect, width, document.documentElement.clientWidth,
     window.scrollX, window.scrollY, height, document.documentElement.clientHeight, failureNotice.above);
-  failureNotice.above = above;
+  Object.assign(failureNotice, { anchor, above });
   root.style.left = `${left}px`;
   root.style.top = `${top}px`;
 }
@@ -2088,6 +2088,11 @@ function publishFailureNotice(notice) {
 }
 
 function showFailureNotice(identity, failure, keyboard, kind, view, seen = () => forgetSeenNotice(identity, failure)) {
+  const anchor = failureAnchor(identity, kind, view);
+  if (anchor && failureNotice?.anchor === anchor && failureNotice.identity === identity && failureNotice.failure === failure) {
+    if (keyboard) failureNotice.refocus();
+    return;
+  }
   dismissFailureNotice();
   const root = document.createElement('div');
   applyElementLanguage(root);
@@ -2100,18 +2105,20 @@ function showFailureNotice(identity, failure, keyboard, kind, view, seen = () =>
   close.setAttribute('aria-label', failureControls.close());
   close.className = 'terminal-failure-close';
   onUserClick(close, () => dismissFailureNotice(true));
-  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
-  root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.repeat && !event.isComposing) {
-      event.preventDefault();
-      dismissFailureNotice(true);
-    }
+  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => {
+    if (event.key !== 'Escape') event.stopPropagation();
+    else if (type === 'keydown') dismissFailureOnEscape(event);
   });
   root.append(icon, content, close);
   document.body.append(root);
   const active = document.activeElement;
-  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity, kind, view));
-  failureNotice = { root, identity, kind, view, failure, seen, keyboard: moveFocus };
+  const moveFocus = keyboard && (!active || active === document.body || active === anchor);
+  const refocus = () => {
+    failureNotice.keyboard = true;
+    announceFailure(announcement);
+    (settings || close).focus();
+  };
+  failureNotice = { root, identity, kind, view, failure, seen, refocus, keyboard: moveFocus };
   placeFailureNotice();
   if (isUnknown(failure)) watchOutcome(root, seen);
   else waitingNotices.delete(identity);
@@ -2170,14 +2177,19 @@ listenOnPage(window, 'resize', () => {
   updateNameTip();
   placeFailureNotice();
 });
+function dismissFailureOnEscape(event) {
+  if (!failureNotice || event.key !== 'Escape' || event.repeat || event.isComposing) return;
+  updateOutcomeVisibility(outcomeObserver.takeRecords());
+  const outcome = watchedOutcomes.get(failureNotice.root);
+  if (outcome && (document.hidden || outcome.timer === undefined)) return;
+  event.stopPropagation();
+  event.preventDefault();
+  dismissFailureNotice(true);
+}
 listenOnPage(document, 'keydown', event => {
-  if (failureNotice && event.key === 'Escape' && !event.repeat && !event.isComposing &&
-      (!document.activeElement || document.activeElement === document.body ||
-        document.activeElement.closest?.('.terminal-button-group, .terminal-note-popover, .terminal-failure-notice, .terminal-list-result-summary'))) {
-    event.stopPropagation();
-    event.preventDefault();
-    dismissFailureNotice(true);
-  }
+  const active = document.activeElement;
+  if (!active || active === document.body ||
+      active.closest?.('.terminal-button-group, .terminal-note-popover, .terminal-failure-notice, .terminal-list-result-summary')) dismissFailureOnEscape(event);
 }, true);
 
 // Periodic polling (backup) - check every second
