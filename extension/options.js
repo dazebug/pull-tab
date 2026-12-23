@@ -627,7 +627,8 @@ function prepareMigrationApply() {
   const { settings: migrated, applied } = applyMigrationPlan(draft, state.plan, state.selection);
   const plan = planMigration(migrated, state.loadedVersion);
   const informational = new Set(plan.informational.map(item => item.id));
-  const stillNeedsReview = plan.actionable.some(item => state.reviewChoices.get(item.id) !== false)
+  const unchecked = new Set(state.plan.actionable.filter(item => !state.selection.has(item.id)).map(item => item.id));
+  const stillNeedsReview = plan.actionable.some(item => !unchecked.has(item.id))
     || state.plan.actionable.some(item => state.selection.has(item.id)
       && informational.has(item.id)
       && migrated[item.storageKey].find(button => button.uid === item.id)

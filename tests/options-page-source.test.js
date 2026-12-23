@@ -681,3 +681,29 @@ test('a legacy button added after preview keeps review open unless it was unchec
   assert.equal(h.snapshot().migration.pending, false);
   assert.equal(h.snapshot().save.versionToWrite, 3);
 });
+
+test('Apply finishes a v0 review with a custom command left unchecked by default', async () => {
+  const h = optionsNavigationHarness();
+  const checkout = 'z {repo} && git fetch origin && { git checkout {branch} || cd ../{repo}-{branch_underbar}; }';
+  const custom = 'z {repo} && npm test';
+  const stored = { version: 0, buttons: [
+    { face: 'Checkout', command: checkout },
+    { face: 'Test', command: custom },
+  ] };
+  await h.load(stored);
+  await h.act({ type: 'migration-panel-toggle' });
+  const [preset, edited] = h.snapshot().buttons.pr;
+  assert.deepEqual(Array.from(h.snapshot().migration.selectedUids), [preset.uid]);
+  assert.equal(h.snapshot().migration.actionable.find(item => item.uid === edited.uid).effect, 'behavior-change');
+
+  assert.equal((await h.act({ type: 'migration-apply' })).ok, true);
+  assert.deepEqual(Array.from(h.snapshot().buttons.pr, button => button.command), [
+    checkout.replace('z {repo}', '{cd}'), custom,
+  ]);
+  assert.equal(h.snapshot().migration.pending, false, 'the unchecked custom command is already decided');
+  const saving = h.act({ type: 'save' });
+  await h.load(stored);
+  h.write();
+  assert.equal((await saving).ok, true);
+  assert.equal(h.snapshot().save.loadedVersion, 3);
+});
