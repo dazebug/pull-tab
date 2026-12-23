@@ -35,7 +35,6 @@ final class SetupGuidePresentationTests: XCTestCase {
         let f: State = .complete(.path("/repos"))
         let z: State = .complete(.zoxide)
         let c: State = .complete(.extensionContact)
-        let g: State = .complete(.commandSucceeded)
         let cases: [(String, SetupGuidePresentation, SetupGuideStep?, [State], [SetupWindowProblemCopy])] = [
             ("no terminal", .init(snapshot: .init()), .terminal, [.current, .pending, .pending, .pending], []),
             ("fresh", .init(snapshot: .init(terminalInstallations: [installed])), .folder,
@@ -52,13 +51,13 @@ final class SetupGuidePresentationTests: XCTestCase {
             ("legacy", .init(snapshot: .init(terminalInstallations: [installed]), finished: true),
              nil, [t, .pending, .pending, .pending], []),
             ("reopened without folder", .init(snapshot: .init(terminalInstallations: [installed]),
-             contact: time, success: time, finished: true, reopenedAt: time),
+             contact: time, finished: true, reopenedAt: time),
              .folder, [t, .current, .pending, .pending], []),
             ("reopened for reinstall", .init(snapshot: .init(terminalInstallations: [installed], baseDirectory: folder),
-             contact: time, success: time, finished: true, reopenedAt: time),
+             contact: time, finished: true, reopenedAt: time),
              .chrome, [t, f, .current, .pending], []),
             ("reopened and succeeded", .init(snapshot: .init(terminalInstallations: [installed], baseDirectory: folder),
-             contact: ready, success: ready, finished: true, reopenedAt: time), nil, [t, f, c, g], []),
+             contact: ready, finished: true), nil, [t, f, c, .pending], []),
             ("missing stored folder", .init(snapshot: .init(terminalInstallations: [installed],
              baseDirectory: .normalized("/removed", directoryExists: false)), zoxideHasHistory: false),
              .folder, [t, .current, .pending, .pending], []),
@@ -150,7 +149,8 @@ final class SetupGuidePresentationTests: XCTestCase {
         defer { NotificationCenter.default.removeObserver(observer) }
         let missing = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: "")
         Settings.baseDirectory = directory
-        XCTAssertNil(missing)
+        XCTAssertNotNil(missing)
+        missing?()
         XCTAssertFalse(Settings.setupGuideFinished)
 
         let ready = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory)
@@ -166,7 +166,7 @@ final class SetupGuidePresentationTests: XCTestCase {
         let reopened = SetupGuidePresentation(
             snapshot: .init(terminalInstallations: [.init(terminal: .iterm, isInstalled: true)],
                             baseDirectory: .normalized(directory, directoryExists: true)),
-            contact: reopen.addingTimeInterval(1), success: Settings.setupGuideSuccessAt,
+            contact: reopen.addingTimeInterval(1),
             finished: true, reopenedAt: reopen
         )
         XCTAssertEqual(reopened.expanded, .github)
@@ -175,7 +175,18 @@ final class SetupGuidePresentationTests: XCTestCase {
         XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
         Settings.setupGuideFinished = false
         Settings.zoxideHasHistory = true
-        XCTAssertNotNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: ""))
+        let stale = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: "")
+        Settings.zoxideHasHistory = false
+        stale?()
+        XCTAssertFalse(Settings.setupGuideFinished)
+
+        Settings.setupGuideReopenedAt = arrival
+        let corrected = Settings.prepareSetupGuideCommandSuccess(arrivedAt: reopen, baseDirectory: "")
+        XCTAssertNotNil(corrected)
+        Settings.zoxideHasHistory = true
+        corrected?()
+        XCTAssertTrue(Settings.setupGuideFinished)
+        XCTAssertNil(Settings.setupGuideReopenedAt)
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {

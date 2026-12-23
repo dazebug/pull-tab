@@ -1315,7 +1315,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         SetupGuidePresentation(
             snapshot: snapshot, pane: selectedPane, zoxideHasHistory: Settings.zoxideHasHistory,
             contact: Settings.extensionVersionEvidence?.observedAt,
-            success: Settings.setupGuideFinished ? Settings.setupGuideSuccessAt : nil,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
             chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
         )

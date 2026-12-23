@@ -159,8 +159,6 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "setupGuideFinished") }
     }
 
-    private(set) static var setupGuideSuccessAt: Date?
-
     private static let guideReopenLock = NSLock()
     private static var reopenedAt: Date?
 
@@ -175,14 +173,19 @@ enum Settings {
         } else if setupGuideFinished {
             return nil
         }
-        guard zoxideHasHistory == true || SetupGuidePresentation.folderValue(
+        let folderReady = SetupGuidePresentation.folderValue(
             directoryStatus(baseDirectory), zoxideHasHistory: nil
-        ) != nil else { return nil }
+        ) != nil
 
         return {
-            setupGuideFinished = true
+            guard folderReady || zoxideHasHistory == true else { return }
+            guideReopenLock.withLock {
+                setupGuideFinished = true
+                if let reopenedAt, arrivedAt > reopenedAt {
+                    Self.reopenedAt = nil
+                }
+            }
             DispatchQueue.main.async {
-                setupGuideSuccessAt = arrivedAt
                 NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: arrivedAt)
             }
         }

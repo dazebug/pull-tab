@@ -12,7 +12,6 @@ struct SetupGuidePresentation: Equatable {
         case path(String)
         case zoxide
         case extensionContact
-        case commandSucceeded
     }
 
     enum State: Equatable {
@@ -66,7 +65,6 @@ struct SetupGuidePresentation: Equatable {
         pane: SetupWindowPane = .general,
         zoxideHasHistory: Bool? = nil,
         contact: Date? = nil,
-        success: Date? = nil,
         finished: Bool = false,
         reopenedAt: Date? = nil,
         chromeOpened: Bool = false,
@@ -81,11 +79,11 @@ struct SetupGuidePresentation: Equatable {
             snapshot.isInstalled(snapshot.selectedTerminal) == true ? .terminal(snapshot.selectedTerminal) : nil,
             Self.folderValue(snapshot.baseDirectory, zoxideHasHistory: zoxideHasHistory),
             counts(contact) ? .extensionContact : nil,
-            counts(success) ? .commandSucceeded : nil,
+            nil,
         ]
         let steps = SetupGuideStep.allCases
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
-        let completed = reopenedAt == nil ? finished : counts(success)
+        let completed = finished && reopenedAt == nil
         let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
         expanded = card
         states = zip(steps, values).map { step, value in

@@ -193,7 +193,6 @@ final class SetupGuidePane: NSStackView {
             case .path(let path): text = path
             case .zoxide: text = localized("app.setup.guide.folder.zoxide")
             case .extensionContact: text = localized("app.setup.guide.chrome.received")
-            case .commandSucceeded: text = ""
             }
             value = [localized("app.setup.install.step.done"), text].filter { !$0.isEmpty }.joined(separator: ", ")
             let summary = NSTextField(labelWithString: text)
