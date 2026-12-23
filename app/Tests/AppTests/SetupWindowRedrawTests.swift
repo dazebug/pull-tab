@@ -223,6 +223,7 @@ final class SetupWindowRedrawTests: XCTestCase {
     }
 
     func testTheSelectedPaneEdgeAndOffsetSurviveALanguageReflow() throws {
+        Settings.terminal = .cmux
         for language in ["en", "ja", "zh-Hans", "zh-Hant"] {
             AppLocalization.tagOverrideForTesting = "ko"
             let (controller, window, scroll) = try makeScrollingController()
