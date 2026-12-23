@@ -24,7 +24,7 @@ enum Settings {
                 return Terminal(storedValue: value)
             }
             // The default detects what is installed. The order is how long each has been supported
-            // and worn in by real use. Rex is the newest integration and foreground tabs require
+            // and worn in by real use. Rex is the newest integration and foreground sessions require
             // Remote Control. cmux stable stays ahead of NIGHTLY so someone with both installed
             // defaults to the release build.
             return terminalForInstalledTerminals(

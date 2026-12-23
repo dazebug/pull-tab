@@ -43,7 +43,7 @@ public enum TerminalError: Error, CustomStringConvertible {
         case .cmuxNotReachable(let message): return "cmux not reachable: \(message)"
         case .rexNotFound: return "Rex not found. Install Rex and check that its CLI is available."
         case .rexRemoteControlOff:
-            return "Rex Remote Control is required for foreground tabs. Turn it on in Rex Settings → General"
+            return "Rex Remote Control is required for foreground sessions. Turn it on in Rex Settings → General"
                 + " → Remote Control, or choose \"Keep current screen\" under \"After pressing a button\"."
         case .rexNotReachable(let message): return "Rex not reachable: \(message)"
         case .rexRPCFailed(let message): return "Rex RPC error: \(message)"

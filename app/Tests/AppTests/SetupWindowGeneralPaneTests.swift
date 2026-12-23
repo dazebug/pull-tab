@@ -84,8 +84,9 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
                 XCTAssertFalse(pane.helpButton.isBordered)
                 let workspace = terminal.cmuxChannel != nil
                 let foreground = activation == .foreground || terminal == .warp
-                XCTAssertEqual(pane.terminalTestButton.title, workspace ? "Open test workspace" : "Open test tab")
-                let destination = workspace ? "workspace" : "terminal tab"
+                let destination = terminal == .rex ? "session" : workspace ? "workspace" : "terminal tab"
+                let testDestination = terminal == .rex ? "session" : workspace ? "workspace" : "tab"
+                XCTAssertEqual(pane.terminalTestButton.title, "Open test \(testDestination)")
                 let effect = foreground ? "and comes to the front." : "while you stay on the current screen."
                 XCTAssertEqual(pane.previewCaptionForTesting, "A new \(destination) opens \(effect)")
                 XCTAssertEqual(pane.warpHintIsHiddenForTesting, terminal != .warp)
@@ -289,6 +290,12 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
         XCTAssertEqual(
             fixture.pane.terminalTestResultTextForTesting,
             localized("app.setup.general.terminalTest.success.workspace")
+        )
+
+        fixture.pane.update(makeState(terminal: .rex, terminalTestResult: .succeeded(.rex)))
+        XCTAssertEqual(
+            fixture.pane.terminalTestResultTextForTesting,
+            "Opened a new Rex session. This test does not verify the Chrome extension or claude input."
         )
     }
 

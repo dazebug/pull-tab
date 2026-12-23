@@ -17,7 +17,7 @@ final class SetupWindowPresentationTests: XCTestCase {
             (.iterm, .newTab, 1, 3),
             (.wezterm, .newTab, 1, 3),
             (.warp, .newTab, 1, 3),
-            (.rex, .newTab, 1, 1),
+            (.rex, .newSession, 2, nil),
             (.cmux, .newWorkspace, 2, nil),
             (.cmuxNightly, .newWorkspace, 2, nil),
         ]
@@ -34,7 +34,9 @@ final class SetupWindowPresentationTests: XCTestCase {
                     ? ["cd ~/Codes/sample-repo", "git checkout fix-login"] : [], context)
                 XCTAssertEqual(previews.github.frontmostScreen, foreground ? .newTerminalSession : .existingScreen, context)
                 XCTAssertEqual(previews.github.selectedTab, githubNewTab.map { foreground ? $0 : 0 }, context)
-                if destination == .newWorkspace {
+                if terminal == .rex {
+                    XCTAssertEqual(previews.github.selectedSession, foreground ? 2 : 0, context)
+                } else if destination == .newWorkspace {
                     XCTAssertEqual(previews.github.workspaceRows, [nil, nil, 118, 115, 114], context)
                     XCTAssertEqual(previews.github.selectedWorkspace, foreground ? 4 : 0, context)
                 }
@@ -150,32 +152,38 @@ final class SetupWindowPresentationTests: XCTestCase {
         XCTAssertTrue(problems(.notRunning, terminal: .wezterm).isEmpty)
     }
 
-    func testRexGeneralPreviewUsesATabAndRespectsTheActivationChoice() {
+    func testRexGeneralPreviewUsesASessionAndRespectsTheActivationChoice() {
         let previews = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
             selectedTerminal: .rex, tabActivation: .background
         )).previews
         XCTAssertEqual(previews.general.terminal, .rex)
-        XCTAssertEqual(previews.general.destination, .newTab)
+        XCTAssertEqual(previews.general.destination, .newSession)
         XCTAssertEqual(previews.general.frontmostScreen, .existingScreen)
     }
 
     func testRexGitHubPreviewUsesItsOwnArrangement() {
         let rows = [118, 115, 114]
         for raw: String? in [nil, "pane", "tab"] {
-            let preview = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
-                selectedTerminal: .rex,
-                cmuxIdentityMode: "fixed-name",
-                cmuxFixedName: "Design",
-                cmuxArrangement: CmuxPlacementArrangement.tabPerItem.rawValue,
-                rexArrangement: raw
-            )).previews.github
+            for activation: TabActivation in [.foreground, .background] {
+                let preview = SetupWindowPresentationModel.make(from: SetupWindowSnapshot(
+                    selectedTerminal: .rex,
+                    tabActivation: activation,
+                    cmuxIdentityMode: "fixed-name",
+                    cmuxFixedName: "Design",
+                    cmuxArrangement: CmuxPlacementArrangement.tabPerItem.rawValue,
+                    rexArrangement: raw
+                )).previews.github
 
-            XCTAssertEqual(preview.rowNumbers, rows)
-            XCTAssertEqual(preview.destination, raw == "tab" ? .newTabPerRow : .panesInNewTab)
-            let expected = raw == "tab"
-                ? localized("app.setup.github.effect.nonCmux")
-                : localized("app.setup.github.effect.rex.pane")
-            XCTAssertEqual(setupWindowGitHubEffectSentence(preview.effectSentence), expected)
+                let arrangement = RexPlacementArrangement(storedValue: raw)
+                XCTAssertEqual(preview.rowNumbers, rows)
+                XCTAssertEqual(preview.destination, .rex(arrangement: arrangement))
+                XCTAssertEqual(preview.selectedSession, activation == .foreground ? 2 : 0)
+                XCTAssertEqual(preview.selectedTab, arrangement == .tab && activation == .foreground ? 2 : nil)
+                let expected = raw == "tab"
+                    ? localized("app.setup.github.effect.rex.tab")
+                    : localized("app.setup.github.effect.rex.pane")
+                XCTAssertEqual(setupWindowGitHubEffectSentence(preview.effectSentence), expected)
+            }
         }
     }
 

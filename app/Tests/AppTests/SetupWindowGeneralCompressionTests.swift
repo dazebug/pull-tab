@@ -91,7 +91,7 @@ final class SetupWindowGeneralCompressionTests: XCTestCase {
         let states: [(RexConnectionStatus, String, SetupWindowGeneralStatusTone)] = [
             (.notInstalled, "Rex not installed", .error),
             (.notRunning, "Rex unavailable", .warning),
-            (.remoteControlOff, "Remote Control required for foreground tabs", .warning),
+            (.remoteControlOff, "Remote Control required for foreground sessions", .warning),
             (.reachable, "Reachable", .success),
         ]
         for (status, text, tone) in states {

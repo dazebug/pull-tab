@@ -173,8 +173,8 @@
 "app.setup.general.status.cmux.checkFailed" = "cmux 检查失败";
 "app.setup.general.status.rex.notInstalled" = "Rex 未安装";
 "app.setup.general.status.rex.notRunning" = "无法连接 Rex";
-"app.setup.general.status.rex.remoteControlOff" = "前台标签页需要 Remote Control";
-"app.setup.problem.rex.notRunning.cause" = "打开后台标签页时，Rex 必须正在运行。打开前台标签页时，会在需要时启动 Rex。";
+"app.setup.general.status.rex.remoteControlOff" = "前台会话需要 Remote Control";
+"app.setup.problem.rex.notRunning.cause" = "打开后台会话时，Rex 必须正在运行。打开前台会话时，会在需要时启动 Rex。";
 "app.setup.problem.rex.remoteControlOff.cause" = "使用“%1$@”时，请在 Rex 设置 → General → Remote Control 中启用远程控制。“%2$@”无需此设置。";
 "app.setup.general.status.iterm.automationAllowed" = "自动化已允许";
 "app.setup.general.status.iterm.permissionDenied" = "权限被拒绝";
@@ -186,12 +186,15 @@
 "app.setup.general.status.wezterm.noPermissionNeeded" = "无需权限";
 "app.setup.general.terminalTest.title" = "打开测试标签页";
 "app.setup.general.terminalTest.workspaceTitle" = "打开测试工作区";
+"app.setup.general.terminalTest.sessionTitle" = "打开测试会话";
 "app.setup.general.terminalTest.success.workspace" = "已打开新的 cmux 工作区。此测试不会验证 Chrome 扩展程序或 claude 输入。";
+"app.setup.general.terminalTest.success.session" = "已打开新的 Rex 会话。此测试不会验证 Chrome 扩展程序或 claude 输入。";
 "app.setup.general.terminalTest.success.tab" = "已打开新的终端标签页。此测试不会验证 Chrome 扩展程序或 claude 输入。";
 "app.setup.general.tools.found" = "已找到";
 "app.setup.general.tools.notExecutable" = "已找到，但不可执行";
 "app.setup.general.tools.notFound" = "未找到";
 "app.setup.preview.general.newTab" = "新标签页";
+"app.setup.preview.general.newSession" = "新会话";
 "app.setup.preview.general.originalTab" = "原标签页";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "标签页";
@@ -204,7 +207,8 @@
 "app.setup.github.batch.workspace" = "工作区";
 "app.setup.github.effect.nonCmux" = "每项各打开一个新标签页。";
 "app.setup.github.effect.pane.new" = "打开一个新工作区，每项占一个 pane。";
-"app.setup.github.effect.rex.pane" = "打开一个新标签页，每项占一个 pane。";
+"app.setup.github.effect.rex.pane" = "打开一个新会话，每项占一个 pane。";
+"app.setup.github.effect.rex.tab" = "打开一个新会话，每项各用一个标签页。";
 "app.setup.github.effect.pane.named" = "如果“%1$@”工作区已存在，则保留原 pane，并为每项添加一个 pane。否则以该名称创建。";
 "app.setup.github.effect.tab.new" = "打开一个新工作区，每项各用一个标签页。";
 "app.setup.github.effect.tab.named" = "如果“%1$@”工作区已存在，则保留原标签页，并为每项添加一个标签页。否则以该名称创建。";
@@ -215,7 +219,9 @@
 "app.setup.preview.github.title.rows" = "从 PR 列表选中三项并运行时";
 "app.setup.preview.general.title" = "按下按钮时";
 "app.setup.preview.general.workspace.currentFront" = "打开新的工作区，当前画面保持不变。";
+"app.setup.preview.general.session.currentFront" = "打开新的会话，当前画面保持不变。";
 "app.setup.preview.general.workspace.terminalFront" = "打开新的工作区并切换过去。";
+"app.setup.preview.general.session.terminalFront" = "打开新的会话并切换过去。";
 "app.setup.preview.general.tab.currentFront" = "打开新的终端标签页，当前画面保持不变。";
 "app.setup.preview.general.tab.terminalFront" = "打开新的终端标签页并切换到该标签页。";
 "app.setup.severity.success" = "已连接";

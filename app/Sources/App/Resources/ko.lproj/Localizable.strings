@@ -173,8 +173,8 @@
 "app.setup.general.status.cmux.checkFailed" = "cmux 확인 실패";
 "app.setup.general.status.rex.notInstalled" = "Rex 미설치";
 "app.setup.general.status.rex.notRunning" = "Rex에 연결할 수 없음";
-"app.setup.general.status.rex.remoteControlOff" = "앞에 표시할 탭에는 Remote Control 필요";
-"app.setup.problem.rex.notRunning.cause" = "백그라운드 탭을 열려면 Rex가 실행 중이어야 합니다. 앞에 표시할 탭을 요청하면 필요할 때 Rex를 엽니다.";
+"app.setup.general.status.rex.remoteControlOff" = "앞에 표시할 세션에는 Remote Control 필요";
+"app.setup.problem.rex.notRunning.cause" = "백그라운드 세션을 열려면 Rex가 실행 중이어야 합니다. 앞에 표시할 세션을 요청하면 필요할 때 Rex를 엽니다.";
 "app.setup.problem.rex.remoteControlOff.cause" = "‘%1$@’을 사용하려면 Rex 설정 → General → Remote Control을 켜세요. ‘%2$@’는 이 설정 없이 동작합니다.";
 "app.setup.general.status.iterm.automationAllowed" = "자동화 허용됨";
 "app.setup.general.status.iterm.permissionDenied" = "권한 거부";
@@ -186,12 +186,15 @@
 "app.setup.general.status.wezterm.noPermissionNeeded" = "권한 필요 없음";
 "app.setup.general.terminalTest.title" = "테스트 탭 열기";
 "app.setup.general.terminalTest.workspaceTitle" = "테스트 workspace 열기";
+"app.setup.general.terminalTest.sessionTitle" = "테스트 세션 열기";
 "app.setup.general.terminalTest.success.workspace" = "새 cmux workspace를 열었습니다. 이 테스트는 Chrome 확장이나 claude 입력을 확인하지 않습니다.";
+"app.setup.general.terminalTest.success.session" = "새 Rex 세션을 열었습니다. 이 테스트는 Chrome 확장이나 claude 입력을 확인하지 않습니다.";
 "app.setup.general.terminalTest.success.tab" = "새 터미널 탭을 열었습니다. 이 테스트는 Chrome 확장이나 claude 입력을 확인하지 않습니다.";
 "app.setup.general.tools.found" = "찾음";
 "app.setup.general.tools.notExecutable" = "찾았지만 실행 파일이 아님";
 "app.setup.general.tools.notFound" = "찾지 못함";
 "app.setup.preview.general.newTab" = "새 탭";
+"app.setup.preview.general.newSession" = "새 세션";
 "app.setup.preview.general.originalTab" = "원래 탭";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "탭";
@@ -204,7 +207,8 @@
 "app.setup.github.batch.workspace" = "workspace";
 "app.setup.github.effect.nonCmux" = "하나에 새 탭 하나씩 엽니다.";
 "app.setup.github.effect.pane.new" = "새 workspace를 열고 하나에 pane 하나씩 나눕니다.";
-"app.setup.github.effect.rex.pane" = "새 탭 하나를 열고 하나에 pane 하나씩 나눕니다.";
+"app.setup.github.effect.rex.pane" = "새 세션을 열고 하나에 pane 하나씩 나눕니다.";
+"app.setup.github.effect.rex.tab" = "새 세션을 열고 하나에 탭 하나씩 엽니다.";
 "app.setup.github.effect.pane.named" = "「%1$@」 workspace가 있으면 원래 pane은 두고 하나에 pane 하나씩 더합니다. 없으면 그 이름으로 만듭니다.";
 "app.setup.github.effect.tab.new" = "새 workspace를 열고 하나에 탭 하나씩 엽니다.";
 "app.setup.github.effect.tab.named" = "「%1$@」 workspace가 있으면 원래 탭은 두고 하나에 탭 하나씩 더합니다. 없으면 그 이름으로 만듭니다.";
@@ -215,7 +219,9 @@
 "app.setup.preview.github.title.rows" = "PR 목록에서 세 개를 골라 실행하면";
 "app.setup.preview.general.title" = "버튼을 누르면";
 "app.setup.preview.general.workspace.currentFront" = "새 workspace가 열리고 지금 화면은 그대로입니다.";
+"app.setup.preview.general.session.currentFront" = "새 세션이 열리고 지금 화면은 그대로입니다.";
 "app.setup.preview.general.workspace.terminalFront" = "새 workspace가 열리고 그 workspace로 이동합니다.";
+"app.setup.preview.general.session.terminalFront" = "새 세션이 열리고 그 세션으로 이동합니다.";
 "app.setup.preview.general.tab.currentFront" = "새 터미널 탭이 열리고 지금 화면은 그대로입니다.";
 "app.setup.preview.general.tab.terminalFront" = "새 터미널 탭이 열리고 그 탭으로 이동합니다.";
 "app.setup.severity.success" = "연결됨";

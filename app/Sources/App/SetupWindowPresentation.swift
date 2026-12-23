@@ -238,6 +238,7 @@ enum SetupWindowBaseDirectoryNotice: Equatable {
 enum SetupWindowPreviewDestination: Equatable {
     case newTab
     case newWorkspace
+    case newSession
 }
 
 enum SetupWindowFrontmostScreen: Equatable {
@@ -252,7 +253,7 @@ struct SetupWindowGeneralPreview: Equatable {
     let effectSentence: SetupWindowEffectSentence
     var selectedRow: Int {
         guard frontmostScreen == .newTerminalSession else { return 0 }
-        return destination == .newWorkspace ? 2 : 1
+        return destination == .newTab ? 1 : 2
     }
 
     var visibleCommands: [String] {
@@ -267,7 +268,7 @@ enum SetupWindowWorkspacePreviewIdentity: Equatable {
 
 enum SetupWindowGitHubPreviewDestination: Equatable {
     case newTabPerRow
-    case panesInNewTab
+    case rex(arrangement: RexPlacementArrangement)
     case cmux(
         arrangement: CmuxPlacementArrangement,
         identity: SetupWindowWorkspacePreviewIdentity,
@@ -286,12 +287,14 @@ struct SetupWindowGitHubPreview: Equatable {
         switch destination {
         case .newTabPerRow:
             return frontmostScreen == .existingScreen ? 0 : rowNumbers.count
-        case .panesInNewTab:
-            return frontmostScreen == .existingScreen ? 0 : 1
+        case .rex(let arrangement):
+            return frontmostScreen == .newTerminalSession && arrangement == .tab ? rowNumbers.count - 1 : nil
         case .cmux:
             return nil
         }
     }
+
+    var selectedSession: Int { frontmostScreen == .existingScreen ? 0 : 2 }
 
     var workspaceRows: [Int?] { [nil, nil] + rowNumbers.map(Optional.some) }
 
@@ -307,7 +310,7 @@ enum SetupWindowEffectSentence: Equatable {
         frontmostScreen: SetupWindowFrontmostScreen
     )
     case githubRowsOpenNewTabs(rowNumbers: [Int])
-    case githubRowsOpenPanesInNewTab(rowNumbers: [Int])
+    case githubRexBatch(arrangement: RexPlacementArrangement)
     case githubCmuxBatch(
         rowNumbers: [Int],
         arrangement: CmuxPlacementArrangement,
@@ -507,7 +510,8 @@ enum SetupWindowPresentationModel {
 
     private static func previewModels(from snapshot: SetupWindowSnapshot) -> SetupWindowPreviewModels {
         let destination: SetupWindowPreviewDestination =
-            snapshot.selectedTerminal.cmuxChannel == nil ? .newTab : .newWorkspace
+            snapshot.selectedTerminal == .rex ? .newSession
+                : snapshot.selectedTerminal.cmuxChannel == nil ? .newTab : .newWorkspace
         let frontmost: SetupWindowFrontmostScreen =
             snapshot.selectedTerminal == .warp || snapshot.tabActivation == .foreground
                 ? .newTerminalSession
@@ -525,13 +529,13 @@ enum SetupWindowPresentationModel {
 
         let rowNumbers = [118, 115, 114]
         let github: SetupWindowGitHubPreview
-        if snapshot.selectedTerminal == .rex,
-           RexPlacementArrangement(storedValue: snapshot.rexArrangement) == .pane {
+        if snapshot.selectedTerminal == .rex {
+            let arrangement = RexPlacementArrangement(storedValue: snapshot.rexArrangement)
             github = SetupWindowGitHubPreview(
                 terminal: .rex,
                 rowNumbers: rowNumbers,
-                destination: .panesInNewTab,
-                effectSentence: .githubRowsOpenPanesInNewTab(rowNumbers: rowNumbers),
+                destination: .rex(arrangement: arrangement),
+                effectSentence: .githubRexBatch(arrangement: arrangement),
                 frontmostScreen: frontmost
             )
         } else if snapshot.selectedTerminal.cmuxChannel == nil {

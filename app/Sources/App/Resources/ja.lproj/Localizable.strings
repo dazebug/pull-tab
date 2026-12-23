@@ -173,8 +173,8 @@
 "app.setup.general.status.cmux.checkFailed" = "cmux の確認失敗";
 "app.setup.general.status.rex.notInstalled" = "Rex 未インストール";
 "app.setup.general.status.rex.notRunning" = "Rex に接続できません";
-"app.setup.general.status.rex.remoteControlOff" = "前面に表示するタブには Remote Control が必要";
-"app.setup.problem.rex.notRunning.cause" = "バックグラウンドでタブを開くには Rex の起動が必要です。前面に表示するタブの場合は、必要に応じて Rex を起動します。";
+"app.setup.general.status.rex.remoteControlOff" = "前面に表示するセッションには Remote Control が必要";
+"app.setup.problem.rex.notRunning.cause" = "バックグラウンドでセッションを開くには Rex の起動が必要です。前面に表示するセッションの場合は、必要に応じて Rex を起動します。";
 "app.setup.problem.rex.remoteControlOff.cause" = "「%1$@」を使うには、Rex の設定 → General → Remote Control をオンにしてください。「%2$@」ではこの設定は不要です。";
 "app.setup.general.status.iterm.automationAllowed" = "オートメーション許可済み";
 "app.setup.general.status.iterm.permissionDenied" = "権限が拒否されました";
@@ -186,12 +186,15 @@
 "app.setup.general.status.wezterm.noPermissionNeeded" = "権限不要";
 "app.setup.general.terminalTest.title" = "テストタブを開く";
 "app.setup.general.terminalTest.workspaceTitle" = "テストワークスペースを開く";
+"app.setup.general.terminalTest.sessionTitle" = "テストセッションを開く";
 "app.setup.general.terminalTest.success.workspace" = "新しい cmux ワークスペースを開きました。このテストでは Chrome 拡張機能や claude 入力を確認しません。";
+"app.setup.general.terminalTest.success.session" = "新しい Rex セッションを開きました。このテストでは Chrome 拡張機能や claude 入力を確認しません。";
 "app.setup.general.terminalTest.success.tab" = "新しいターミナルタブを開きました。このテストでは Chrome 拡張機能や claude 入力を確認しません。";
 "app.setup.general.tools.found" = "見つかりました";
 "app.setup.general.tools.notExecutable" = "見つかりましたが実行できません";
 "app.setup.general.tools.notFound" = "見つかりません";
 "app.setup.preview.general.newTab" = "新しいタブ";
+"app.setup.preview.general.newSession" = "新しいセッション";
 "app.setup.preview.general.originalTab" = "元のタブ";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "タブ";
@@ -204,7 +207,8 @@
 "app.setup.github.batch.workspace" = "ワークスペース";
 "app.setup.github.effect.nonCmux" = "項目ごとに新しいタブを開きます。";
 "app.setup.github.effect.pane.new" = "新しいワークスペースを開き、項目ごとに pane を分けます。";
-"app.setup.github.effect.rex.pane" = "新しいタブを 1 つ開き、項目ごとに pane を分けます。";
+"app.setup.github.effect.rex.pane" = "新しいセッションを開き、項目ごとに pane を分けます。";
+"app.setup.github.effect.rex.tab" = "新しいセッションを開き、項目ごとにタブを開きます。";
 "app.setup.github.effect.pane.named" = "「%1$@」ワークスペースがあれば、元の pane を残して項目ごとに pane を追加します。なければその名前で作成します。";
 "app.setup.github.effect.tab.new" = "新しいワークスペースを開き、項目ごとにタブを開きます。";
 "app.setup.github.effect.tab.named" = "「%1$@」ワークスペースがあれば、元のタブを残して項目ごとにタブを追加します。なければその名前で作成します。";
@@ -215,7 +219,9 @@
 "app.setup.preview.github.title.rows" = "PR 一覧から 3 件選んで実行すると";
 "app.setup.preview.general.title" = "ボタンを押すと";
 "app.setup.preview.general.workspace.currentFront" = "現在の画面を保ったまま、新しいワークスペースが開きます。";
+"app.setup.preview.general.session.currentFront" = "現在の画面を保ったまま、新しいセッションが開きます。";
 "app.setup.preview.general.workspace.terminalFront" = "新しいワークスペースが開き、そのワークスペースに切り替わります。";
+"app.setup.preview.general.session.terminalFront" = "新しいセッションが開き、そのセッションに切り替わります。";
 "app.setup.preview.general.tab.currentFront" = "現在の画面を保ったまま、新しいターミナルタブが開きます。";
 "app.setup.preview.general.tab.terminalFront" = "新しいターミナルタブが開き、そのタブに切り替わります。";
 "app.setup.severity.success" = "接続済み";

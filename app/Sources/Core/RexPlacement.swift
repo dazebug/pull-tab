@@ -13,14 +13,8 @@ public enum RexPlacementArrangement: String {
     }
 }
 
-/// Twenty-five panes is the largest split measured on Rex (docs/context/rex-integration.md). The
-/// batch limit is 25 as well, so a longer request is refused on either path and this bound decides
-/// nothing today; if that limit grows, it keeps a pane count nobody measured on the per-row path.
-public let rexPaneItemLimit = 25
-
-public func shouldRunRexPaneBatch(arrangement: RexPlacementArrangement, itemCount: Int) -> Bool {
-    arrangement == .pane && (1...rexPaneItemLimit).contains(itemCount)
-}
+/// Rex session creation was measured with up to 25 panes in one tab and 25 separate tabs.
+public let rexBatchItemLimit = 25
 
 func rexPaneLayout(itemCount: Int) -> [String: Any] {
     precondition(itemCount > 0)
@@ -44,8 +38,8 @@ func rexPaneLayout(itemCount: Int) -> [String: Any] {
 
 /// Returns one result per command, in order. A failure before the first send (the deadline,
 /// creation, an unusable block list) becomes every row's result; from then on each row fails alone.
-public func runRexPaneBatch(
-    _ commands: [String], activation: TabActivation, deadlineExceeded: () -> Bool
+public func runRexBatch(
+    _ commands: [String], arrangement: RexPlacementArrangement, activation: TabActivation, deadlineExceeded: () -> Bool
 ) -> [Result<TerminalSessionHandle, Error>] {
     guard !commands.isEmpty else { return [] }
     do {
@@ -56,15 +50,15 @@ public func runRexPaneBatch(
     guard let cliPath = findRexCLI() else {
         return Array(repeating: .failure(CommandNotSent(TerminalError.rexNotFound)), count: commands.count)
     }
-    return runRexPaneBatch(
-        commands, activation: activation, rpc: RexRPC(cliPath: cliPath), open: runRexAppOpen,
+    return runRexBatch(
+        commands, arrangement: arrangement, activation: activation, rpc: RexRPC(cliPath: cliPath), open: runRexAppOpen,
         now: { ProcessInfo.processInfo.systemUptime }, sleep: Thread.sleep(forTimeInterval:),
         deadlineExceeded: deadlineExceeded
     )
 }
 
-func runRexPaneBatch(
-    _ commands: [String], activation: TabActivation, rpc: RexRPC,
+func runRexBatch(
+    _ commands: [String], arrangement: RexPlacementArrangement, activation: TabActivation, rpc: RexRPC,
     open: (String, [String]) throws -> Void,
     now: () -> TimeInterval, sleep: (TimeInterval) -> Void,
     deadlineExceeded: () -> Bool
@@ -72,26 +66,31 @@ func runRexPaneBatch(
     guard !commands.isEmpty else { return [] }
     do {
         try checkRexBatchDeadline(deadlineExceeded)
-        guard shouldRunRexPaneBatch(arrangement: .pane, itemCount: commands.count) else {
-            throw CommandError.badRequest("Rex pane placement supports at most \(rexPaneItemLimit) items")
+        guard commands.count <= rexBatchItemLimit else {
+            throw CommandError.badRequest("Rex grouped placement supports at most \(rexBatchItemLimit) items")
         }
 
-        let target = try prepareRexWindow(
-            layout: rexPaneLayout(itemCount: commands.count), activation: activation, rpc: rpc,
-            open: open, now: now, sleep: sleep,
-            deadlineExceeded: deadlineExceeded, reportInvalidCreatedWindow: true
+        let blockCounts = arrangement == .pane ? [commands.count] : Array(repeating: 1, count: commands.count)
+        let target = try prepareRexSession(
+            blockCounts: blockCounts, activation: activation, rpc: rpc,
+            open: open, now: now, sleep: sleep, deadlineExceeded: deadlineExceeded
         )
-        let blockIDs = try rexPaneBlockIDs(
-            target.window.blockIDs, count: commands.count, sessionID: target.sessionID
-        )
+        let blockIDs = target.windows.flatMap(\.blockIDs)
 
-        return zip(commands, blockIDs).map { command, blockID in
+        func sendRow(_ index: Int) -> Result<TerminalSessionHandle, Error> {
             Result {
                 try sendRexCommand(
-                    command, sessionID: target.sessionID, blockID: blockID, rpc: rpc,
+                    commands[index], sessionID: target.sessionID, blockID: blockIDs[index], rpc: rpc,
                     now: now, sleep: sleep, deadlineExceeded: deadlineExceeded
                 )
             }
+        }
+        let frontIndex = arrangement == .pane ? 0 : commands.count - 1
+        // Write the front command before showing the session so typing cannot land ahead of it.
+        let frontResult = sendRow(frontIndex)
+        showRexSession(target, activation: activation, rpc: rpc, open: open, deadlineExceeded: deadlineExceeded)
+        return commands.indices.map { index in
+            index == frontIndex ? frontResult : sendRow(index)
         }
     } catch {
         return Array(repeating: .failure(CommandNotSent(error)), count: commands.count)
@@ -102,25 +101,4 @@ func checkRexBatchDeadline(_ deadlineExceeded: () -> Bool) throws {
     if deadlineExceeded() {
         throw unsentBatchDeadline()
     }
-}
-
-/// Do not drop or reorder entries: position is the only link between a row and its pane, and a
-/// shifted list would type commands into the wrong panes. Anything but `count` distinct, valid IDs
-/// fails the batch.
-private func rexPaneBlockIDs(_ ids: [String?], count: Int, sessionID: String) throws -> [String] {
-    let error = TerminalError.rexRPCFailed(
-        "The Rex tab was left open because the creation response did not identify \(count) distinct, valid blocks."
-    )
-    guard ids.count == count else { throw error }
-
-    var blocks: [String] = []
-    var seen: Set<String> = []
-    for id in ids {
-        guard let id, (try? rexBlockArguments(.write, sessionID: sessionID, blockID: id)) != nil,
-              seen.insert(id).inserted else {
-            throw error
-        }
-        blocks.append(id)
-    }
-    return blocks
 }
