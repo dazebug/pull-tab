@@ -71,7 +71,7 @@ struct SetupGuidePresentation: Equatable {
         finished: Bool = false,
         reopenedAt: Date? = nil,
         chromeOpened: Bool = false,
-        candidate: Candidate? = nil, containsOwnRepository: (String) -> Bool = { _ in false }
+        candidate: Candidate? = nil, ownRepositoryFolder: String? = nil
     ) {
         func counts(_ observation: Date?) -> Bool {
             guard let observation else { return false }
@@ -89,11 +89,10 @@ struct SetupGuidePresentation: Equatable {
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
         let completed = finished && reopenedAt == nil
         let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
-        // Looking inside a folder can wait for downloads or slow storage, so ask only when the step needs it.
         if card == .github, case .path(let path)? = folder {
-            self.opensOwnRepository = containsOwnRepository(path)
+            opensOwnRepository = path == ownRepositoryFolder
         } else {
-            self.opensOwnRepository = false
+            opensOwnRepository = false
         }
         expanded = card
         states = zip(steps, values).map { step, value in

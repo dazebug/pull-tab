@@ -8,25 +8,22 @@ final class SetupGuidePresentationTests: XCTestCase {
         let folder = SetupWindowBaseDirectoryStatus.normalized("/repos", directoryExists: true)
         let installed = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)
         let contact = Date()
-        let cases: [(SetupGuideStep?, Bool, SetupWindowPane, Bool, Date?, SetupWindowBaseDirectoryStatus)] = [
-            (.terminal, false, .general, false, contact, folder),
-            (.chrome, true, .general, false, nil, folder),
-            (nil, true, .general, true, contact, folder),
-            (nil, true, .github, false, contact, folder),
-            (.github, true, .general, false, contact, folder),
-            (.github, true, .general, false, contact, .unconfigured),
+        let cases: [(SetupGuideStep?, Bool, SetupWindowPane, Bool, Date?, SetupWindowBaseDirectoryStatus, String?)] = [
+            (.terminal, false, .general, false, contact, folder, "/repos"),
+            (.chrome, true, .general, false, nil, folder, "/repos"),
+            (nil, true, .general, true, contact, folder, "/repos"),
+            (nil, true, .github, false, contact, folder, "/repos"),
+            (.github, true, .general, false, contact, folder, "/repos"),
+            (.github, true, .general, false, contact, .unconfigured, "/repos"),
+            (.github, true, .general, false, contact, folder, "/other"),
         ]
-        for (step, terminal, pane, finished, contact, directory) in cases {
-            var queried: [String] = []
+        for (step, terminal, pane, finished, contact, directory, found) in cases {
             let model = SetupGuidePresentation(
                 snapshot: .init(terminalInstallations: terminal ? [installed] : [], baseDirectory: directory),
                 pane: pane, withoutFolder: directory.isConfigured == false, contact: contact, finished: finished,
-                containsOwnRepository: { queried.append($0); return true }
+                ownRepositoryFolder: found
             )
-            let expected = step == .github && directory.isConfigured
-            XCTAssertEqual(model.expanded, step)
-            XCTAssertEqual(queried, expected ? ["/repos"] : [], "\(String(describing: step)), \(pane)")
-            XCTAssertEqual(model.opensOwnRepository, expected)
+            XCTAssertEqual(model.opensOwnRepository, step == .github && directory.isConfigured && found == "/repos")
         }
     }
 

@@ -334,6 +334,13 @@ struct SetupWindowControllerEffects {
     let terminate: () -> Void
     let installExtensionCopyIfNeeded: () throws -> Void
     let openInChrome: (String, @escaping (Bool) -> Void) -> Void
+    // Folder contents in iCloud or on slow storage can take time to check.
+    var fileExistsInBackground: (String, @escaping (Bool) -> Void) -> Void = { path, completion in
+        DispatchQueue.global(qos: .utility).async {
+            let exists = FileManager.default.fileExists(atPath: path)
+            DispatchQueue.main.async { completion(exists) }
+        }
+    }
     var chooseFolder: (NSWindow?, String?, Bool, @escaping (String) -> Void) -> Void = { window, message, allowsCreation, completion in
         let panel = makeSetupFolderPanel(message: message, allowsCreation: allowsCreation)
         let finish: (NSApplication.ModalResponse) -> Void = { response in
@@ -423,6 +430,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var effects = SetupWindowControllerEffects.live
     private var isRebuildingForLanguageChange = false
     private var hasCenteredMeasuredWindow = false
+    private var ownRepositoryFolder: String?
+    private var repositoryCheck: (folder: String, id: UUID)?
     private var windowHasClosed = false
     private var manifestStatusProvider: (() -> SetupWindowManifestStatus)?
     private var extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)?
@@ -786,6 +795,30 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         slackPane.update(slackState, revealInstruction: slackRecoveryByOrder.values.contains(.instruction))
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
+        if !windowHasClosed {
+            checkOwnRepository(in: guide.isVisible
+                ? SetupGuidePresentation.folderValue(environment.snapshot.baseDirectory, withoutFolder: false)
+                : nil)
+        }
+    }
+
+    private func checkOwnRepository(in folder: SetupGuidePresentation.Value?) {
+        guard case .path(let path)? = folder else {
+            repositoryCheck = nil
+            return
+        }
+        guard repositoryCheck?.folder != path else { return }
+        let id = UUID()
+        repositoryCheck = (path, id)
+        effects.fileExistsInBackground(path + "/pull-tab/.git") { [weak self] exists in
+            guard let self, self.repositoryCheck?.id == id else { return }
+            // Keep this check pending through the redraw so its answer does not start another check.
+            defer { if self.repositoryCheck?.id == id { self.repositoryCheck = nil } }
+            let found = exists ? path : nil
+            guard self.ownRepositoryFolder != found else { return }
+            self.ownRepositoryFolder = found
+            if !self.windowHasClosed { self.refresh() }
+        }
     }
 
     private func makeGeneralState(_ environment: SetupWindowEnvironment) -> SetupWindowGeneralPaneState {
@@ -1329,7 +1362,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
             chromeOpened: guideChromeOpened, candidate: setupGuideCandidate,
-            containsOwnRepository: { FileManager.default.fileExists(atPath: $0 + "/pull-tab/.git") }
+            ownRepositoryFolder: ownRepositoryFolder
         )
     }
 
