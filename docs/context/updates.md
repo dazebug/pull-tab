@@ -10,7 +10,7 @@
 
 Replacing the app used to end it at once, in the middle of a list run, a reply, or input still being typed into claude. The page then reported an unknown outcome for commands that would have finished. On `SIGTERM` the app now refuses new work as proven unsent and leaves after its last reply and delivery. The installer stages the new bundle, waits, and swaps with two renames, so the install path is empty only between them. A second wait follows the swap because a button pressed in between can make Chrome's relay start the app again.
 
-The wait ends after five minutes. Without a limit a stuck app could never be replaced, and reinstalling is the usual way out of a stuck app. When the first wait expires, the installed app has not been replaced.
+The wait ends after five minutes. Without a limit a stuck app could never be replaced, and reinstalling is the usual way out of a stuck app. When the first wait expires, the installed app has not been replaced. When the second one expires, the new app is in place but has not been opened.
 
 An app from before this change has no such handling, so the update away from it still ends running work at once. `uninstall.sh` sends `KILL` because removal must not wait.
 
@@ -26,7 +26,7 @@ An app from before this change has no such handling, so the update away from it 
 
 Installing the app replaces the extension's files, but Chrome keeps running the copy it loaded until someone clicks ↻. `version` stays the same across builds, so the build adds a `version_name` that contains a hash of the extension's files. The worker sends it with every run, and in a `hello` when Chrome installs or updates it. The settings window warns when the last version it saw differs from the one it ships. A copy loaded from the repository has no `version_name` and reports `unknown`, which never warns, because its files change without a build.
 
-`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that.
+`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that. The app records it even while it is finishing its work, so a ↻ during an update counts.
 
 **Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
 
