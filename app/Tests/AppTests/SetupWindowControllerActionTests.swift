@@ -910,7 +910,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertTrue(effects.copiedPaths.isEmpty)
     }
 
-    func testGuideRepositoryButtonUsesTheLatestFolderAnswer() throws {
+    func testGuideRepositoryAnswerUpdatesOnlyTheButton() throws {
         let restore = SetupWindowTestSupport.seedGuide(.github)
         defer { restore() }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -922,46 +922,72 @@ final class SetupWindowControllerActionTests: XCTestCase {
 
         Settings.baseDirectory = root.path
         let effects = SetupWindowControllerEffectsStub()
-        let controller = guideController(effects)
+        var statusReads = 0
+        let controller = guideController(effects, extensionStatus: { statusReads += 1; return .present })
         func press(_ title: String, url: String) throws {
             let button = try XCTUnwrap(controller.guidePane.primaryAction)
             XCTAssertEqual(button.title, title)
             sendAction(button)
             XCTAssertEqual(effects.openedInChrome.last, url)
         }
-        try press(localized("app.setup.guide.github.open"), url: "https://github.com/")
+        let genericTitle = localized("app.setup.guide.github.open")
+        try press(genericTitle, url: "https://github.com/")
+        controller.presentCurrentProblems(in: .github)
+        controller.presentCurrentProblems(in: .general)
         controller.refreshForTesting()
         XCTAssertEqual(effects.backgroundFileChecks.map(\.path), [clone.path])
+
         let first = try XCTUnwrap(effects.backgroundFileChecks.first)
+        let button = try XCTUnwrap(controller.guidePane.primaryAction)
+        let readsBeforeAnswer = statusReads
         first.complete(true)
-        first.complete(true)
+        XCTAssertTrue(controller.guidePane.primaryAction === button)
+        XCTAssertEqual(statusReads, readsBeforeAnswer)
         XCTAssertEqual(effects.backgroundFileChecks.count, 1)
         try press(localized("app.setup.guide.github.openRepository", "dazebug/pull-tab"),
                   url: "https://github.com/dazebug/pull-tab")
-        let pending = try XCTUnwrap(effects.backgroundFileChecks.dropFirst().first)
+
+        controller.refreshForTesting()
+        XCTAssertEqual(effects.backgroundFileChecks.count, 2)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+        effects.backgroundFileChecks[1].complete(false)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+
+        controller.refreshForTesting()
+        let pending = try XCTUnwrap(effects.backgroundFileChecks.last)
         effects.folderChoice = other.path
         sendAction(try guideControl(.changeFolder, in: controller))
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
         pending.complete(true)
-        try press(localized("app.setup.guide.github.open"), url: "https://github.com/")
+        try press(genericTitle, url: "https://github.com/")
         XCTAssertEqual(effects.backgroundFileChecks.map(\.path), [
-            clone.path, clone.path, other.appendingPathComponent("pull-tab/.git").path,
+            clone.path, clone.path, clone.path, other.appendingPathComponent("pull-tab/.git").path,
         ])
-        try XCTUnwrap(effects.backgroundFileChecks.last).complete(true)
-        pending.complete(true)
-        XCTAssertEqual(controller.guidePane.model?.opensOwnRepository, true)
         Settings.baseDirectory = ""
         controller.presentCurrentProblems(in: .general)
         sendAction(try guideControl(.skipFolder, in: controller))
-        try press(localized("app.setup.guide.github.open"), url: "https://github.com/")
+        XCTAssertEqual(effects.backgroundFileChecks.count, 4)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
     }
 
-    func testGuideChecksFolderOnceAndStoresTheAnswerWhileClosed() throws {
+    func testGuideChecksOnlyAtStepFourAndDiscardsPendingAnswerOnClose() throws {
+        for step in [SetupGuideStep.terminal, .chrome] {
+            let restore = SetupWindowTestSupport.seedGuide(step)
+            defer { restore() }
+            Settings.baseDirectory = FileManager.default.currentDirectoryPath
+            let effects = SetupWindowControllerEffectsStub()
+            let controller = guideController(effects)
+            XCTAssertEqual(controller.guidePane.model?.expanded, step)
+            XCTAssertTrue(effects.backgroundFileChecks.isEmpty)
+        }
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }
         Settings.recordExtensionVersion("test", at: Date())
         let effects = SetupWindowControllerEffectsStub()
         effects.folderChoice = FileManager.default.currentDirectoryPath
         let controller = guideController(effects)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .folder)
+        XCTAssertTrue(effects.backgroundFileChecks.isEmpty)
         sendAction(try guideControl(.chooseFolder, in: controller))
         XCTAssertEqual(controller.guidePane.model?.expanded, .github)
         XCTAssertEqual(effects.backgroundFileChecks.count, 1)
@@ -972,9 +998,10 @@ final class SetupWindowControllerActionTests: XCTestCase {
         controller.refreshForTesting()
         try XCTUnwrap(effects.backgroundFileChecks.first).complete(true)
         XCTAssertEqual(effects.backgroundFileChecks.count, 1)
-        XCTAssertEqual(controller.guidePane.model?.opensOwnRepository, false)
+        XCTAssertEqual(controller.guidePane.opensOwnRepository, false)
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: window))
-        XCTAssertEqual(controller.guidePane.model?.opensOwnRepository, true)
+        XCTAssertFalse(controller.guidePane.opensOwnRepository)
+        XCTAssertEqual(effects.backgroundFileChecks.count, 2)
     }
 
     func testBackgroundFileCheckAnswersAsynchronouslyOnMain() throws {
@@ -995,10 +1022,13 @@ final class SetupWindowControllerActionTests: XCTestCase {
         }
     }
 
-    private func guideController(_ effects: SetupWindowControllerEffectsStub) -> SetupWindowController {
+    private func guideController(
+        _ effects: SetupWindowControllerEffectsStub,
+        extensionStatus: @escaping () -> SetupWindowExtensionFolderStatus = { .present }
+    ) -> SetupWindowController {
         SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
             slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: extensionStatus,
             effects: effects.dependencies
         ))
     }

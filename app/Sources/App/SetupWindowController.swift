@@ -430,7 +430,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var effects = SetupWindowControllerEffects.live
     private var isRebuildingForLanguageChange = false
     private var hasCenteredMeasuredWindow = false
-    private var ownRepositoryFolder: String?
     private var repositoryCheck: (folder: String, id: UUID)?
     private var windowHasClosed = false
     private var manifestStatusProvider: (() -> SetupWindowManifestStatus)?
@@ -675,6 +674,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     func windowWillClose(_ notification: Notification) {
         if isRecordingHotKey { endHotKeyRecording() }
         windowHasClosed = true
+        repositoryCheck = nil
         guideChromeFallback = false
         stopObservingScreenParameters()
         rootStack?.suspendDeferredWindowUpdates()
@@ -767,6 +767,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         }
         let presentation = environment.presentation
         let guide = setupGuide(environment.snapshot)
+        checkOwnRepository(for: guide, in: environment.snapshot.baseDirectory)
         let previousStep = guidePane.model?.expanded
         slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues(slackRecovery(for:))
         sharedPanel.update(
@@ -795,15 +796,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         slackPane.update(slackState, revealInstruction: slackRecoveryByOrder.values.contains(.instruction))
         updateSlackToolbarIndicator(presentation)
         applyPaneVisibility()
-        if !windowHasClosed {
-            checkOwnRepository(in: guide.isVisible
-                ? SetupGuidePresentation.folderValue(environment.snapshot.baseDirectory, withoutFolder: false)
-                : nil)
-        }
     }
 
-    private func checkOwnRepository(in folder: SetupGuidePresentation.Value?) {
-        guard case .path(let path)? = folder else {
+    private func checkOwnRepository(for guide: SetupGuidePresentation, in directory: SetupWindowBaseDirectoryStatus) {
+        guard guide.expanded == .github, !windowHasClosed else { return }
+        // The clone may have moved since the previous answer.
+        guidePane.opensOwnRepository = false
+        guard case .path(let path)? = SetupGuidePresentation.folderValue(directory, withoutFolder: false) else {
             repositoryCheck = nil
             return
         }
@@ -812,12 +811,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         repositoryCheck = (path, id)
         effects.fileExistsInBackground(path + "/pull-tab/.git") { [weak self] exists in
             guard let self, self.repositoryCheck?.id == id else { return }
-            // Keep this check pending through the redraw so its answer does not start another check.
-            defer { if self.repositoryCheck?.id == id { self.repositoryCheck = nil } }
-            let found = exists ? path : nil
-            guard self.ownRepositoryFolder != found else { return }
-            self.ownRepositoryFolder = found
-            if !self.windowHasClosed { self.refresh() }
+            self.repositoryCheck = nil
+            // Updating the title avoids checking terminals and tools again.
+            self.guidePane.opensOwnRepository = exists
         }
     }
 
@@ -1361,8 +1357,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
-            chromeOpened: guideChromeOpened, candidate: setupGuideCandidate,
-            ownRepositoryFolder: ownRepositoryFolder
+            chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
         )
     }
 
@@ -1505,7 +1500,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openGuideGitHub() {
-        let slug = guidePane.model?.opensOwnRepository == true ? SetupGuidePresentation.ownRepository : ""
+        let slug = guidePane.opensOwnRepository ? SetupGuidePresentation.ownRepository : ""
         openChrome("https://github.com/" + slug) { [weak self, reportFailure = chromeFailure(for: .github)] opened in
             guard opened else { reportFailure(); return }
             self?.guidePane.setFeedback(nil, for: .github)

@@ -605,7 +605,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/App/SetupWindowController.swift").path
         let source = try auditSource(sourcePath, claim: .sourceStructure).text
-        let refreshStart = try XCTUnwrap(source.range(of: "private func refresh(")?.lowerBound)
+        let refreshStart = try XCTUnwrap(source.range(of: "private func refresh() {")?.lowerBound)
         let refreshEnd = try XCTUnwrap(
             source.range(of: "\n    private func makeGeneralState", range: refreshStart..<source.endIndex)?.lowerBound
         )

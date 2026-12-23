@@ -15,6 +15,20 @@ final class SetupGuidePane: NSStackView {
     private weak var target: AnyObject?
     private(set) var model: SetupGuidePresentation?
     private(set) var primaryAction: SetupPrimaryButton?
+    var opensOwnRepository = false {
+        didSet {
+            if oldValue != opensOwnRepository, model?.expanded == .github {
+                primaryAction?.title = githubButtonTitle
+            }
+        }
+    }
+
+    private var githubButtonTitle: String {
+        opensOwnRepository
+            ? localized("app.setup.guide.github.openRepository", SetupGuidePresentation.ownRepository)
+            : localized("app.setup.guide.github.open")
+    }
+
     private(set) var terminalControl: NSControl?
     private(set) var firstCardControl: NSControl?
     private(set) var expandedLabel: String?
@@ -333,10 +347,7 @@ final class SetupGuidePane: NSStackView {
             let press = localized("app.setup.guide.github.press")
             label(model.showsITermPermissionHint ? joinGuideSentences(press, localized("app.setup.guide.github.iterm")) : press)
             if let feedback { label(feedback, color: Theme.err) }
-            let title = model.opensOwnRepository
-                ? localized("app.setup.guide.github.openRepository", SetupGuidePresentation.ownRepository)
-                : localized("app.setup.guide.github.open")
-            actions(title, .openGitHub)
+            actions(githubButtonTitle, .openGitHub)
             label(localized("app.setup.guide.github.changed", localized("app.setup.guide.github.can")),
                   color: Theme.faint, size: 12,
                   accessibilityValue: localized("app.setup.guide.github.changed", localized("app.setup.guide.github.canName")))

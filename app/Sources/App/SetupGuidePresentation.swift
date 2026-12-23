@@ -52,7 +52,6 @@ struct SetupGuidePresentation: Equatable {
 
     static let ownRepository = "dazebug/pull-tab"
 
-    let opensOwnRepository: Bool
     let expanded: SetupGuideStep?
     let states: [State]
     let folderCard: FolderCard
@@ -71,17 +70,16 @@ struct SetupGuidePresentation: Equatable {
         finished: Bool = false,
         reopenedAt: Date? = nil,
         chromeOpened: Bool = false,
-        candidate: Candidate? = nil, ownRepositoryFolder: String? = nil
+        candidate: Candidate? = nil
     ) {
         func counts(_ observation: Date?) -> Bool {
             guard let observation else { return false }
             return reopenedAt.map { observation > $0 } ?? true
         }
 
-        let folder = Self.folderValue(snapshot.baseDirectory, withoutFolder: withoutFolder)
         let values: [Value?] = [
             snapshot.isInstalled(snapshot.selectedTerminal) == true ? .terminal(snapshot.selectedTerminal) : nil,
-            folder,
+            Self.folderValue(snapshot.baseDirectory, withoutFolder: withoutFolder),
             counts(contact) ? .extensionContact : nil,
             nil,
         ]
@@ -89,11 +87,6 @@ struct SetupGuidePresentation: Equatable {
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
         let completed = finished && reopenedAt == nil
         let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
-        if card == .github, case .path(let path)? = folder {
-            opensOwnRepository = path == ownRepositoryFolder
-        } else {
-            opensOwnRepository = false
-        }
         expanded = card
         states = zip(steps, values).map { step, value in
             if step == card { return .current }
