@@ -2089,7 +2089,10 @@ function publishFailureNotice(notice) {
 
 function showFailureNotice(identity, failure, keyboard, kind, view, seen = () => forgetSeenNotice(identity, failure)) {
   const anchor = failureAnchor(identity, kind, view);
-  if (anchor && failureNotice?.anchor === anchor && failureNotice.identity === identity && failureNotice.failure === failure) {
+  if (anchor && failureNotice?.root.isConnected && failureNotice.anchor === anchor &&
+      failureNotice.identity === identity && failureNotice.failure === failure) {
+    delete failureNotice.above;
+    placeFailureNotice();
     if (keyboard) failureNotice.refocus();
     return;
   }

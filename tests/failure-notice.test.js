@@ -3721,3 +3721,32 @@ for (const list of [false, true]) {
     assert.equal(requests, 2);
   });
 }
+
+test('pressing again moves an offscreen notice below the same button', async () => {
+  let requests = 0;
+  const { run, context, advance } = page(async () => {
+    requests++;
+    return { success: false, failure_code: 'app_reply_lost' };
+  });
+  let bottom = 698;
+  context.view.body.getBoundingClientRect = () => ({ left: 20, top: bottom - 28, bottom });
+  await press(run);
+  const root = run('failureNotice.root');
+  assert.equal(root.style.top, '634px');
+
+  bottom = 28;
+  await run('tryInsertButton()');
+  assert.equal(root.style.top, '-36px');
+  context.outsideViewport = true;
+  run('outcomeObserver.observe(failureNotice.root)');
+  await press(run);
+  assert.equal(run('failureNotice.root'), root);
+  assert.ok(parseInt(root.style.top, 10) >= bottom, `notice stayed offscreen at ${root.style.top}`);
+  assert.equal(requests, 1);
+
+  context.outsideViewport = false;
+  run('outcomeObserver.observe(failureNotice.root)');
+  advance();
+  await press(run);
+  assert.equal(requests, 2);
+});

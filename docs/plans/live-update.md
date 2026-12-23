@@ -155,6 +155,8 @@ One extension reload replaces buttons in open GitHub tabs without navigation, re
 - 두 번째 판정의 규칙을 문서와 회귀 검사에 반영
 - 실제 Chrome 확인 — 새로고침 두 번 · 첫 설치 · 탭 30개 · 옛 버전 셋 · 무작위 104회(50동작) 모두 이상 없음
 
+- 네 번째 판정의 두 건 반영 — 다시 누를 때 안내 위치 재계산, 업데이트 전 준비를 명령보다 먼저 안내
+
 ## 열린 질문
 
 - 없음. Chrome과 LaunchServices 관측은 드라이버 실측 표에 남겼다.
