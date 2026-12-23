@@ -48,8 +48,8 @@ final class SetupWindowSlackPane: NSView {
     let instructionField = NSTextField(string: "")
     let instructionValidationStatusRow = SetupStatusRow()
     var instructionValidationLabel: SetupWindowWrappingLabel { instructionValidationStatusRow.label }
-    let hotKeyButton = NSButton(title: "", target: nil, action: nil)
-    let clearHotKeyButton = NSButton(title: "", target: nil, action: nil)
+    let hotKeyButton = SetupButton(title: "", target: nil, action: nil)
+    let clearHotKeyButton = SetupButton(title: "", target: nil, action: nil)
     let hotKeyFeedbackRow = SetupStatusRow()
     var hotKeyStatusLabel: SetupWindowWrappingLabel { hotKeyFeedbackRow.label }
     let loginItemCheckbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)

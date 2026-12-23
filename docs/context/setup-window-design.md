@@ -83,7 +83,21 @@ The General toolbar item uses the app icon, and the window title carries the app
 **Source:** `app/Sources/App/SetupWindowSharedPanel.swift` and offscreen AppKit design review
 **Revisit when:** AppKit can preserve the primary colors in both window states
 
-The first visible error action takes priority over the first visible installation step action, which takes priority over the first visible warning action. The visible pane's main action comes last and has no Return shortcut. Only the installation action takes Return while primary. The native bezel tint drew white text with insufficient contrast on orange. An attributed ink title improved the active window, but the native bezel turned gray in an inactive window. Drawing the primary bezel and title in a button cell preserves that treatment across both window states and keeps native sizing and interaction.
+The first visible error action takes priority over the first visible installation step action, which takes priority over the first visible warning action. The visible pane's main action comes last and has no Return shortcut. Only the installation action takes Return while primary. The native bezel tint drew white text with insufficient contrast on orange. An attributed ink title improved the active window, but the native bezel turned gray in an inactive window. Drawing the primary bezel and title in a button cell preserves that treatment across both window states and keeps native sizing and interaction. AppKit stops using its own views for a button whose cell overrides a drawing method, and its older drawing makes a neutral title dimmer and thinner than the controls beside it, so only a button that can turn orange has that cell. Replacing the cell when the role changes was tried and dropped: in the older look, a button that had been laid out but not yet drawn kept AppKit's bezel and title views on top of the orange.
+
+## Titles are centred by hand in the older macOS look
+
+**Type:** workaround
+**Status:** active
+**Evidence:** measured with off-screen AppKit probes on macOS 27.2, 2026-12-23
+**Source:** maintainer report that a button's title sat too high in the installed app, 2026-12-23
+**Revisit when:** the app no longer appears in the older look on any macOS version it supports
+
+AppKit has two looks for the same controls. macOS 15 and earlier draw the older one, and a newer macOS also draws it for an app whose executable names an older SDK in its build version. The default build engine of Swift 6.4 writes the deployment target there (13.0), so the installed app has the older look, while `xctest` names a current SDK. A picture or a layout made in a test therefore does not show what the installed app shows. `vtool -show-build <executable>` prints the version, and a copy of the test runner changed with `vtool -set-build-version macos 13.0 13.0 -replace` and signed again draws the older look.
+
+In the older look a push button keeps 5 pt above and 7 pt below its visible shape, a pop-up menu 1 pt and 4 pt, and AppKit places both titles 1 pt above the middle. The app moves them with `titleRect(forBounds:)`, the one override that leaves AppKit's own drawing in place. The current look centres titles itself and ignores it.
+
+Segmented controls keep AppKit's position, about 1 pt high in the older look. Overriding `drawSegment` centres them but switches to the dimmer drawing.
 
 ## Segment selection has a persistent mark
 

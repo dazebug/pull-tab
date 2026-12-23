@@ -164,7 +164,7 @@ final class SetupWindowSharedPanelTests: XCTestCase {
             let paragraph = try XCTUnwrap(block.paragraphLabels.first)
             XCTAssertEqual(paragraph.stringValue, localized("app.setup.problem.extensionOutdated.cause"), tag)
             XCTAssertGreaterThanOrEqual(paragraph.bounds.height + 1, paragraph.intrinsicContentSize.height, tag)
-            let button = try XCTUnwrap(block.actionButtons.first)
+            let button = try XCTUnwrap(block.actionButtons.first as? SetupPrimaryButton)
             XCTAssertEqual(block.actionButtons.filter { !$0.isHidden }.count, 1, tag)
             XCTAssertTrue(button.isPrimary, tag)
             XCTAssertEqual(button.title, localized("app.setup.action.openExtensionsPage"), tag)
@@ -297,7 +297,7 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         panel.update(withError, manifest: .registered)
         XCTAssertFalse(guide.isPrimary)
         XCTAssertEqual(guide.keyEquivalent, "")
-        let buttons = panel.problemBlockViews.flatMap(\.actionButtons)
+        let buttons = panel.problemBlockViews.flatMap(\.actionButtons).compactMap { $0 as? SetupPrimaryButton }
         let primary = try XCTUnwrap(buttons.first(where: \.isPrimary))
         XCTAssertEqual(buttons.filter(\.isPrimary).count, 1)
         XCTAssertEqual(primary.keyEquivalent, "")
@@ -322,6 +322,10 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         let causeFrame = cause.convert(cause.bounds, to: single)
         XCTAssertGreaterThanOrEqual(buttonFrame.minX, causeFrame.maxX)
         let multiple = panel.problemBlockViews[1]
+        let visibleActions = multiple.actionButtons.filter { !$0.isHidden }
+        XCTAssertEqual(visibleActions.count, 2)
+        XCTAssertTrue(visibleActions.first is SetupPrimaryButton)
+        XCTAssertFalse(visibleActions.last is SetupPrimaryButton)
         for action in multiple.actionButtons {
             XCTAssertTrue(isAbove(multiple.paragraphLabels[0], action, in: multiple))
         }

@@ -98,7 +98,34 @@ func styleSetupSegments(_ control: NSSegmentedControl) {
     }
 }
 
-private final class SetupPrimaryButtonCell: NSButtonCell {
+private func setupBezelRect(for bounds: NSRect, in view: NSView) -> NSRect {
+    // alignmentRect(forFrame:) uses the superview's orientation, which can swap the vertical insets.
+    let insets = view.alignmentRectInsets
+    return NSRect(
+        x: bounds.minX + insets.left,
+        y: bounds.minY + (view.isFlipped ? insets.top : insets.bottom),
+        width: bounds.width - insets.left - insets.right,
+        height: bounds.height - insets.top - insets.bottom
+    )
+}
+
+private func centeredSetupTitle(_ title: NSRect, in bounds: NSRect, of view: NSView?) -> NSRect {
+    guard let view else { return title }
+    var centered = title
+    centered.origin.y = setupBezelRect(for: bounds, in: view).midY - title.height / 2
+    return centered
+}
+
+// Override no drawing method here: AppKit would stop using its own views for these buttons, and their titles would turn
+// dimmer. A button that can turn orange has SetupPrimaryButtonCell from the start, because a cell swapped in later
+// leaves AppKit's views on top of the orange (docs/context/setup-window-design.md).
+private class SetupButtonCell: NSButtonCell {
+    override func titleRect(forBounds bounds: NSRect) -> NSRect {
+        centeredSetupTitle(super.titleRect(forBounds: bounds), in: bounds, of: controlView)
+    }
+}
+
+private final class SetupPrimaryButtonCell: SetupButtonCell {
     var isPrimary = false
 
     override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
@@ -110,7 +137,7 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
             ? Theme.accent.blended(withFraction: 0.1, of: .black) ?? Theme.accent
             : Theme.accent
         fill.setFill()
-        let bezel = controlView.alignmentRect(forFrame: controlView.bounds)
+        let bezel = setupBezelRect(for: controlView.bounds, in: controlView)
         NSBezierPath(roundedRect: bezel, xRadius: 6, yRadius: 6).fill()
     }
 
@@ -124,7 +151,14 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
     }
 }
 
-final class SetupPrimaryButton: NSButton {
+class SetupButton: NSButton {
+    override class var cellClass: AnyClass? {
+        get { SetupButtonCell.self }
+        set {}
+    }
+}
+
+final class SetupPrimaryButton: SetupButton {
     override class var cellClass: AnyClass? {
         get { SetupPrimaryButtonCell.self }
         set {}
@@ -136,6 +170,19 @@ final class SetupPrimaryButton: NSButton {
         (cell as? SetupPrimaryButtonCell)?.isPrimary = primary
         keyEquivalent = primary && acceptsReturn && isEnabled ? "\r" : ""
         needsDisplay = true
+    }
+}
+
+private final class SetupPopUpButtonCell: NSPopUpButtonCell {
+    override func titleRect(forBounds bounds: NSRect) -> NSRect {
+        centeredSetupTitle(super.titleRect(forBounds: bounds), in: bounds, of: controlView)
+    }
+}
+
+final class SetupPopUpButton: NSPopUpButton {
+    override class var cellClass: AnyClass? {
+        get { SetupPopUpButtonCell.self }
+        set {}
     }
 }
 

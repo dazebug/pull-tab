@@ -95,6 +95,97 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
+    func testGitHubPrimaryButtonsHaveNoNativeSubviews() throws {
+        Settings.lastRequestAt = Date()
+        let controller = makeController()
+        let window = try XCTUnwrap(controller.window)
+        try select("github", in: window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+
+        func primaryButtons(in view: NSView) -> [SetupPrimaryButton] {
+            if let button = view as? SetupPrimaryButton, button.isPrimary {
+                return [button]
+            }
+            return view.subviews.flatMap(primaryButtons(in:))
+        }
+        let buttons = primaryButtons(in: controller.rootStack)
+        XCTAssertTrue(buttons.contains { $0 === controller.githubPane.optionsButton })
+        for button in buttons {
+            XCTAssertEqual(button.subviews.count, 0, button.title)
+        }
+    }
+
+    func testBorderedButtonAndPopUpTitlesCenterInCompactBezels() throws {
+        func checkButtons(in root: NSView, context: String) throws {
+            let compactSetter = NSSelectorFromString("setPrefersCompactControlSizeMetrics:")
+            var buttons: [NSButton] = []
+            func collect(_ view: NSView) {
+                if view.responds(to: compactSetter) {
+                    view.setValue(true, forKey: "prefersCompactControlSizeMetrics")
+                }
+                if let button = view as? NSButton, button.isBordered {
+                    buttons.append(button)
+                }
+                view.subviews.forEach(collect)
+            }
+            collect(root)
+            XCTAssertFalse(buttons.isEmpty, context)
+            for button in buttons {
+                let cell = try XCTUnwrap(button.cell as? NSButtonCell)
+                let insets = button.alignmentRectInsets
+                let name = "\(context)/\(button.title)"
+                if button is NSPopUpButton {
+                    XCTAssertTrue(button is SetupPopUpButton, name)
+                } else {
+                    XCTAssertTrue(button is SetupButton, name)
+                    if let guide = root as? SetupGuidePane {
+                        XCTAssertEqual(button is SetupPrimaryButton, button === guide.primaryAction, name)
+                    }
+                }
+                XCTAssertNotEqual(insets.top, insets.bottom, name)
+                let bounds = NSRect(origin: .zero, size: button.fittingSize)
+                let minYInset = button.isFlipped ? insets.top : insets.bottom
+                let bezelMidY = bounds.minY + minYInset + (bounds.height - insets.top - insets.bottom) / 2
+                XCTAssertEqual(cell.titleRect(forBounds: bounds).midY, bezelMidY, accuracy: 0.001, name)
+            }
+        }
+
+        let controller = makeController(.cmux, manifest: .notRegistered)
+        let window = try XCTUnwrap(controller.window)
+        for pane in ["general", "github", "slack"] {
+            try select(pane, in: window)
+            try checkButtons(in: controller.rootStack, context: pane)
+        }
+        let popover = try XCTUnwrap(controller.generalPane.generalHelpPopover.contentViewController)
+        try checkButtons(in: popover.view, context: "general help")
+
+        for step in SetupGuideStep.allCases {
+            let restore = SetupWindowTestSupport.seedGuide(step)
+            defer { restore() }
+            let effects = SetupWindowControllerEffectsStub()
+            let guideController = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+                effects: effects.dependencies
+            ))
+            _ = try XCTUnwrap(guideController.window)
+            XCTAssertEqual(guideController.guidePane.model?.expanded, step)
+            let guide = try XCTUnwrap(guideController.guidePane)
+            try checkButtons(in: guide, context: "guide/\(step)")
+            if step == .folder {
+                guideController.setupGuideCandidate = .init(path: "/repos", repositoryCount: 1)
+                try checkButtons(in: guide, context: "guide/folder candidate")
+            }
+            if step == .chrome {
+                let open = try XCTUnwrap(guide.primaryAction)
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(open.action), to: open.target, from: open))
+                XCTAssertEqual(effects.openedInChrome.count, 1)
+                XCTAssertEqual(guide.model?.chromeCard, .opened)
+                try checkButtons(in: guide, context: "guide/chrome opened")
+            }
+        }
+    }
+
     func testLongGitHubWorkspaceCaptionWrapsAndFieldsFitAcrossLocales() throws {
         let defaults = UserDefaults.standard
         let keys = [CmuxPlacementStorageKey.identityMode, CmuxPlacementStorageKey.fixedName,
@@ -1002,7 +1093,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             let switchedButton = block.actionButtons.first { !$0.isHidden }
             XCTAssertEqual(switchedButton != nil, target != nil, String(describing: error))
             if let target, let button = switchedButton {
-                XCTAssertTrue(button.isPrimary)
+                XCTAssertTrue((button as? SetupPrimaryButton)?.isPrimary == true)
                 XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(button.action), to: button.target, from: button))
                 let field = target == "folder" ? pane.workDirectoryField : pane.instructionField
                 XCTAssertNotNil(field.currentEditor(), target)
@@ -1021,7 +1112,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         let missingTerminal = try XCTUnwrap(visibleProblems.first {
             $0.problem.copy == .selectedTerminalNotInstalled(.wezterm)
         })
-        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && $0.isPrimary })
+        XCTAssertTrue(missingTerminal.actionButtons.contains { !$0.isHidden && ($0 as? SetupPrimaryButton)?.isPrimary == true })
     }
 
     func testShortVisibleFrameClampsTheWindowFrameAndLeavesTheDocumentScrollable() throws {

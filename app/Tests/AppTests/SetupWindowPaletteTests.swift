@@ -14,6 +14,34 @@ final class SetupWindowPaletteTests: XCTestCase {
         XCTAssertNil(setupPrimaryAction(errors: [], guide: nil, warnings: []))
     }
 
+    func testNeutralControlsKeepNativeDrawingViews() throws {
+        let title = "폴더 선택"
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        var nextY: CGFloat = 0
+        func viewCount(_ control: NSButton) throws -> Int {
+            let host = try XCTUnwrap(window.contentView)
+            if control.superview == nil { host.addSubview(control) }
+            control.frame = NSRect(x: 0, y: nextY, width: 180, height: 32)
+            nextY += 36
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(control.bitmapImageRepForCachingDisplay(in: control.bounds))
+            control.cacheDisplay(in: control.bounds, to: bitmap)
+            return control.subviews.count
+        }
+
+        let native = try viewCount(NSButton(title: title, target: nil, action: nil))
+        XCTAssertGreaterThan(native, 0)
+        XCTAssertEqual(try viewCount(SetupButton(title: title, target: nil, action: nil)), native)
+        let nativePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        nativePopup.addItem(withTitle: title)
+        let popup = SetupPopUpButton(frame: .zero, pullsDown: false)
+        popup.addItem(withTitle: title)
+        let nativePopupViews = try viewCount(nativePopup)
+        XCTAssertGreaterThan(nativePopupViews, 0)
+        XCTAssertEqual(try viewCount(popup), nativePopupViews)
+    }
+
     func testPrimaryButtonKeepsSizeAndReleasesReturn() {
         let button = SetupPrimaryButton(title: "Install", target: nil, action: nil)
         let native = NSButton(title: "Install", target: nil, action: nil)
@@ -37,14 +65,16 @@ final class SetupWindowPaletteTests: XCTestCase {
         button.setPrimary(true)
         let cell = try XCTUnwrap(button.cell as? NSButtonCell)
         let pixels = try raster(size: 40) { cell.drawBezel(withFrame: $0, in: view) }
-        func alpha(x: Int, y: Int) -> UInt8 {
-            let scale = 3
-            return pixels[((y * scale) * (40 * scale) + x * scale) * 4 + 3]
+        let expected = try raster(size: 40) { _ in
+            Theme.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 7, y: 5, width: 26, height: 28),
+                         xRadius: 6, yRadius: 6).fill()
         }
-        XCTAssertGreaterThan(alpha(x: 20, y: 20), 0)
-        for (x, y) in [(4, 20), (35, 20), (20, 4), (20, 35)] {
-            XCTAssertEqual(alpha(x: x, y: y), 0, "Paint outside the alignment rectangle at \(x), \(y)")
+        func paintedRows(_ raster: Data) -> [Int] {
+            (0..<120).filter { raster[($0 * 120 + 60) * 4 + 3] > 0 }
         }
+        XCTAssertEqual(pixels, expected,
+                       "Center-column pixel rows: \(paintedRows(pixels).first ?? -1)…\(paintedRows(pixels).last ?? -1), expected \(paintedRows(expected).first ?? -1)…\(paintedRows(expected).last ?? -1)")
     }
 
     func testSegmentMarkTracksProgrammaticSelection() {
@@ -171,7 +201,9 @@ final class SetupWindowPaletteTests: XCTestCase {
 }
 
 private final class InsetAlignmentView: NSView {
-    override func alignmentRect(forFrame frame: NSRect) -> NSRect {
-        frame.insetBy(dx: 8, dy: 8)
+    override var isFlipped: Bool { true }
+
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 5, left: 7, bottom: 7, right: 7)
     }
 }
