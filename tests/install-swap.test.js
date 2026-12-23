@@ -78,6 +78,17 @@ open_app() {
 }
 case "$SCENARIO" in
     retry|late|late-timeout|rollback) ;;
+    live-lock)
+        fake_app first
+        printf '%s\n' "\${pids[0]}" > "$INSTALL_DIR/.$APP_NAME.lock"
+        mkdir "$INSTALL_DIR/.$APP_NAME.staging"
+        echo untouched > "$INSTALL_DIR/.$APP_NAME.staging/marker"
+        ;;
+    stale-lock)
+        /bin/bash -c 'echo "$$"' > "$INSTALL_DIR/.$APP_NAME.lock"
+        # shlock leaves a lock modified in the same second as its own start alone.
+        sleep 1.1
+        ;;
     recovery) mv "$installed" "$previous" ;;
     timeout) touch "$ROOT/block-first"; fake_app first ;;
     delayed) fake_app first ;;
@@ -93,6 +104,7 @@ install_app
       current: read('apps/Pull Tab.app/marker'),
       previous: read('apps/.Pull Tab.app.previous/marker'),
       staged: read('apps/.Pull Tab.app.staging/marker'),
+      lock: read('apps/.Pull Tab.app.lock'),
       signals: read('signals'),
       observed: read('observed'),
       events: read('events'),
@@ -114,6 +126,7 @@ test('first timeout removes only staging and reports how to retry', () => {
   assert.equal(result.status, 1);
   assert.equal(result.current, 'old');
   assert.equal(result.staged, undefined);
+  assert.equal(result.lock, undefined);
   assert.equal(result.events, undefined);
   assert.match(result.stderr, /pkill -KILL -x TerminalCheckout/);
 });
@@ -163,4 +176,22 @@ test('open retries quietly until the app opens', () => {
   assert.equal(retry.status, 0, retry.stderr);
   assert.equal(retry.events, 'register\nreset\nopen\nopen\nopen');
   assert.equal(retry.stderr, '');
+});
+
+test('a live installation lock prevents bundle changes, signals and launch', () => {
+  const result = install('live-lock');
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.current, 'old');
+  assert.equal(result.staged, 'untouched');
+  assert.equal(result.signals, undefined);
+  assert.equal(result.events, undefined);
+  assert.match(result.lock, /^\d+$/);
+  assert.ok(result.stderr.includes(`Another installation (process ${result.lock}) is running. Nothing was changed.`));
+});
+
+test('a stale installation lock is recovered and removed', () => {
+  const result = install('stale-lock');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.current, 'new');
+  assert.equal(result.lock, undefined);
 });

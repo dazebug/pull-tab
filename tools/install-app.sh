@@ -129,11 +129,27 @@ launch_installed_app() {
 }
 
 install_app() {
+    local lock="$INSTALL_DIR/.$APP_NAME.lock" owner status=0
+    mkdir -p "$INSTALL_DIR" || return 1
+    # macOS 13 ships shlock but lacks lockf, even though shlock's manual recommends lockf.
+    if ! shlock -f "$lock" -p "$$"; then
+        if [ -f "$lock" ]; then
+            read -r owner < "$lock" || true
+            echo "Another installation (process $owner) is running. Nothing was changed." >&2
+            echo "Run ./install.sh again after it finishes. If no installation is running, delete $lock first." >&2
+        fi
+        return 1
+    fi
+    install_app_locked || status=$?
+    rm -f "$lock" || return 1
+    return "$status"
+}
+
+install_app_locked() {
     local STAGING="$INSTALL_DIR/.$APP_NAME.staging"
     local PREVIOUS="$INSTALL_DIR/.$APP_NAME.previous"
     local FORMER_APP_PATH="$INSTALL_DIR/$FORMER_APP_NAME"
     local PREVIOUS_CDHASH
-    mkdir -p "$INSTALL_DIR" || return 1
     if [ ! -e "$INSTALL_DIR/$APP_NAME" ] && [ -d "$PREVIOUS" ]; then
         mv "$PREVIOUS" "$INSTALL_DIR/$APP_NAME" || return 1
     fi
@@ -160,7 +176,7 @@ install_app() {
     fi
     rm -rf "$PREVIOUS" || return 1
     swap_app_bundle "$STAGING" "$PREVIOUS" "$FORMER_APP_PATH" || return 1
-    finish_app_install "$FORMER_APP_PATH" "$PREVIOUS_CDHASH"
+    finish_app_install "$FORMER_APP_PATH" "$PREVIOUS_CDHASH" || return 1
     if ! wait_for_app_exit "before opening the updated app"; then
         echo "The new version is already installed, but the app that opened during installation is still working." >&2
         echo "Open Pull Tab manually after that app exits." >&2
@@ -168,14 +184,14 @@ install_app() {
     fi
     # LaunchServices can still deliver a pending open after the final process check.
     rm -rf "$PREVIOUS" || return 1
-    echo ""
-    echo "=== Installation complete! Launching the app ==="
-    echo ""
-    echo "The app's General pane includes a first-install checklist; Native Host registration is automatic and checked whenever the app starts:"
-    echo "  Step 1: [Install in Chrome] → follow the checklist's four steps in chrome://extensions"
-    echo "  Step 2: On a GitHub pull-request page, press a Pull Tab button that runs a command to confirm the extension reached the app. The orange can only opens the button editor."
-    echo "  Step 3: Choose a terminal in General, open Help if needed, then verify it with [Open test tab] or [Open test workspace]"
-    echo "  Step 4: Set Repository folder in the GitHub pane or configure Slack in the Slack pane if you use those workflows"
-    echo ""
+    echo "" || return 1
+    echo "=== Installation complete! Launching the app ===" || return 1
+    echo "" || return 1
+    echo "The app's General pane includes a first-install checklist; Native Host registration is automatic and checked whenever the app starts:" || return 1
+    echo "  Step 1: [Install in Chrome] → follow the checklist's four steps in chrome://extensions" || return 1
+    echo "  Step 2: On a GitHub pull-request page, press a Pull Tab button that runs a command to confirm the extension reached the app. The orange can only opens the button editor." || return 1
+    echo "  Step 3: Choose a terminal in General, open Help if needed, then verify it with [Open test tab] or [Open test workspace]" || return 1
+    echo "  Step 4: Set Repository folder in the GitHub pane or configure Slack in the Slack pane if you use those workflows" || return 1
+    echo "" || return 1
     launch_installed_app
 }
