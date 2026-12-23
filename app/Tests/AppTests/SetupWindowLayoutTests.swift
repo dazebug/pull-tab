@@ -84,7 +84,7 @@ final class SetupWindowLayoutTests: XCTestCase {
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
             extensionFolderStatusProvider: { extensionFolder },
-            loginShellPathProvider: { "/bin/zsh" }, effects: effects
+            effects: effects, loginShellPathProvider: { "/bin/zsh" }
         ))
     }
 

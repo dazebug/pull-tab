@@ -180,8 +180,11 @@ final class SetupGuidePresentationTests: XCTestCase {
             Settings.toolExecutables = savedExecutables
             Settings.toolCheck = savedCheck
         }
+        let reopenedAt = Date(timeIntervalSince1970: 10)
+        let arrivedAt = reopenedAt.addingTimeInterval(1)
         for (stored, checked) in [(true, false as Bool?), (false, true), (true, nil)] {
             Settings.setupGuideFinished = false
+            Settings.setupGuideReopenedAt = reopenedAt
             Settings.zoxideHasHistory = stored
             let finished = expectation(description: "both checks published their answers")
             finished.expectedFulfillmentCount = 2
@@ -200,18 +203,22 @@ final class SetupGuidePresentationTests: XCTestCase {
                 finished.fulfill()
             }
             defer { NotificationCenter.default.removeObserver(observer) }
-            try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: Date(), baseDirectory: ""))()
+            try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrivedAt, baseDirectory: ""))()
             XCTAssertFalse(Settings.setupGuideFinished)
             release.signal()
             wait(for: [finished], timeout: 5)
-            XCTAssertEqual(Settings.setupGuideFinished, checked ?? stored)
+            let shouldFinish = checked ?? stored
+            XCTAssertEqual(Settings.setupGuideFinished, shouldFinish)
+            XCTAssertEqual(Settings.setupGuideReopenedAt, shouldFinish ? nil : reopenedAt)
         }
         Settings.setupGuideFinished = false
+        Settings.setupGuideReopenedAt = reopenedAt
         Settings.toolCheck = { XCTFail("A ready folder must not start a tool check"); return nil }
         try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(
-            arrivedAt: Date(), baseDirectory: FileManager.default.currentDirectoryPath
+            arrivedAt: arrivedAt, baseDirectory: FileManager.default.currentDirectoryPath
         ))()
         XCTAssertTrue(Settings.setupGuideFinished)
+        XCTAssertNil(Settings.setupGuideReopenedAt)
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {
