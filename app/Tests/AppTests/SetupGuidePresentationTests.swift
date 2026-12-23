@@ -4,7 +4,7 @@ import XCTest
 @testable import App
 
 final class SetupGuidePresentationTests: XCTestCase {
-    func testOnlyOpenGitHubStepChecksTheChosenFolderForPullTab() {
+    func testOnlyTheOpenGitHubStepOffersTheRepositoryInTheChosenFolder() {
         let folder = SetupWindowBaseDirectoryStatus.normalized("/repos", directoryExists: true)
         let installed = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)
         let contact = Date()
@@ -23,6 +23,7 @@ final class SetupGuidePresentationTests: XCTestCase {
                 pane: pane, withoutFolder: directory.isConfigured == false, contact: contact, finished: finished,
                 ownRepositoryFolder: found
             )
+            XCTAssertEqual(model.expanded, step)
             XCTAssertEqual(model.opensOwnRepository, step == .github && directory.isConfigured && found == "/repos")
         }
     }

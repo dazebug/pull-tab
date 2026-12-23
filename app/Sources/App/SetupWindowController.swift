@@ -336,7 +336,7 @@ struct SetupWindowControllerEffects {
     let openInChrome: (String, @escaping (Bool) -> Void) -> Void
     // Folder contents in iCloud or on slow storage can take time to check.
     var fileExistsInBackground: (String, @escaping (Bool) -> Void) -> Void = { path, completion in
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .userInitiated).async {
             let exists = FileManager.default.fileExists(atPath: path)
             DispatchQueue.main.async { completion(exists) }
         }
