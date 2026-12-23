@@ -43,7 +43,6 @@ struct SetupGuidePresentation: Equatable {
     }
 
     enum FolderCard: Equatable {
-        case checking
         case candidate(Candidate)
         case picker
     }
@@ -66,7 +65,6 @@ struct SetupGuidePresentation: Equatable {
         snapshot: SetupWindowSnapshot,
         pane: SetupWindowPane = .general,
         zoxideHasHistory: Bool? = nil,
-        firstToolCheckFinished: Bool = false,
         contact: Date? = nil,
         success: Date? = nil,
         finished: Bool = false,
@@ -97,11 +95,7 @@ struct SetupGuidePresentation: Equatable {
         }
 
         if case .unconfigured = snapshot.baseDirectory {
-            if zoxideHasHistory == nil {
-                folderCard = firstToolCheckFinished ? .picker : .checking
-            } else {
-                folderCard = candidate.map(FolderCard.candidate) ?? .picker
-            }
+            folderCard = candidate.map(FolderCard.candidate) ?? .picker
         } else {
             folderCard = .picker
         }

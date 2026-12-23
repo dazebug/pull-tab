@@ -140,7 +140,9 @@ enum Settings {
         return stored as? String ?? String(describing: stored)
     }
 
-    static var baseDirectoryStatus: SetupWindowBaseDirectoryStatus {
+    static var baseDirectoryStatus: SetupWindowBaseDirectoryStatus { directoryStatus(baseDirectory) }
+
+    private static func directoryStatus(_ baseDirectory: String) -> SetupWindowBaseDirectoryStatus {
         do {
             guard let path = try normalizedBaseDirectory(baseDirectory) else { return .unconfigured }
             var directory: ObjCBool = false
@@ -159,14 +161,30 @@ enum Settings {
 
     private(set) static var setupGuideSuccessAt: Date?
 
-    static func recordSetupGuideCommandSuccess(at timestamp: Date) {
-        guard PermissionChecker.terminalInstallationStatusProvider(terminal),
-              SetupGuidePresentation.folderValue(baseDirectoryStatus, zoxideHasHistory: zoxideHasHistory) != nil
-        else { return }
-        setupGuideFinished = true
-        DispatchQueue.main.async {
-            setupGuideSuccessAt = timestamp
-            NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: timestamp)
+    private static let guideReopenLock = NSLock()
+    private static var reopenedAt: Date?
+
+    static var setupGuideReopenedAt: Date? {
+        get { guideReopenLock.withLock { reopenedAt } }
+        set { guideReopenLock.withLock { reopenedAt = newValue } }
+    }
+
+    static func prepareSetupGuideCommandSuccess(arrivedAt: Date, baseDirectory: String) -> (() -> Void)? {
+        if let reopened = setupGuideReopenedAt {
+            guard arrivedAt > reopened else { return nil }
+        } else if setupGuideFinished {
+            return nil
+        }
+        guard zoxideHasHistory == true || SetupGuidePresentation.folderValue(
+            directoryStatus(baseDirectory), zoxideHasHistory: nil
+        ) != nil else { return nil }
+
+        return {
+            setupGuideFinished = true
+            DispatchQueue.main.async {
+                setupGuideSuccessAt = arrivedAt
+                NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: arrivedAt)
+            }
         }
     }
 
@@ -181,8 +199,6 @@ enum Settings {
         get { UserDefaults.standard.object(forKey: "zoxideHasHistory") as? Bool }
         set { UserDefaults.standard.set(newValue, forKey: "zoxideHasHistory") }
     }
-
-    private(set) static var firstToolCheckFinished = false
 
     /// When the last request arrived on the socket — the only evidence that the extension really is
     /// loaded in Chrome and connected. A prepared folder cannot tell you whether Chrome loaded it.
@@ -248,7 +264,6 @@ enum Settings {
                 checkoutLog("tool check failed — no login-shell form returned an answer we could parse")
             }
             DispatchQueue.main.async {
-                firstToolCheckFinished = true
                 NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
             }
         }

@@ -80,12 +80,12 @@ final class SetupGuidePresentationTests: XCTestCase {
         let missing = SetupWindowSnapshot(terminalInstallations: [installed])
         let configured = SetupWindowSnapshot(terminalInstallations: [installed], baseDirectory: folder)
         let folders: [(String, SetupGuidePresentation, SetupGuidePresentation.FolderCard)] = [
-            ("checking without candidate", .init(snapshot: missing), .checking),
-            ("checking with candidate", .init(snapshot: missing, candidate: candidate), .checking),
-            ("candidate", .init(snapshot: missing, zoxideHasHistory: false, firstToolCheckFinished: true, candidate: candidate),
+            ("without candidate", .init(snapshot: missing), .picker),
+            ("with candidate", .init(snapshot: missing, candidate: candidate), .candidate(candidate)),
+            ("candidate", .init(snapshot: missing, zoxideHasHistory: false, candidate: candidate),
              .candidate(candidate)),
             ("configured", .init(snapshot: configured, candidate: candidate), .picker),
-            ("no answer", .init(snapshot: missing, firstToolCheckFinished: true, candidate: candidate), .picker)
+            ("no answer", .init(snapshot: missing), .picker)
         ]
         for (label, model, expected) in folders {
             XCTAssertEqual(model.folderCard, expected, label)
@@ -135,46 +135,47 @@ final class SetupGuidePresentationTests: XCTestCase {
         ])
     }
 
-    func testGuideCommandSuccessRequiresReadyTerminalAndRepositoryRoute() {
-        let defaults = UserDefaults.standard
-        let keys = ["setupGuideFinished", "terminal", "baseDirectory", "zoxideHasHistory"]
-        let saved = keys.map { defaults.object(forKey: $0) }
-        let originalProvider = PermissionChecker.terminalInstallationStatusProvider
-        defer {
-            for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) }
-            PermissionChecker.terminalInstallationStatusProvider = originalProvider
+    func testGuideSuccessUsesTheRequestFolderAndArrivalTime() {
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        let directory = FileManager.default.currentDirectoryPath
+        let arrival = Date(timeIntervalSince1970: 10)
+        let reopen = arrival.addingTimeInterval(1)
+        var notifications: [Date] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: .terminalCheckoutGuideCommandSucceeded, object: nil, queue: nil
+        ) { notification in
+            if let date = notification.object as? Date { notifications.append(date) }
         }
-        Settings.terminal = .iterm
-        let existingDirectory = FileManager.default.currentDirectoryPath
-        let missingDirectory = existingDirectory + "/" + UUID().uuidString
-        let cases: [(String, Bool, String, Bool?, Bool)] = [
-            ("missing terminal", false, existingDirectory, true, false),
-            ("no route", true, "", nil, false),
-            ("missing stored folder", true, missingDirectory, false, false),
-            ("existing folder", true, existingDirectory, false, true),
-            ("zoxide", true, "", true, true),
-            ("missing stored folder with zoxide", true, missingDirectory, true, true)
-        ]
-        for (label, installed, directory, history, expected) in cases {
-            PermissionChecker.terminalInstallationStatusProvider = { $0 == .iterm && installed }
-            Settings.baseDirectory = directory
-            Settings.zoxideHasHistory = history
-            Settings.setupGuideFinished = false
-            let timestamp = Date()
-            var notifications: [Date] = []
-            let observer = NotificationCenter.default.addObserver(
-                forName: .terminalCheckoutGuideCommandSucceeded, object: nil, queue: nil
-            ) { notification in
-                if let date = notification.object as? Date { notifications.append(date) }
-            }
-            Settings.recordSetupGuideCommandSuccess(at: timestamp)
-            let flushed = expectation(description: label)
-            DispatchQueue.main.async { flushed.fulfill() }
-            wait(for: [flushed], timeout: 5)
-            NotificationCenter.default.removeObserver(observer)
-            XCTAssertEqual(Settings.setupGuideFinished, expected, label)
-            XCTAssertEqual(notifications, expected ? [timestamp] : [], label)
-        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let missing = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: "")
+        Settings.baseDirectory = directory
+        XCTAssertNil(missing)
+        XCTAssertFalse(Settings.setupGuideFinished)
+
+        let ready = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory)
+        Settings.baseDirectory = ""
+        Settings.setupGuideReopenedAt = reopen
+        XCTAssertNotNil(ready)
+        ready?()
+        let flushed = expectation(description: "arrival notification")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 5)
+        XCTAssertEqual(notifications, [arrival])
+        XCTAssertTrue(Settings.setupGuideFinished)
+        let reopened = SetupGuidePresentation(
+            snapshot: .init(terminalInstallations: [.init(terminal: .iterm, isInstalled: true)],
+                            baseDirectory: .normalized(directory, directoryExists: true)),
+            contact: reopen.addingTimeInterval(1), success: Settings.setupGuideSuccessAt,
+            finished: true, reopenedAt: reopen
+        )
+        XCTAssertEqual(reopened.expanded, .github)
+        XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
+        Settings.setupGuideReopenedAt = nil
+        XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
+        Settings.setupGuideFinished = false
+        Settings.zoxideHasHistory = true
+        XCTAssertNotNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: ""))
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {

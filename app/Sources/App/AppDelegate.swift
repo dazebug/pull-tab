@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startServer() {
         let server = HostServer(socketPath: defaultSocketPath(), drain: .app, openSettings: { [weak self] code in
             self?.showSetupWindowInForeground(pane: setupPane(for: code))
-        }, commandSucceeded: Settings.recordSetupGuideCommandSuccess)
+        }, prepareCommandSuccess: Settings.prepareSetupGuideCommandSuccess)
         do {
             try server.start()
             self.server = server

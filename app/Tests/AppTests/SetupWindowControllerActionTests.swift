@@ -343,7 +343,14 @@ final class SetupWindowControllerActionTests: XCTestCase {
         ))
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        sendAction(try XCTUnwrap(controller.guidePane.primaryAction))
+        effects.deferChromeCompletion = true
+        let open = try XCTUnwrap(controller.guidePane.primaryAction)
+        sendAction(open)
+        sendAction(open)
+        XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
+        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
+        effects.deferChromeCompletion = false
+        effects.pendingChromeCompletion?(false)
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
         XCTAssertEqual(window.level, .normal)
@@ -443,7 +450,12 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let controller = guideController(effects)
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        sendAction(try guideControl(.changeTerminal, in: controller))
+        let changeTerminal = try guideControl(.changeTerminal, in: controller)
+        let changeFolder = try guideControl(.changeFolder, in: controller)
+        let change = localized("app.button.change")
+        XCTAssertEqual(changeTerminal.accessibilityLabel(), "\(change), \(localized("app.setup.general.terminal.title"))")
+        XCTAssertEqual(changeFolder.accessibilityLabel(), "\(change), \(localized("app.setup.github.baseDirectory.title"))")
+        sendAction(changeTerminal)
         let menu = try XCTUnwrap(effects.terminalMenu)
         XCTAssertEqual(menu.items.map(\.title), controller.generalPane.terminalPopup.itemArray.map(\.title))
         XCTAssertEqual(menu.items.filter(\.isEnabled).count, 2)
@@ -614,7 +626,9 @@ final class SetupWindowControllerActionTests: XCTestCase {
         NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
         sendAction(try guideControl(.openGitHub, in: controller))
         XCTAssertEqual(effects.openedInChrome, ["https://github.com/"])
-        Settings.recordSetupGuideCommandSuccess(at: Date())
+        try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(
+            arrivedAt: Date(), baseDirectory: Settings.baseDirectory
+        ))()
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         XCTAssertTrue(controller.guidePane.isHidden)
         XCTAssertFalse(controller.generalPane.isHidden)
@@ -833,6 +847,8 @@ final class SetupWindowControllerEffectsStub {
     var announcementApplications: [NSApplication] = []
     var announcements: [String] = []
     var chromeOpens = true
+    var deferChromeCompletion = false
+    var pendingChromeCompletion: ((Bool) -> Void)?
     var openedInChrome: [String] = []
 
     var dependencies: SetupWindowControllerEffects {
@@ -871,7 +887,8 @@ final class SetupWindowControllerEffectsStub {
             },
             openInChrome: { [weak self] url, completion in
                 self?.openedInChrome.append(url)
-                completion(self?.chromeOpens ?? false)
+                if self?.deferChromeCompletion == true { self?.pendingChromeCompletion = completion }
+                else { completion(self?.chromeOpens ?? false) }
             },
             chooseFolder: { [weak self] _, message, completion in
                 self?.folderMessages.append(message)

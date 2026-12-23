@@ -638,6 +638,14 @@ final class SetupWindowLayoutTests: XCTestCase {
             XCTAssertTrue(scroll.documentVisibleRect.contains(field.convert(field.bounds, to: document)), selector)
             XCTAssertTrue(scroll.documentVisibleRect.contains(section.convert(section.bounds, to: document).union(field.convert(field.bounds, to: document)).insetBy(dx: 0, dy: -8)), selector)
         }
+
+        Settings.setupGuideFinished = false
+        controller.presentCurrentProblems(in: .github)
+        let chooseTerminal = try XCTUnwrap(controller.sharedPanel.problemBlockViews.flatMap(\.actionButtons)
+            .first { $0.action == NSSelectorFromString("openTerminalSettings") && !$0.isHidden })
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(chooseTerminal.action), to: chooseTerminal.target, from: chooseTerminal))
+        let popup = try XCTUnwrap(controller.guidePane.firstCardControl as? NSPopUpButton)
+        XCTAssertTrue(window.firstResponder === popup)
     }
 
     func testClearingSlackMessageKeepsTheEditorUntilEditingEnds() throws {

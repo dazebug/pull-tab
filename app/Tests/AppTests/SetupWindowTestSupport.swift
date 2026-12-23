@@ -89,6 +89,8 @@ enum SetupWindowTestSupport {
                     Settings.extensionVersionEvidenceKey]
         let defaults = UserDefaults.standard
         let stored = keys.map { defaults.object(forKey: $0) }
+        let reopen = Settings.setupGuideReopenedAt
+        Settings.setupGuideReopenedAt = nil
         let installation = PermissionChecker.terminalInstallationStatusProvider
         PermissionChecker.terminalInstallationStatusProvider = { _ in step != .terminal }
         Settings.setupGuideFinished = false
@@ -101,6 +103,7 @@ enum SetupWindowTestSupport {
             defaults.removeObject(forKey: Settings.extensionVersionEvidenceKey)
         }
         return {
+            Settings.setupGuideReopenedAt = reopen
             for (key, value) in zip(keys, stored) { defaults.set(value, forKey: key) }
             PermissionChecker.terminalInstallationStatusProvider = installation
         }

@@ -78,7 +78,7 @@ final class HostServer {
     /// Test-only pause before serial admission; production leaves it nil.
     private let beforeExecQueueAdmission: (() -> Void)?
 
-    private let commandSucceeded: ((Date) -> Void)?
+    private let prepareCommandSuccess: ((Date, String) -> (() -> Void)?)?
 
     /// A test-only pause lets the ownership suite hold startup between binding and arming the
     /// accept loop. Production leaves it nil; the lifecycle lock remains the real guarantee.
@@ -125,13 +125,13 @@ final class HostServer {
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
         claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
         openSettings: ((FailureCode) -> Void)? = nil,
-        commandSucceeded: ((Date) -> Void)? = nil
+        prepareCommandSuccess: ((Date, String) -> (() -> Void)?)? = nil
     ) {
         self.drain = drain
         self.recordsRequestEvidence = recordsRequestEvidence
         self.socketPath = socketPath
         self.openSettings = openSettings
-        self.commandSucceeded = commandSucceeded
+        self.prepareCommandSuccess = prepareCommandSuccess
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
         self.runRexPaneBatchFactory = runRexPaneBatch
@@ -325,6 +325,8 @@ final class HostServer {
             // Date remains the display anchor; uptime keeps clock adjustments from reopening the response budget.
             let requestArrivalMonotonic = monotonicNow()
             var hasLoggedBatchWarpWarning = false
+            let baseDirectory = Settings.baseDirectory
+            let commandSucceeded = prepareCommandSuccess?(observedAt, baseDirectory)
             beforeExecQueueAdmission?()
             let (response, terminalName) = execQueue.sync {
                 // The terminal choice has the app's settings as its single source — the request's `terminal` field is ignored.
@@ -367,7 +369,7 @@ final class HostServer {
                         )
                     }
                 }
-                let response = handleRequest(json: json, baseDirectory: Settings.baseDirectory, terminalName: terminal.displayName, run: {
+                let response = handleRequest(json: json, baseDirectory: baseDirectory, terminalName: terminal.displayName, run: {
                     resolved, position in
                     let timelineLabel = position.map { "item \($0.index)/\($0.total)" }
                     let timeline = self.timelineFactory(requestArrival, timelineLabel)
@@ -428,7 +430,7 @@ final class HostServer {
                     } else {
                         succeeded = response["success"] as? Bool == true
                     }
-                    if succeeded { commandSucceeded(now()) }
+                    if succeeded { commandSucceeded() }
                 }
                 return (response, terminal.displayName)
             }

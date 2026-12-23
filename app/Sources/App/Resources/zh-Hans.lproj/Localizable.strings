@@ -251,7 +251,7 @@
 "app.setup.guide.chrome.openFailed" = "无法打开 Chrome。请确认已安装 Google Chrome。";
 "app.setup.guide.chrome.received" = "已收到扩展程序的请求";
 "app.setup.guide.github.title" = "在 GitHub 上按下按钮";
-"app.setup.guide.github.press" = "按下仓库名称旁的“终端”。";
+"app.setup.guide.github.press" = "打开一个仓库的页面，然后按下仓库名称旁的“终端”。";
 "app.setup.guide.github.iterm" = "首次使用时，macOS 会询问是否允许控制 iTerm2。按下“允许”后会直接打开。";
 "app.setup.guide.github.open" = "打开 GitHub";
 "app.setup.guide.github.signIn" = "如果看不到按钮，请登录 GitHub。";

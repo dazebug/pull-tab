@@ -251,7 +251,7 @@
 "app.setup.guide.chrome.openFailed" = "Chrome を開けませんでした。Google Chrome がインストールされているか確認してください。";
 "app.setup.guide.chrome.received" = "拡張機能からリクエストを受信しました";
 "app.setup.guide.github.title" = "GitHub でボタンを押す";
-"app.setup.guide.github.press" = "リポジトリ名の横にある「ターミナル」を押してください。";
+"app.setup.guide.github.press" = "リポジトリのページを開き、リポジトリ名の横にある「ターミナル」を押してください。";
 "app.setup.guide.github.iterm" = "初回のみ、macOS が iTerm2 の制御を許可するか尋ねます。「許可」を押すとそのまま開きます。";
 "app.setup.guide.github.open" = "GitHub を開く";
 "app.setup.guide.github.signIn" = "ボタンが見えない場合は、GitHub にログインしてください。";

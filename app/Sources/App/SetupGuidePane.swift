@@ -203,7 +203,7 @@ final class SetupGuidePane: NSStackView {
             if step == .terminal || step == .folder {
                 let action = selectors[step == .terminal ? .changeTerminal : .changeFolder]!
                 let change = Self.link(localized("app.button.change"), target, action)
-                change.setAccessibilityHelp(title)
+                change.setAccessibilityLabel("\(change.title), \(title)")
                 header.addArrangedSubview(change)
             }
         case .current:
@@ -256,7 +256,6 @@ final class SetupGuidePane: NSStackView {
             label(help)
             if let feedback { label(feedback, color: Theme.err) }
             switch model.folderCard {
-            case .checking: break
             case .picker: actions(localized("app.button.chooseFolder"), .chooseFolder)
             case .candidate(let candidate):
                 let path = NSTextField(labelWithString: candidate.path)

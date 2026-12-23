@@ -407,7 +407,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var languageChange = SetupWindowGeneralLanguageChange.unchanged
     private var terminalTestResult = SetupWindowGeneralTerminalTestResult.notRun
     private var terminalTestAttempt = 0
-    private var guideReopenedAt: Date?
+    private var chromeOpenInFlight = false
     private var guideChromeOpened = false
     var setupGuideCandidate: SetupGuidePresentation.Candidate?
     private(set) var guidePane: SetupGuidePane!
@@ -662,8 +662,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         windowHasClosed = true
         stopObservingScreenParameters()
         rootStack?.suspendDeferredWindowUpdates()
-        if guideReopenedAt != nil { guideChromeOpened = false }
-        guideReopenedAt = nil
+        if Settings.setupGuideReopenedAt != nil { guideChromeOpened = false }
+        Settings.setupGuideReopenedAt = nil
         window?.level = .normal
         openingReasons.removeAll {
             if case .claudeInputRejected = $0 { return true }
@@ -1314,10 +1314,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
         SetupGuidePresentation(
             snapshot: snapshot, pane: selectedPane, zoxideHasHistory: Settings.zoxideHasHistory,
-            firstToolCheckFinished: Settings.firstToolCheckFinished,
             contact: Settings.extensionVersionEvidence?.observedAt,
             success: Settings.setupGuideFinished ? Settings.setupGuideSuccessAt : nil,
-            finished: Settings.setupGuideFinished, reopenedAt: guideReopenedAt,
+            finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
             chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
         )
     }
@@ -1376,6 +1375,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     @objc private func openGuideChrome() { prepareAndOpenChrome(reopenGuide: false) }
 
     private func prepareAndOpenChrome(reopenGuide: Bool) {
+        guard !chromeOpenInFlight else { return }
         do { try effects.installExtensionCopyIfNeeded() }
         catch {
             showError(localized("app.alert.extensionFolderFailed"), error)
@@ -1394,13 +1394,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             reportFailure()
             return
         }
+        chromeOpenInFlight = true
         effects.openInChrome("chrome://extensions") { [weak self] opened in
+            self?.chromeOpenInFlight = false
             guard opened else { reportFailure(); return }
             guard let self, !self.windowHasClosed else { return }
             self.guidePane.clearFeedback()
             self.guideChromeOpened = true
             if reopenGuide {
-                self.guideReopenedAt = Date()
+                Settings.setupGuideReopenedAt = Date()
                 self.selectPane(.general)
                 return
             }
@@ -1410,7 +1412,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func dismissSetupGuide() {
         Settings.setupGuideFinished = true
-        guideReopenedAt = nil
+        Settings.setupGuideReopenedAt = nil
         guideChromeOpened = false
         guidePane.clearFeedback()
         refresh()
@@ -1418,7 +1420,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func reshowInstall() {
         generalPane.generalHelpPopover.close()
-        guideReopenedAt = Date()
+        Settings.setupGuideReopenedAt = Date()
         guideChromeOpened = false
         guidePane.clearFeedback()
         selectPane(.general)
@@ -1693,7 +1695,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openTerminalSettings() {
-        revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
+        selectPane(.general)
+        if !guidePane.isHidden, let control = guidePane.firstCardControl {
+            revealSetting(control, in: guidePane, pane: .general)
+        } else if guidePane.isHidden {
+            revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
+        }
     }
 
     private func slackRecovery(for error: Error) -> SetupWindowSlackRecovery? {

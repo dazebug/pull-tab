@@ -122,7 +122,7 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertLessThan(requestPathStart, responseEncoding)
         let requestPath = String(serve[requestPathStart..<responseEncoding])
         XCTAssertTrue(
-            requestPath.contains("handleRequest(json: json, baseDirectory: Settings.baseDirectory"),
+            requestPath.contains("handleRequest(json: json, baseDirectory: baseDirectory"),
             "the socket path no longer returns handleRequest's response directly"
         )
         XCTAssertTrue(
@@ -189,10 +189,12 @@ final class HostProtocolTests: XCTestCase {
                 return .none
             },
             openSettings: { _ in },
-            commandSucceeded: { _ in
-                lock.lock()
-                successes += 1
-                lock.unlock()
+            prepareCommandSuccess: { _, _ in
+                return {
+                    lock.lock()
+                    successes += 1
+                    lock.unlock()
+                }
             }
         )
         defer {
