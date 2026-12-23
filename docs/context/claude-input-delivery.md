@@ -357,7 +357,7 @@ The popover reads the page when it opens, and the note is sent for that page —
 
 **Rejected alternative — read the page when the note is sent.** A page that moved while the note was being written would receive a note about the page before it.
 
-## A split button's run is held by page and button, never by the node on screen
+## A split button's run is held by page and fingerprint, never by the node on screen
 
 **Type:** decision
 **Status:** active
@@ -365,13 +365,17 @@ The popover reads the page when it opens, and the note is sent for that page —
 **Source:** PR #90; `splitButtonRun` and `createSplitButtonRuns` in `extension/defaults.js`; `runSplitButton` and `paintSplitButton` in `extension/content.js`; `tests/claude-note.test.js` (`a drawing that outlived a page change holds and shows the run of the page it now sends for`, `a run refused before it sent keeps its reason for its own marker only: not for the next run, whatever the old timer does`)
 **Revisit when:** buttons gain a persistent id in the stored schema
 
-Every way into a button — its body, its caret, the popover's send button, Enter — goes through one run function, which holds the run before its first await under the identity of the page the request is for plus the button's kind, index and fingerprint. A drawing keeps no identity of its own: it is painted from the run of the page on screen now, and everything it shows comes from that run — the face, whether it can be pressed, the caret, and the tooltip a refused list selection puts up. A list page's identity has no query in it, so filtering or paginating the same list leaves a batch in flight holding its button.
+Every way into a button — its body, its caret, the popover's send button, and Enter — goes through one run function, which holds the run before its first await under the identity of the page the request is for plus the button's kind and fingerprint. A drawing keeps no identity of its own. It is painted from the run of the page on screen now, which determines the face, whether the button can be pressed, the caret, and the tooltip for a refused list selection. The list lock belongs to the repository and list kind across searches. A completed run's results belong to the URL query that sent it.
 
 **Rejected alternative — hold the DOM node.** GitHub rebuilds headers while a request is out; the new node was free and sent again.
 
 **Rejected alternative — hold the page the button was drawn on.** A button that outlived a move nothing saw held A while sending B, which is how the rebuilt button came back free.
 
 **The same rule closed a second defect.** A refused selection's reason used to be written into the button's tooltip and put back by the refused run's timer, which stands down once a later run has started — so the reason stayed on the next run's ⏳ and outcome. At the time, the fix drew the tooltip from the active run. Each search owns its summary, so a later press in that search replaces any earlier refusal while results in other searches remain available. See [actionable failures](actionable-failures.md).
+
+A button keeps its run and draft when it moves to another position because its fingerprint identifies the command and inputs that were offered. The worker checks whether the clicked position still runs the same command and Claude inputs. A duplicate at that position can still take the note. If no drawn button in the group runs the original command and inputs, its draft stays outside the input until the person presses [Insert]. This keeps a drop, a refused paste, or Undo from including it in a different command.
+
+An open note keeps the old drawing because the input list in that box describes what the person saw when composing the note. Replacing that drawing while the box is open would leave the send control and its explanation describing different configurations.
 
 ## The popover lists the stored inputs a note follows from the list that is sent
 

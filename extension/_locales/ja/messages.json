@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Pull Tab のボタンを編集"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "製品名なので翻訳しない。"
@@ -123,6 +126,12 @@
         "content": "$1"
       }
     }
+  },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "変更・削除したボタンのメモ："
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "挿入"
   },
   "ext_claudeNote_before": {
     "message": "Claude に先に送る入力"
@@ -745,12 +754,6 @@
   "ext_d_replica_page_repo": {
     "message": "リポジトリ"
   },
-  "ext_d_replica_iconAction": {
-    "message": "拡張機能アイコンで実行するボタン"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "設定されたボタンはありません"
-  },
   "ext_d_replica_placeholders_show": {
     "message": "ボタンの配置を表示"
   },
@@ -923,6 +926,9 @@
   },
   "ext_failure_page_changed_title": {
     "message": "処理中にページが変わりました"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "ボタンを再表示しました。内容を確認してから、もう一度押してください。"
   },
   "ext_failure_button_changed_title": {
     "message": "ボタンの設定が変わりました"

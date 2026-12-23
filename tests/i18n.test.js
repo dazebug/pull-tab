@@ -122,24 +122,24 @@ test('the document language names the catalogue that answered, not the language 
 });
 
 test('the key spaces are separate, whatever is in them', () => {
-  // `chrome.i18n`'s namespace holds exactly the two keys a manifest cannot fill any other way
+  // `chrome.i18n`'s namespace holds the manifest name, description, and toolbar title
   //
   // **Five directories are required.** An empty `messages.json` is a shape nobody had measured, but
   // an *empty* `messages.json` is a shape nobody had measured, so creating three of them would have
   // added three unverified files to hold nothing. That reason expires the moment there are values to
   // put in them: a filled `messages.json` is the shape Chrome documents and the other two already
-  // demonstrate. Leaving them out now would mean the extension's own name and description stay
+  // demonstrate. Leaving them out now would mean the extension’s name, description, and toolbar title stay
   // English in three of the five languages it otherwise speaks.
   //
   // **And `_locales` carries the extension's own messages too.** It holds two namespaces,
-  // not one: the two keys a manifest cannot fill any other way, and one converted name per
+  // not one: three manifest keys, and one converted name per
   // logical id. They do not overlap and cannot — every converted name begins `ext_`, which is
-  // what the dotted prefix becomes, and the two manifest keys have no dot to convert.
+  // what the dotted prefix becomes, and the three manifest keys have no dot to convert.
   for (const tag of TC_I18N_LOCALES) {
     const messages = LIVE_CATALOGUES[tag];
     assert.deepEqual(
       Object.keys(messages).filter(name => !name.startsWith('ext_')).sort(),
-      ['extDescription', 'extName'],
+      ['extActionTitle', 'extDescription', 'extName'],
       `${CHROME_LOCALE_DIRECTORIES[tag]} carries something that is neither a manifest key nor an extension id`,
     );
     for (const name of [...MANIFEST_KEYS, ...livePhysicalKeysFor('en')]) {
@@ -156,8 +156,9 @@ test('the key spaces are separate, whatever is in them', () => {
   }
 });
 
-test('the manifest names those two keys and declares where to fall back', () => {
+test('the manifest names those three keys and declares where to fall back', () => {
   assert.equal(manifest.name, '__MSG_extName__');
+  assert.equal(manifest.action.default_title, '__MSG_extActionTitle__');
   assert.equal(manifest.description, '__MSG_extDescription__');
   assert.equal(manifest.default_locale, 'en');
   assert.ok(
@@ -714,13 +715,13 @@ test('every call supplies arguments through its message, and the gate says so wh
   // catalogue or a call site quietly leaving the scan shows up as a smaller number.
   let readSites = 0;
   for (const file of SPEAKING_FILES) readSites += refuseArgumentMismatches(file, read(file), liveMessagesFor('en'));
-  // **305 argument-supplying sites are expected.** The count is
+  // **306 argument-supplying sites are expected.** The count is
   // derived from the source reader rather than a work-log claim: a call written inside a comment in
   // `i18n.js` must not enter the result, while a real zero-argument call must.
   // What matters more than the digit is
   // what it hid: a real zero-argument call could have been removed while the comment-shaped one
   // kept both the count and the arity result intact.
-  assert.equal(readSites, 305, `the scan read ${readSites} argument-supplying sites`);
+  assert.equal(readSites, 306, `the scan read ${readSites} argument-supplying sites`);
 
   const refused = (source, messages) => {
     try {
@@ -1961,7 +1962,7 @@ test('the messages that only reach a console are not in the dictionaries', () =>
   // case it misses, and widening costs one line.
   const values = new Set(TC_I18N_LOCALES.flatMap(liveValuesFor));
   const diagnostics = [
-    'This button no longer matches your saved settings — reload the page and try again.',
+    'This button no longer matches your saved settings.',
     'The page changed while this was running — reload and try again.',
     'Not a GitHub PR page',
     'Not a GitHub issue page',

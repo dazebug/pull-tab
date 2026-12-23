@@ -78,53 +78,119 @@ test('only the trusted drag-generated click for the moved button is suppressed',
     'a new pointer interaction clears a pending drag click when the drag made no click');
 });
 
-test('page selection closes both transient surfaces before changing page and restores focus to the selected card', () => {
-  const selectStart = source.indexOf('function selectReplicaPage(kind) {');
-  const selectEnd = source.indexOf('\nfunction ', selectStart + 1);
-  assert.ok(selectStart >= 0 && selectEnd > selectStart, 'page changes need one shared transition');
-  const selection = source.slice(selectStart, selectEnd);
-  assert.match(selection, /mounted\.editor\.isOpen\(\)[\s\S]*?mounted\.editor\.close\(\)/);
-  assert.match(selection, /mounted\.drawerOpen[\s\S]*?setDrawerVisible\(false\)/);
-  assert.ok(selection.indexOf('mounted.editor.close()') < selection.indexOf('mounted.pageKind = kind'),
-    'the editor must still have its connected old anchor when it restores focus');
-  assert.ok(selection.indexOf('setDrawerVisible(false)') < selection.indexOf('mounted.pageKind = kind'),
-    'closing the drawer must not restore its old opener over the new page');
-  const clickStart = source.indexOf('function handleReplicaClick(event) {');
-  const clickEnd = source.indexOf('\nfunction ', clickStart + 1);
-  const clickHandler = source.slice(clickStart, clickEnd);
-  assert.match(clickHandler, /selectReplicaPage\(pageCard\.dataset\.pageKind\)[\s\S]*?renderReplica\(\)[\s\S]*?selected\?\.focus\(\)/);
-  const focusStart = source.indexOf('function focusReplicaButton(kind, uid) {');
-  const focusEnd = source.indexOf('\nfunction ', focusStart + 1);
-  assert.match(source.slice(focusStart, focusEnd), /selectReplicaPage\(kind\)/,
-    'programmatic page changes must close a popover too');
-});
-
-test('a full redraw and the preset preview draw the shown page through one function', () => {
-  const body = name => {
-    const start = source.indexOf(`function ${name}(`);
-    const end = source.indexOf('\nfunction ', start + 1);
-    assert.ok(start >= 0 && end > start, `${name} is missing`);
-    return source.slice(start, end);
+test('an editor location focuses its first edit control and repeating it leaves the editor alone', () => {
+  const closed = [];
+  const address = {};
+  const drawer = { setAttribute() {} };
+  const frames = [];
+  const cards = Object.keys(buttonKinds).map(kind => ({
+    dataset: { pageKind: kind, focusKey: `page:${kind}` },
+    classList: { toggle() {} },
+    focus() { frames.push(this.dataset.pageKind); },
+    setAttribute(name, value) { this[name] = value; },
+  }));
+  const body = {};
+  const ownerDocument = { body, activeElement: body, addEventListener() {} };
+  const prButton = {
+    dataset: { kind: 'pr', uid: 'pr-first' },
+    classList: { toggle() {} },
+    focus() { ownerDocument.activeElement = this; frames.push('pr-first'); },
   };
-  const shown = body('syncShownPage');
-  for (const part of [
-    /routeAddress\(pageKind\)/,
-    /renderIconPreview\(pageKind, snapshot\)/,
-    /renderGitHubPage\(pageKind, snapshot, /,
-    /'aria-current'/,
-    /'is-preset-target'/,
-    /'is-preview'/,
-  ]) assert.match(shown, part);
-  const pageDependent = /routeAddress\(|iconKindAndButton\(|renderIconPreview\(|renderGitHubPage\(|aria-current|is-preset-target|is-preview/;
-  for (const name of ['renderReplica', 'updatePresetPreview']) {
-    const path = body(name);
-    assert.match(path, /syncShownPage\(\);/, `${name} must draw the shown page through syncShownPage`);
-    assert.doesNotMatch(path, pageDependent, `${name} must not draw a part of the shown page on its own`);
-  }
-  for (const name of ['renderFilmstripCard', 'renderPresetCard']) {
-    assert.doesNotMatch(body(name), /aria-current|is-preset-target|is-preview|previewPreset|mounted\.pageKind/,
-      `${name} must leave the marks that follow the shown page to syncShownPage`);
-  }
+  const repoButton = { dataset: { kind: 'repo', uid: 'repo-first' }, classList: { toggle() {} }, focus: () => frames.push('repo-first') };
+  const listAdd = { dataset: { slotKind: 'pr-list' }, focus: () => frames.push('pr-list-add') };
+  const root = {
+    ownerDocument,
+    contains: node => node === prButton || node === repoButton || cards.includes(node),
+    addEventListener() {},
+    querySelector(selector) {
+      return { '.replica-browser-address': address, '.replica-drawer': drawer }[selector] ?? null;
+    },
+    querySelectorAll(selector) {
+      if (selector === '[data-replica-button]') return [prButton, repoButton];
+      if (selector === '.replica-slot-add') return [listAdd];
+      return ['[data-focus-key]', '.replica-page-card'].includes(selector) ? cards : [];
+    },
+  };
+  const runtime = vm.createContext({
+    window: {},
+    tr: key => key,
+    Element: class {
+      closest(selector) {
+        return selector === '[data-page-kind]' ? cards.find(card => card.dataset.pageKind === 'issue') : null;
+      }
+    },
+  });
+  vm.runInContext(read('defaults.js'), runtime);
+  vm.runInContext(source, runtime);
+  const view = runtime.window.optionsReplica;
+  let editing = false;
+  view.mount(root, { getSnapshot: () => ({ buttons: { pr: [{ uid: 'pr-first', label: 'first' }], repo: [{ uid: 'repo-first', label: 'first' }] } }), subscribe() {} }, {
+    isOpen: () => editing,
+    close() {
+      if (editing) closed.push(address.textContent);
+      editing = false;
+      view.setEditTarget(null);
+    },
+  });
+  const initialMarkup = root.innerHTML;
+  const settingsInput = { value: 'release' };
+  ownerDocument.activeElement = settingsInput;
+  view.showPage('pr');
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(root.innerHTML, initialMarkup);
+  assert.equal(settingsInput.value, 'release');
+
+  editing = true;
+  view.setEditTarget({ kind: 'repo', uid: 'repo-first' });
+  const presetChoice = { chosen: 'pending preset' };
+  ownerDocument.activeElement = presetChoice;
+  view.showPage('repo');
+  assert.equal(editing, true);
+  assert.equal(ownerDocument.activeElement, presetChoice);
+  assert.equal(cards.find(card => card.dataset.pageKind === 'pr')['aria-current'], 'page');
+  assert.deepEqual(closed, []);
+  view.showPage('pr');
+  assert.equal(editing, false);
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(closed.length, 1);
+  closed.length = 0;
+  frames.pop();
+
+  editing = true;
+  view.showPage('pr');
+  assert.equal(editing, false);
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.equal(closed.length, 1);
+  closed.length = 0;
+  frames.pop();
+
+  const placeholders = {};
+  ownerDocument.activeElement = placeholders;
+  view.showPage('pr');
+  assert.equal(ownerDocument.activeElement, prButton);
+  assert.deepEqual(frames, ['pr-first', 'pr-first']);
+
+  view.openDrawer();
+  assert.equal(view.isDrawerOpen(), true);
+  const previous = address.textContent;
+  editing = true;
+  ownerDocument.activeElement = settingsInput;
+  view.showPage('repo');
+  assert.equal(settingsInput.value, 'release');
+  assert.deepEqual(closed, [previous]);
+  assert.equal(drawer.hidden, true);
+  assert.equal(cards.find(card => card.dataset.pageKind === 'repo')['aria-current'], 'page');
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first']);
+  editing = true;
+  view.setEditTarget({ kind: 'repo', uid: 'repo-first' });
+  view.showPage('repo');
+  assert.equal(editing, true);
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first']);
+  view.showPage('pr-list');
+  assert.equal(editing, false);
+  root.onclick({ target: new runtime.Element(), preventDefault() {} });
+  assert.equal(cards.find(card => card.dataset.pageKind === 'issue')['aria-current'], 'page');
+  assert.deepEqual(frames, ['pr-first', 'pr-first', 'repo-first', 'pr-list-add', 'issue']);
 });
 
 test('a slot\'s + opens the add picker beside it, not the preset drawer', () => {
@@ -257,32 +323,6 @@ test('list buttons unavailable on GitHub remain editable and explain the unavail
   assert.match(slotRenderer, /\$\{all\.length\}\/\$\{MAX_BUTTONS\}/);
   assert.match(source, /class="replica-button-hidden-note"/);
   assert.match(source, /replicaButtonsShownOnGitHub\(kind, buttons\)\[0\]/);
-});
-
-test('extension icon preview follows its routed kind instead of a hidden list button', () => {
-  const buttons = {
-    pr: [{ uid: 'pr-first' }, { uid: 'pr-next' }],
-    'pr-list': [{ uid: 'pr-list-first' }],
-    issue: [{ uid: 'issue-first' }],
-    'issue-list': [{ uid: 'issue-list-first' }],
-    repo: [{ uid: 'repo-first' }, { uid: 'repo-next' }],
-  };
-  const snapshot = { buttons };
-  assert.equal(model.iconRunKind('pr'), 'pr');
-  assert.equal(model.iconRunKind('issue'), 'issue');
-  assert.equal(model.iconRunKind('pr-list'), 'repo');
-  assert.equal(model.iconRunKind('issue-list'), 'repo');
-  assert.equal(model.iconRunKind('repo'), 'repo');
-  assert.equal(model.iconButtonForPage('pr', snapshot).uid, 'pr-first');
-  assert.equal(model.iconButtonForPage('issue', snapshot).uid, 'issue-first');
-  assert.equal(model.iconButtonForPage('pr-list', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('issue-list', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('repo', snapshot).uid, 'repo-first');
-  assert.equal(model.iconButtonForPage('repo', { buttons: { repo: [] } }), null);
-  const unavailableListButton = { uid: 'hidden-list', command: '{cd} {branch}', claudeInputs: [] };
-  assert.equal(model.iconButtonForPage('pr-list', {
-    buttons: { 'pr-list': [unavailableListButton], repo: [{ uid: 'icon-runnable' }] },
-  }).uid, 'icon-runnable');
 });
 
 test('transient option surfaces clear state and redraw or hide the matching view', () => {

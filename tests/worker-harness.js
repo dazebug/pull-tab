@@ -67,7 +67,7 @@ const PAGES = {
 };
 
 // defaults.js in a realm of its own, for the values a call has to carry: the keys the settings live
-// under, the PR header's branch-link selector, the repository crumb, and how a URL names a page. Kept
+// under, the PR header's branch-link selector, and how a URL names a page. Kept
 // apart from the worker's realm so nothing the worker does can move them; one per extension folder.
 const canons = new Map();
 function canonOf(extensionDir) {
@@ -77,7 +77,7 @@ function canonOf(extensionDir) {
       vm.runInContext(fs.readFileSync(path.join(extensionDir, name), 'utf8'), context, { filename: name });
     }
     canons.set(extensionDir, vm.runInContext(
-      '({ SETTINGS_KEYS, PR_BRANCH_LINK_SELECTOR, repoCrumbSelectors, pageTargetOfUrl })', context,
+      '({ SETTINGS_KEYS, PR_BRANCH_LINK_SELECTOR, pageTargetOfUrl })', context,
     ));
   }
   return canons.get(extensionDir);
@@ -90,7 +90,6 @@ const READER_ARGS = {
   getDefaultBranchFromPage: (canon, page) => [page.owner, page.repo],
   readCurrentHref: () => undefined,
   readListSelectionFromPage: (canon, page) => [{ kind: LIST_ROW_KIND[page.kind], owner: page.owner, repo: page.repo }],
-  isRepoPageFromDOM: (canon, page) => [canon.repoCrumbSelectors(page.owner, page.repo)],
 };
 
 // Structural equality across realms: both sides are cloned into this one first. A value that cannot be
@@ -110,10 +109,10 @@ function everythingRan(message) {
     : { success: true };
 }
 
-function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan } = {}) {
+function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, reply = everythingRan, sessionWriteError, optionsTabs = [], activationError } = {}) {
   const canon = canonOf(extensionDir);
   const state = structuredClone(page);
-  const calls = { storage: [], scripting: [], native: [], i18n: [] };
+  const calls = { options: [], activations: [], focusedWindows: [], storage: [], scripting: [], native: [], i18n: [] };
   const handedOut = []; // every object storage handed the worker, with its JSON at the moment it did
   const afterAnswer = new Map(); // a read — reader name or storage key — -> hook run once, right after it is answered
   const listeners = { 'runtime.onMessage': null, 'action.onClicked': null };
@@ -145,11 +144,13 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
     getDefaultBranchFromPage: () => ({ branch: state.defaultBranch, href: state.href }),
     readCurrentHref: () => state.href,
     readListSelectionFromPage: () => ({ href: state.href, selected: structuredClone(state.selected) }),
-    isRepoPageFromDOM: () => true,
   };
 
+  let session = {};
   const chrome = {
     runtime: {
+      getURL: file => `chrome-extension://test-extension/${file}`,
+      openOptionsPage: async () => calls.options.push(structuredClone(session)),
       onMessage: { addListener: fn => listen('runtime.onMessage', fn) },
       sendNativeMessage: async (host, message) => {
         calls.native.push({ host, message: JSON.stringify(message) });
@@ -159,8 +160,23 @@ function loadWorker({ extensionDir = EXTENSION, store = {}, page = PAGES.pr, rep
         return JSON.parse(JSON.stringify(reply(JSON.parse(JSON.stringify(message)))));
       },
     },
+    tabs: {
+      query: async query => {
+        if (!sameValue(query, { url: 'chrome-extension://test-extension/options.html' })) throw breach('unexpected options query');
+        return structuredClone(optionsTabs);
+      },
+      update: async (id, options) => {
+        calls.activations.push({ id, options: structuredClone(options), session: structuredClone(session) });
+        if (activationError) throw activationError;
+      },
+    },
+    windows: { update: async (id, options) => calls.focusedWindows.push({ id, options: structuredClone(options) }) },
     action: { onClicked: { addListener: fn => listen('action.onClicked', fn) } },
     storage: {
+      session: { set: async values => {
+        if (sessionWriteError) throw sessionWriteError;
+        session = structuredClone(values);
+      } },
       sync: {
         get: async (keys) => {
           calls.storage.push(Array.isArray(keys) ? [...keys] : keys);

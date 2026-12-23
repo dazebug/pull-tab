@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Pull Tab 버튼 편집"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "제품명이라 번역하지 않는다."
@@ -123,6 +126,12 @@
         "content": "$1"
       }
     }
+  },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "바뀌었거나 지운 버튼의 메모:"
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "넣기"
   },
   "ext_claudeNote_before": {
     "message": "Claude에 먼저 보낼 입력"
@@ -745,12 +754,6 @@
   "ext_d_replica_page_repo": {
     "message": "저장소"
   },
-  "ext_d_replica_iconAction": {
-    "message": "확장 아이콘을 누르면 실행되는 버튼"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "설정된 버튼 없음"
-  },
   "ext_d_replica_placeholders_show": {
     "message": "버튼 자리 표시"
   },
@@ -923,6 +926,9 @@
   },
   "ext_failure_page_changed_title": {
     "message": "실행하는 동안 페이지가 바뀌었습니다"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "버튼을 다시 그렸습니다. 내용을 확인하고 다시 누르세요."
   },
   "ext_failure_button_changed_title": {
     "message": "버튼 설정이 바뀌었습니다"

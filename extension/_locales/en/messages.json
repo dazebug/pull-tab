@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "Edit Pull Tab buttons"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "The extension's name, as Chrome shows it. Not translated: it is the product name."
@@ -123,6 +126,12 @@
         "content": "$1"
       }
     }
+  },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "Note from a changed or removed button:"
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "Insert"
   },
   "ext_claudeNote_before": {
     "message": "Sent to Claude first"
@@ -745,12 +754,6 @@
   "ext_d_replica_page_repo": {
     "message": "Repository"
   },
-  "ext_d_replica_iconAction": {
-    "message": "The extension icon will run"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "No button configured"
-  },
   "ext_d_replica_placeholders_show": {
     "message": "Show button locations"
   },
@@ -923,6 +926,9 @@
   },
   "ext_failure_page_changed_title": {
     "message": "The page changed during the request"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "The buttons have been redrawn. Check them, then click again."
   },
   "ext_failure_button_changed_title": {
     "message": "The button settings changed"

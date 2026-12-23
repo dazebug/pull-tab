@@ -263,6 +263,36 @@ const LOADING_MESSAGE = () => tr('ext.status.loading');
 
 const optionsPageInertReasons = new WeakMap();
 
+let pendingOptionsKind;
+let optionsKindRevision = 0;
+let optionsTab;
+
+function applyPendingOptionsKind() {
+  if (pendingOptionsKind === undefined || state.loadErrorMessage || document.getElementById('app').inert) return;
+  const kind = pendingOptionsKind;
+  pendingOptionsKind = undefined;
+  window.optionsReplica.showPage(kind);
+}
+
+async function receiveOptionsKind(request) {
+  if (request === undefined) return;
+  let kind = request;
+  if (request && typeof request === 'object') {
+    const revision = optionsKindRevision;
+    if (request.tabId !== undefined) {
+      optionsTab ??= chrome.tabs.getCurrent();
+      const tab = await optionsTab;
+      if (revision !== optionsKindRevision || request.tabId !== tab?.id) return;
+    }
+    kind = request.kind;
+  }
+  if (kind === null || Object.hasOwn(BUTTON_KINDS, kind)) {
+    pendingOptionsKind = kind ?? undefined;
+    applyPendingOptionsKind();
+  }
+  chrome.storage.session.remove(OPTIONS_KIND_KEY).catch(console.error);
+}
+
 /** @param {OptionsInertReason} reason @param {ReadonlyArray<HTMLElement>} elements @param {boolean} active */
 function setOptionsPageInertReason(reason, elements, active) {
   for (const element of elements) {
@@ -277,6 +307,7 @@ function setOptionsPageInertReason(reason, elements, active) {
     element.inert = reasons.size > 0;
     if (reasons.size === 0) optionsPageInertReasons.delete(element);
   }
+  if (pendingOptionsKind !== undefined) queueMicrotask(applyPendingOptionsKind);
 }
 
 function requireLoaded() {
@@ -297,13 +328,13 @@ function updateLoadedGate() {
 // over real ones — so what is offered instead is another attempt.
 function showLoadFailure(error) {
   state.loadErrorMessage = `${LOAD_FAILED_MESSAGE()} (${error?.message || error})`;
-  showStatus('error', state.loadErrorMessage);
   scheduleOptionsEngineNotify();
 }
 
 function hideLoadFailure() {
   state.loadErrorMessage = null;
   scheduleOptionsEngineNotify();
+  if (pendingOptionsKind !== undefined) queueMicrotask(applyPendingOptionsKind);
 }
 
 // Unsaved work that a remote change must never overwrite: text typed, and a review being decided.
@@ -888,6 +919,7 @@ function settleSave({ payload, cleaned, defaultMain, overrides, savedRevision })
   // so that is what a later save must find there, and our own change event is no longer a conflict
   // with ourselves.
   state.loadedSnapshot = payload;
+  hideLoadFailure();
   // …but only if nothing arrived while we were writing. A remote change that landed after the
   // pre-write read is still unadopted, so clearing the banner here would erase a warning that is
   // still true — and if the user had also been typing, the held change was then dropped as well and
@@ -1189,6 +1221,14 @@ function showError(message) {
 // makes the notice disappear everywhere once anyone has dealt with it — but never at the cost of
 // what someone is typing right now.
 chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'session' && Object.hasOwn(changes, OPTIONS_KIND_KEY)) {
+    const { newValue } = changes[OPTIONS_KIND_KEY];
+    if (newValue !== undefined) {
+      optionsKindRevision += 1;
+      return receiveOptionsKind(newValue).catch(console.error);
+    }
+    return;
+  }
   if (areaName !== 'sync') return;
 
   // One decision instead of a chain of early returns, because each of those returns had to remember
@@ -1237,8 +1277,6 @@ window.addEventListener('beforeunload', (e) => {
 // A load that failed is the only thing the user can act on while unloaded, and retry starts a fresh
 // attempt — a new generation, so an earlier answer that turns up late cannot win.
 async function retrySettingsLoad() {
-  hideLoadFailure();
-  showStatus('info', LOADING_MESSAGE());
   return loadSettings();
 }
 
@@ -1347,7 +1385,7 @@ function getOptionsEngineSnapshot() {
       appliedGeneration: state.appliedGeneration,
       inFlight: state.loadsInFlight,
       errorMessage: state.loadErrorMessage,
-      retryAvailable: !state.loaded && loadError,
+      retryAvailable: loadError,
     },
     save: {
       status: saveStatus,
@@ -1465,9 +1503,13 @@ async function dispatchOptionsEngineAction(action) {
         outcome = await discardOptionsEdits(action.confirmed);
         break;
       case 'retry-load': {
-        const appliedBefore = state.appliedGeneration;
-        await retrySettingsLoad();
-        outcome = state.appliedGeneration !== appliedBefore ? { ok: true } : rejectedEdit('failed');
+        if (state.loaded) {
+          outcome = await discardOptionsEdits(action.confirmed);
+        } else {
+          const appliedBefore = state.appliedGeneration;
+          await retrySettingsLoad();
+          outcome = state.appliedGeneration !== appliedBefore ? { ok: true } : rejectedEdit('failed');
+        }
         break;
       }
       case 'reload-latest': {
@@ -1592,4 +1634,7 @@ window.optionsEditor.mount(document.getElementById('options-editor-root'), windo
 // first load is even asked for, so the window where the controls are live but the state is empty
 // does not exist.
 updateLoadedGate();
+chrome.storage.session.get(OPTIONS_KIND_KEY).then(values => {
+  if (!optionsKindRevision) return receiveOptionsKind(values[OPTIONS_KIND_KEY]);
+}).catch(console.error);
 loadSettings();

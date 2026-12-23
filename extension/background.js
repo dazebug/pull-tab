@@ -5,10 +5,6 @@ importScripts(
 
 const NATIVE_HOST_NAME = 'com.dazebug.terminal_checkout';
 
-// Pull owner/repo — and the number, on PR and issue pages — out of a GitHub URL. The extension icon
-// can be clicked on any tab, so the origin is compared whole rather than matched as a string
-// (`example.com/github.com/foo/bar` would pass a string match), and "is this a repository page?" is
-// left to the same decision content.js makes.
 // One reader for the four parts a request is built from (defaults.js), shared with the content
 // script and with the final gate below, so every side describes a page the same way — including
 // what counts as our origin.
@@ -156,9 +152,6 @@ async function loadButtons(kind) {
 // `clicked` is a comparison key and never a source: every value still comes from the tab and its
 // DOM, so a message can cause a refusal but cannot name its own repository. (A click's note is the one
 // value taken from the message, and it can only become the last claude input — `noteOfClick` below.)
-// The extension-icon path sends no *fingerprint* — nothing was drawn for it to disagree with — but it
-// does send a target, read from the tab when the icon was pressed, so it takes this same gate.
-//
 // Like `BUTTON_CHANGED_ERROR`, this is the console's text: the page draws its own sentence for the
 // `failure_code` that travels with it.
 const PAGE_CHANGED_ERROR = 'The page changed while this was running — reload and try again.';
@@ -425,8 +418,7 @@ async function runButton(button, variables, page, note) {
   await sendToNativeHost(message);
 }
 
-// Run a custom command (PR page). The executors take the click's judged note last; the extension-icon
-// path calls them without one.
+// Run a custom command on a PR page.
 async function executeCommand(tab, buttonIndex, shown, clicked, note) {
   const target = parseGitHubUrl(tab?.url);
   if (target?.kind !== 'pr') throw localFailure('Not a GitHub PR page', 'page_changed');
@@ -571,63 +563,43 @@ async function executeListBatch(tab, buttonIndex, shown, clicked, selected, note
   return { batch, itemKeys };
 }
 
-// Check whether this page really rendered as a repository, by the crumb `repoCrumbSelectors`
-// (defaults.js) describes. The path pattern and the reserved word list alone can't tell apart a
-// repository that doesn't exist or a GitHub path that doesn't exist yet.
-// chrome.scripting injects this function on its own, so it cannot reference outer constants or
-// helpers — the selectors arrive as its argument.
-function isRepoPageFromDOM({ banner, crumb }) {
-  const header = document.querySelector(banner);
-  return !!header && crumb.some(selector => header.querySelector(selector));
-}
-
-// A button click doesn't need this check — the content script only attaches buttons once it has
-// found the same evidence, so the click itself means this is a repository page. The path that does
-// need it is the extension icon click, which never goes through the content script
-async function isRepoPage(tab, owner, repo) {
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: isRepoPageFromDOM,
-      args: [repoCrumbSelectors(owner, repo)],
-    });
-    return results[0]?.result === true;
-  } catch (error) {
-    console.error('Could not verify repository page:', error);
-    return false;
-  }
-}
-
-// Page type → run function. The extension icon click and messages from content.js share one table
+// Route clicks on drawn page buttons to the executor for their kind.
 const RUN_BY_KIND = { pr: executeCommand, issue: executeIssueCommand, repo: executeRepoCommand };
 const ACTION_KIND = { execute_command: 'pr', execute_issue_command: 'issue', execute_repo_command: 'repo' };
 
-// List pages have no DOM selection in the icon path. Preserve the old repository-button behavior
-// by routing those kinds to the existing repo runner; list batch actions start only in content.js.
-function iconRunKind(kind) {
-  return kind === 'pr-list' || kind === 'issue-list' ? 'repo' : kind;
+async function storeOptionsLocation(value) {
+  try {
+    await chrome.storage.session.set({ [OPTIONS_KIND_KEY]: value });
+  } catch (error) {
+    console.error('Could not store the button editor location:', error);
+  }
 }
 
-// Extension icon click handler → run the first button for this page (repository buttons when it is
-// neither a PR nor an issue)
-chrome.action.onClicked.addListener(async (tab) => {
-  const target = parseGitHubUrl(tab?.url);
-  if (!target || !await isRepoPage(tab, target.owner, target.repo)) {
-    console.log('Not a GitHub repository page');
-    return;
-  }
+async function openButtonOptions(kind, windowId) {
+  const requested = Object.hasOwn(BUTTON_KINDS, kind) ? kind : null;
   try {
-    // No fingerprint: nothing was drawn for this click, so there is no rendered button that could
-    // disagree with what is stored. "The first button for this page" is the whole of the request.
-    //
-    // The page, though, still has to hold still. `target` was read from the tab when the icon was
-    // pressed, so it is the same kind of comparison key a page click sends — and it makes the icon
-    // take the same final gate. It is not a source: every value still comes from the tab and its
-    // DOM. (Whether the icon ought to run the button the user can *see* is a separate question,
-    // still open — this is only about the tab moving underneath the one it does run.)
-    await RUN_BY_KIND[iconRunKind(target.kind)](tab, 0, undefined, target);
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL('options.html') });
+    const local = tabs.filter(tab => tab.windowId === windowId);
+    const candidates = local.length ? local : tabs;
+    const target = candidates.sort((left, right) => (right.lastAccessed ?? 0) - (left.lastAccessed ?? 0))[0];
+    if (target) {
+      await storeOptionsLocation({ kind: requested, tabId: target.id });
+      await chrome.tabs.update(target.id, { active: true });
+      await chrome.windows.update(target.windowId, { focused: true });
+      return;
+    }
   } catch (error) {
-    console.error('Error executing command:', error); // an icon click has no button to show the failure on
+    console.error('Could not activate an existing button editor:', error);
+  }
+  await storeOptionsLocation(requested);
+  await chrome.runtime.openOptionsPage();
+}
+
+chrome.action.onClicked.addListener(async tab => {
+  try {
+    await openButtonOptions(parseGitHubUrl(tab?.url)?.kind, tab?.windowId);
+  } catch (error) {
+    console.error('Could not open button options:', error);
   }
 });
 
@@ -652,7 +624,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (typeof message?.action !== 'string') return;
 
   if (message.action === 'open_options') {
-    Promise.resolve().then(() => chrome.runtime.openOptionsPage()).then(
+    openButtonOptions(message.kind, sender.tab?.windowId).then(
       () => sendResponse({ success: true }),
       () => sendResponse({ success: false }),
     );
@@ -711,8 +683,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse(localFailure('Invalid button index.', 'invalid_request'));
     return;
   }
-  // A click from a page always says which button it drew. Only the extension-icon path may omit it,
-  // and that one never comes through here.
+  // A click from a page always says which button it drew.
   if (typeof message.shown !== 'string') {
     sendResponse(localFailure('Invalid button fingerprint.', 'invalid_request'));
     return;

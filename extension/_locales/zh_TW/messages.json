@@ -1,4 +1,7 @@
 {
+  "extActionTitle": {
+    "message": "編輯 Pull Tab 按鈕"
+  },
   "extName": {
     "message": "Pull Tab",
     "description": "這是產品名稱，不翻譯。"
@@ -123,6 +126,12 @@
         "content": "$1"
       }
     }
+  },
+  "ext_claudeNote_fromEarlierButton": {
+    "message": "來自已變更或已刪除按鈕的備註："
+  },
+  "ext_claudeNote_insertEarlier": {
+    "message": "插入"
   },
   "ext_claudeNote_before": {
     "message": "先傳送給 Claude 的輸入"
@@ -745,12 +754,6 @@
   "ext_d_replica_page_repo": {
     "message": "儲存庫"
   },
-  "ext_d_replica_iconAction": {
-    "message": "擴充功能圖示將執行的按鈕"
-  },
-  "ext_d_replica_iconEmpty": {
-    "message": "未設定按鈕"
-  },
   "ext_d_replica_placeholders_show": {
     "message": "顯示按鈕位置"
   },
@@ -923,6 +926,9 @@
   },
   "ext_failure_page_changed_title": {
     "message": "處理期間頁面已變更"
+  },
+  "ext_failure_button_changed_action": {
+    "message": "按鈕已重新顯示。請確認內容後再按一次。"
   },
   "ext_failure_button_changed_title": {
     "message": "按鈕設定已變更"

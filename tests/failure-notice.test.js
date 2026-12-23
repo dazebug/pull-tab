@@ -23,30 +23,40 @@ function page(sendMessage) {
     set textContent(value) { this.ownText = String(value ?? ''); this.children = []; }
     replaceChildren(...nodes) { this.ownText = ''; this.children = nodes; }
     prepend(...nodes) { this.children.unshift(...nodes); }
-    append(...nodes) { this.children.push(...nodes); }
+    append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
+    insertBefore(node, before) {
+      node.parentNode = this;
+      this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, node);
+    }
     appendChild(node) { this.append(node); return node; }
     setAttribute(name, value) { (this.attributes ??= {})[name] = value; }
     getAttribute(name) { return this.attributes?.[name] ?? null; }
-    removeAttribute() {}
+    removeAttribute(name) { if (this.attributes) delete this.attributes[name]; }
     addEventListener(type, listener) {
       const previous = this.events[type];
       this.events[type] = previous ? event => { previous(event); return listener(event); } : listener;
     }
     getBoundingClientRect() { return { left: 50, top: 32, bottom: 60, width: 348, height: 28 }; }
     focus() { focused = this; }
-    remove() { this.isConnected = false; }
+    setSelectionRange(start, end) { this.selection = [start, end]; }
+    contains(node) { return node === this || this.children.some(child => child.contains?.(node)); }
+    remove() {
+      this.isConnected = false;
+      if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this);
+    }
     replaceWith(node) { this.replacement = node; }
   }
+  const storageListeners = [];
   const body = new Element('body');
   const documentEvents = {};
   const windowEvents = {};
   const bind = events => (type, listener) => (events[type] ??= []).push(listener);
   const context = vm.createContext({
-    document: { body, querySelector: () => null, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
+    document: { body, get activeElement() { return focused; }, set activeElement(node) { focused = node; }, querySelector: () => null, querySelectorAll: () => [], documentElement: { clientWidth: 900, clientHeight: 700 }, createElement: tag => new Element(tag), createElementNS: (namespace, tag) => new Element(tag), addEventListener: bind(documentEvents), removeEventListener() {} },
     window: { scrollX: 0, scrollY: 0, addEventListener: bind(windowEvents), removeEventListener() {} },
     location: { href: 'https://github.com/o/r/pull/7' },
     history: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    chrome: { runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
+    chrome: { storage: { onChanged: { addListener: fn => storageListeners.push(fn) } }, runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
     console: { error() {}, warn() {} }, URL, TextEncoder, setInterval() {}, setTimeout() {},
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
@@ -55,7 +65,7 @@ function page(sendMessage) {
   }
   const run = source => vm.runInContext(source, context);
   run("drawnSplitButtons.add(view); view.action = 'execute_command';");
-  return { run, context, body, Element, documentEvents, windowEvents, focused: () => focused };
+  return { run, context, body, Element, storageListeners, documentEvents, windowEvents, focused: () => focused };
 }
 
 const press = (run, keyboard = false) => run(
@@ -190,33 +200,38 @@ test('invalidated context settles real buttons and refuses to open a note', asyn
 });
 
 test('an open note retains its draft and shows the same typed failure inline', async () => {
-  const { run, context, Element } = page(async () => ({
-    success: false, error: 'refusal', failure_code: 'terminal_missing',
-    terminal_name: 'Rex', command_not_sent: true,
-  }));
-  context.note = {
-    input: new Element('input'), send: new Element('button'), status: new Element('div'),
-  };
-  context.note.input.value = 'keep this note';
-  await run(`
-    note.view = view;
-    note.target = pageTargetOfUrl(location.href);
-    note.identity = drawingIdentityOn(view, note.target);
-    notePopover = note;
-    submitNote(note, true);
-  `);
-  assert.equal(context.note.input.value, 'keep this note');
-  const heading = context.note.status.children[0];
+  let announcementAtSend;
+  const { run } = page(async () => {
+    announcementAtSend = run('failureAnnouncement.textContent');
+    return {
+      success: false, error: 'refusal', failure_code: 'terminal_missing',
+      terminal_name: 'Rex', command_not_sent: true,
+    };
+  });
+  const [, caret] = run("createCommandButton({face:'A',command:'claude'},0,'pr')").children;
+  caret.events.click(trustedClick);
+  const note = run('notePopover');
+  note.input.value = 'keep this note';
+  await run('submitNote(notePopover, true)');
+  assert.equal(note.input.value, 'keep this note');
+  const heading = note.status.children[0];
   assert.match(heading.textContent, /find Rex/);
+  assert.match(run('failureAnnouncement.textContent'), /find Rex/);
   assert.equal(heading.children[0].children[0].attributes.d, run("STATUS_GLYPH_PATHS.get('error')"));
   assert.equal(run('failureNotice'), null);
+
+  await run('submitNote(notePopover, true)');
+  assert.equal(announcementAtSend, '');
+  assert.match(run('failureAnnouncement.textContent'), /find Rex/);
+  caret.events.click(trustedClick);
+  assert.equal(run('failureAnnouncement.textContent'), '');
 });
 
 test('an earlier failure survives a second button press without stealing focus', async () => {
   let rejectFirst;
   const { run, context } = page(() => new Promise((_, reject) => { rejectFirst ??= reject; }));
   const first = press(run, true);
-  run("const second = { ...view, index: 1 }; runSplitButton(second, { target: pageTargetOfUrl(location.href) });");
+  run("const second = { ...view, index: 1, shown: 'another fingerprint' }; runSplitButton(second, { target: pageTargetOfUrl(location.href) });");
   context.document.activeElement = {};
   rejectFirst(new Error('reply lost'));
   await first;
@@ -224,18 +239,94 @@ test('an earlier failure survives a second button press without stealing focus',
   assert.equal(run('failureNotice.keyboard'), false);
 });
 
-test('a failure waits until a note opened during the run closes', async () => {
-  let reply;
-  const { run } = page(() => new Promise(resolve => { reply = resolve; }));
-  const pending = press(run);
-  const [, caret] = run("createCommandButton({face:'Review',command:'claude'},1,'pr')").children;
-  caret.events.click(trustedClick);
-  reply({ success: false, error: 'legacy' });
-  await pending;
-  assert.equal(run('failureNotice'), null);
-  run('closeNotePopover()');
-  assert.ok(run('failureNotice'));
-});
+for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 'send', 'rerun', 'unknown rerun', 'pointer caret', 'keyboard caret', 'known caret', 'other']) {
+  test(`a deferred keyboard failure respects note dismissal by ${dismissWith}`, async () => {
+    let reply;
+    let requests = 0;
+    const { run, context, body, Element, documentEvents, focused } =
+      page(() => {
+        requests++;
+        return reply ? Promise.resolve({ success: true }) : new Promise(resolve => { reply = resolve; });
+      });
+    const tasks = [];
+    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const same = run("const sameNode = createCommandButton({face:'A',command:'claude'},0,'pr'); view = commandViews.get(sameNode); sameNode");
+    const pending = press(run, true);
+    const [other, caret] = run("createCommandButton({face:'Review',command:'claude --review'},1,'pr')").children;
+    caret.events.click(trustedClick);
+    const note = run('notePopover');
+    reply(['rerun', 'known caret'].includes(dismissWith)
+      ? { success: false, failure_code: 'variable_missing', command_not_sent: true }
+      : { success: false, failure_code: 'app_reply_lost' });
+    await pending;
+    assert.equal(run('failureNotice'), null);
+
+    if (['pointer', 'right', 'control', 'middle'].includes(dismissWith)) {
+      const target = body.appendChild(new Element('a'));
+      const button = dismissWith === 'right' ? 2 : dismissWith === 'middle' ? 1 : 0;
+      const pointer = { target, pointerId: 1, button, buttons: [1, 4, 2][button],
+        ctrlKey: dismissWith === 'control', isPrimary: true };
+      documentEvents.pointerdown.forEach(listener => listener(pointer));
+      assert.equal(run('notePopover'), null);
+      assert.ok(!body.children.some(node => node.className === 'terminal-failure-notice'));
+      assert.ok(focused() === note.input);
+      body.focus();
+      const end = ['right', 'control'].includes(dismissWith) ? 'contextmenu' : 'pointerup';
+      documentEvents[end]?.forEach(listener => listener({ ...pointer, buttons: end === 'pointerup' ? 0 : pointer.buttons }));
+      assert.equal(run('failureNotice'), null);
+      for (const task of tasks) await task();
+      assert.ok(focused() === body);
+    } else if (dismissWith.endsWith('caret')) {
+      const ownCaret = same.children[1];
+      const keyboard = dismissWith === 'keyboard caret';
+      ownCaret.focus();
+      const click = { ...trustedClick, detail: keyboard ? 0 : 1 };
+      if (dismissWith === 'pointer caret') {
+        const pointer = { target: ownCaret, pointerId: 1, isPrimary: true, buttons: 1 };
+        documentEvents.pointerdown.forEach(listener => listener(pointer));
+        documentEvents.pointerup.forEach(listener => listener({ ...pointer, buttons: 0 }));
+      }
+      ownCaret.events.click(click);
+      assert.equal(requests, 1);
+      if (dismissWith !== 'known caret') {
+        assert.equal(run('notePopover'), null);
+        for (const task of tasks) await task();
+        assert.ok(run('failureNotice.view') === run('view'));
+        assert.match(run('failureAnnouncement.textContent'), /confirm/i);
+        ownCaret.events.click(click);
+      }
+      assert.ok(run('notePopover.caret') === ownCaret);
+      run("notePopover.input.value = 'send this note'");
+      await run('submitNote(notePopover)');
+      assert.equal(requests, 2);
+      return;
+    } else if (dismissWith === 'unknown rerun') {
+      await press(run, true);
+      assert.equal(requests, 1);
+      assert.ok(body.contains(run('failureNotice.root')));
+      await press(run, true);
+      assert.equal(requests, 2);
+      return;
+    } else if (dismissWith === 'rerun' || dismissWith === 'other') {
+      if (dismissWith === 'rerun') await press(run);
+      else await other.events.click(trustedClick);
+      await run('tryInsertButton()');
+      if (dismissWith === 'rerun') {
+        assert.equal(requests, 2);
+        assert.equal(run('failureNotice'), null);
+        return;
+      }
+    } else {
+      if (dismissWith === 'send') {
+        note.input.value = 'note';
+        await run('submitNote(notePopover)');
+      } else note.root.events.keydown({ ...realClick, key: 'Escape' });
+      assert.ok(focused() === caret);
+    }
+    assert.ok(body.contains(run('failureNotice.root')));
+    assert.ok(run('failureAnnouncement.textContent'));
+  });
+}
 
 test('a missing variable name uses the generic reason and raw detail', async () => {
   const { run } = page(async () => ({
@@ -556,7 +647,7 @@ test('a pending list run blocks other bodies, carets and sends until its result 
       requests++;
       return new Promise(resolve => { finish = resolve; });
     };
-    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude'},index})))");
+    const group = run("createButtonGroup('pr-list', [0,1].map(index => ({config:{face:'Run',command:'claude '+index},index})))");
     const [a] = group.children[1].children;
     const [b, caret] = group.children[2].children;
     caret.events.click(trustedClick);
@@ -918,7 +1009,7 @@ test('phase overlays preserve the face and accessible name on text and emoji but
 
 test('modern and legacy PRs, issues, both lists and the repository mount one group at their anchor', async () => {
   for (const kind of ['pr', 'legacy-pr', 'issue', 'pr-list', 'issue-list', 'repo']) {
-    const { run, context, Element } = page(async () => ({ success: true }));
+    const { run, context, Element, storageListeners } = page(async () => ({ success: true }));
     const parent = new Element('div');
     const anchor = new Element('a');
     const copy = new Element('button');
@@ -952,7 +1043,7 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     anchor.compareDocumentPosition = () => 4;
     context.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
     context.getComputedStyle = () => ({ overflowX: 'hidden' });
-    context.row = { element: new Element('div'), ownedCheckbox: Object.assign(new Element('input'), { checked: false }) };
+    context.row = { element: new Element('div'), nativeCheckboxes: [], ownedCheckbox: Object.assign(new Element('input'), { checked: false }) };
     run("loadButtonConfigs = async () => [{ face: 'Open', label: 'Description', command: 'echo hi' }]; readListRows = () => [row];");
     const insertion = {
       pr: 'tryInsertPRButtons(pageGeneration)',
@@ -976,6 +1067,16 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     assert.equal(groups.length, 1, kind);
     assert.equal(parent.children.indexOf(groups[0]), actual === 'pr' ? (legacy ? 2 : 3) : 1, kind);
     const [can] = groups[0].children;
+    const original = groups[0].children[1];
+    const count = groups[0].children[2];
+    run("loadButtonConfigs = async () => [{ face: 'Updated', label: 'Updated description', command: 'echo newer' }]");
+    const [changed] = storageListeners;
+    assert.equal(typeof changed, 'function', kind);
+    await changed({ [run(`BUTTON_KINDS['${actual}'].storageKey`)]: {} }, 'sync');
+    assert.equal(groups[0].children[0], can, kind);
+    assert.notEqual(groups[0].children[1], original, kind);
+    assert.equal(groups[0].children[1].textContent, 'Updated', kind);
+    assert.equal(groups[0].children[2], count, kind);
     can.matches = selector => selector === ':focus' && context.document.activeElement === can;
     context.document.activeElement = can;
     can.events.focus();
@@ -1185,6 +1286,38 @@ test('a successful marker clears its status announcement when it expires', async
   assert.equal(run('phaseAnnouncement.textContent'), '');
 });
 
+test('repository buttons follow the private lock or fall back to the repository link', async () => {
+  for (const isPrivate of [true, false]) {
+    const { run, context, Element } = page();
+    const banner = new Element('header');
+    const linkCrumb = new Element('li');
+    const link = new Element('a');
+    link.setAttribute('href', '/o/r');
+    link.closest = selector => selector === 'li' ? linkCrumb : null;
+    linkCrumb.append(link);
+    banner.append(linkCrumb);
+
+    const lockCrumb = new Element('li');
+    const lock = new Element('svg');
+    lock.className = 'octicon-lock';
+    lock.closest = selector => selector === 'li' ? lockCrumb : null;
+    lockCrumb.append(lock);
+    if (isPrivate) banner.append(lockCrumb);
+    banner.querySelector = selector => banner.children.flatMap(crumb => crumb.children).find(node =>
+      selector === `${node.tag}.${node.className}` || selector === `${node.tag}[href="${node.attributes?.href}"]`);
+    context.document.querySelector = selector => selector.includes('banner') ? banner : null;
+    run("loadButtonConfigs = async () => [{face:'Open',command:'echo ok'}]");
+
+    await run('tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)');
+
+    const [expectedCrumb, anchor] = isPrivate ? [lockCrumb, lock] : [linkCrumb, link];
+    const groups = banner.children.flatMap(crumb => crumb.children).filter(node => node.dataset.kind === 'repo');
+    assert.equal(groups.length, 1);
+    assert.equal(expectedCrumb.children[expectedCrumb.children.indexOf(anchor) + 1], groups[0],
+      isPrivate ? 'the group directly follows the lock' : 'the group directly follows the link');
+  }
+});
+
 test('repository crumb flex alignment is restored when its group is removed', async () => {
   const { run, context, Element } = page(async () => ({ success: true }));
   const crumb = new Element('li');
@@ -1198,8 +1331,9 @@ test('repository crumb flex alignment is restored when its group is removed', as
   await run('tryInsertRepoButtons(pageTargetOfUrl(location.href), pageGeneration)');
   assert.equal(crumb.style.getPropertyValue('display'), 'flex');
   assert.equal(crumb.style.getPropertyValue('align-items'), 'center');
+  const [group] = crumb.children;
   run('removeInsertedButtons()');
-  assert.equal(crumb.children[0].isConnected, false);
+  assert.equal(group.isConnected, false);
   assert.equal(crumb.style.getPropertyValue('display'), 'block');
   assert.equal(crumb.style.getPropertyValue('align-items'), 'start');
   assert.equal(crumb.style.getPropertyPriority('align-items'), 'important');
@@ -1623,6 +1757,338 @@ test('a refusal marker belongs to its own execution, not the previous search res
   assert.equal(run("shownPhase({ list: true, kind: 'pr-list', index: 99 })"), null);
 });
 
+function mountSavedGroup(harness, kind, configs) {
+  const { run, context, storageListeners } = harness;
+  context.configs = configs;
+  const group = run(`configuredGroup('${kind}', configs)`);
+  context.document.querySelector = selector => selector.includes(`data-kind="${kind}"`) ? group : null;
+  run('loadButtonConfigs = async () => configs');
+  return {
+    group,
+    views() {
+      return group.children.filter(node => node.className?.includes('terminal-command-button')
+        || node.className === 'terminal-split-btn');
+    },
+    change: configs => {
+      const oldValue = context.configs;
+      context.configs = configs;
+      return storageListeners[0]({ [run(`BUTTON_KINDS['${kind}'].storageKey`)]: { oldValue, newValue: configs } }, 'sync');
+    },
+  };
+}
+
+const savedButton = (name, command = `claude --${name}`) => ({ face: name, label: name, command });
+const realClick = { isTrusted: true, detail: 1, preventDefault() {}, stopPropagation() {} };
+
+test('a newer storage read wins, a failed read keeps the group, and identical values keep the controls', async () => {
+  const pageHarness = page(async () => ({ success: true }));
+  const { run, context, storageListeners } = pageHarness;
+  const mount = mountSavedGroup(pageHarness, 'pr', [savedButton('a')]);
+  let finishOld;
+  context.oldRead = () => new Promise(resolve => { finishOld = resolve; });
+  run('loadButtonConfigs = oldRead');
+  const old = mount.change([savedButton('b')]);
+  await Promise.resolve();
+  run('loadButtonConfigs = async () => configs');
+  await mount.change([savedButton('c')]);
+  const [current] = mount.views();
+  finishOld([savedButton('b')]);
+  await old;
+  assert.equal(mount.views()[0], current);
+  await mount.change([savedButton('c')]);
+  await storageListeners[0]({ [run('BUTTON_KINDS.repo.storageKey')]: {} }, 'sync');
+  assert.equal(mount.views()[0], current);
+  run('loadButtonConfigs = async () => null');
+  await mount.change([savedButton('d')]);
+  assert.equal(mount.views()[0], current);
+  run('loadButtonConfigs = async () => configs');
+  await run('insertButtons()');
+  assert.match(mount.views()[0].textContent, /d/);
+});
+
+test('redraw preserves a run across reorder and anchors failures by fingerprint or the can', async () => {
+  for (const mode of ['reorder', 'edit', 'delete']) {
+    let reply;
+    let requests = 0;
+    const harness = page(() => { requests++; return new Promise(resolve => { reply = resolve; }); });
+    const { run, context } = harness;
+    const a = savedButton('a'), b = savedButton('b');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    const [body] = mount.views()[0].children;
+    const pending = body.events.click(realClick);
+    await mount.change(mode === 'reorder' ? [b, a] : mode === 'edit' ? [savedButton('c'), b] : [b]);
+    const expected = mode === 'reorder' ? mount.views()[1].children[0] : mount.group.children[0];
+    if (mode === 'reorder') assert.equal(expected.dataset.phase, 'busy');
+    reply({ success: false, error: 'rejected', failure_code: 'terminal_error', command_not_sent: true });
+    await pending;
+    assert.equal(requests, 1);
+    context.expected = expected;
+    assert.equal(run('failureAnchor(failureNotice.identity, failureNotice.kind) === expected'), true);
+    if (mode === 'reorder') assert.equal(expected.dataset.phase, 'error');
+  }
+});
+
+test('an open stale note closes on refusal, preserves its draft and anchors by the old fingerprint', async () => {
+  for (const reorder of [false, true]) {
+    const harness = page(async () => ({ success: false, error: 'stale', failure_code: 'button_changed', command_not_sent: true }));
+    const { run } = harness;
+    const a = savedButton('a'), b = savedButton('b');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    const original = mount.views()[0];
+    original.children[1].events.click(realClick);
+    run("notePopover.input.value = 'draft'");
+    await mount.change(reorder ? [b, a] : [savedButton('c'), b]);
+    assert.equal(mount.views()[0], original);
+    await run('submitNote(notePopover)');
+    assert.equal(run('notePopover'), null);
+    assert.equal(mount.views()[reorder ? 1 : 0].children[0].dataset.phase, '');
+    assert.notEqual(mount.views()[0], original);
+    const anchor = reorder ? mount.views()[1].children[0] : mount.group.children[0];
+    assert.equal(run('failureAnchor(failureNotice.identity, failureNotice.kind)'), anchor);
+    assert.match(run('failureNotice.root.textContent'), /buttons have been redrawn/i);
+    mount.views()[reorder ? 1 : 0].children[1].events.click(realClick);
+    assert.equal(run('notePopover.input.value'), reorder ? 'draft' : '');
+    if (!reorder) assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft');
+  }
+});
+
+test('redraw only restores command focus to the same fingerprint', async () => {
+  for (const mode of ['reorder', 'changed', 'caret', 'external']) {
+    const harness = page(async () => ({ success: true }));
+    const a = savedButton('a'), b = savedButton('b'), c = savedButton('c');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    const external = new harness.Element('input');
+    (mode === 'external' ? external : mount.views()[1].children[mode === 'caret' ? 1 : 0]).focus();
+    await mount.change(mode === 'reorder' ? [b, a] : [a, c]);
+    assert.equal(harness.focused(), mode === 'external' ? external : mode === 'reorder'
+      ? mount.views()[0].children[0] : mount.group.children[0]);
+  }
+});
+
+test('a saved draft is found after an edit on another PR and a rebuilt header', async () => {
+  const harness = page(async () => ({ success: true }));
+  const { run, context } = harness;
+  const a = savedButton('a'), b = savedButton('b');
+  const original = mountSavedGroup(harness, 'pr', [a]);
+  original.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft for PR 7'; closeNotePopover()");
+  context.location.href = 'https://github.com/o/r/pull/8';
+  run('onUrlChange()');
+  const other = mountSavedGroup(harness, 'pr', [a]);
+  await other.change([b]);
+  context.location.href = 'https://github.com/o/r/pull/7';
+  run('onUrlChange()');
+  const rebuilt = mountSavedGroup(harness, 'pr', [b]);
+  rebuilt.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.input.value'), '');
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft for PR 7');
+});
+
+test('list refresh keeps selection, count and summary while the replacement waits for the reply', async () => {
+  const harness = listPage({ native: false });
+  const { run, context, summaryAnchor } = harness;
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('a')]);
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const pending = mount.views()[0].children[0].events.click(realClick);
+  const count = mount.group.children.at(-1);
+  const summary = summaryAnchor.summary;
+  const checks = context.rows.map(item => item.control);
+  await mount.change([savedButton('b')]);
+  const body = mount.views()[0].children[0];
+  assert.equal(body.disabled, true);
+  assert.equal(mount.group.children.at(-1), count);
+  assert.equal(summaryAnchor.summary, summary);
+  assert.ok(checks.every(control => control.checked));
+  reply({ success: false, error: 'stale', failure_code: 'button_changed', command_not_sent: true });
+  await pending;
+  assert.equal(body.disabled, false);
+  assert.match(summaryAnchor.summary.textContent, /buttons have been redrawn/i);
+  assert.ok(checks.every(control => control.checked));
+  assert.equal(run('[...listRuns.values()].filter(record => record.pending).length'), 0);
+});
+
+function earlierDraftRow(note) {
+  return note.root.children.find(node => node.className === 'terminal-note-earlier' && !node.hidden);
+}
+
+async function readDraft(harness, mount, index, write) {
+  mount.views()[index].children[1].events.click(realClick);
+  const note = harness.run('notePopover');
+  const earlier = earlierDraftRow(note);
+  const text = note.input.value || earlier?.children[1].textContent || '';
+  if (earlier) assert.equal(note.input.value, '');
+  if (write !== undefined) {
+    if (write === '') earlier?.children[2].events.click(realClick);
+    harness.context.draftText = write;
+    harness.run('notePopover.input.value = draftText');
+  }
+  await harness.run('closeNotePopover()');
+  return text;
+}
+
+async function sendDraft(harness, mount, text) {
+  mount.views()[0].children[1].events.click(realClick);
+  if (text !== undefined) {
+    harness.context.draftText = text;
+    harness.run('notePopover.input.value = draftText');
+  }
+  if (text === undefined) earlierDraftRow(harness.run('notePopover'))?.children[2].events.click(realClick);
+  const pending = harness.run('submitNote(notePopover)');
+  await harness.run('closeNotePopover()');
+  return { pending };
+}
+
+test('sending from the Send button keeps focus on the read-only note and ignores held Enter', async () => {
+  let reply;
+  let sent = 0;
+  const harness = page(() => { sent++; return new Promise(resolve => { reply = resolve; }); });
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft'; syncNoteSend(notePopover); notePopover.send.focus()");
+  const note = run('notePopover');
+  const pending = note.send.events.click(realClick);
+  assert.equal(harness.focused(), note.input);
+  assert.equal(note.input.readOnly, true);
+  note.input.events.keydown({ key: 'Enter', repeat: true, isTrusted: true, preventDefault() {} });
+  reply({ success: false, error: 'failed' });
+  await pending;
+  note.input.events.keydown({ key: 'Enter', repeat: true, isTrusted: true, preventDefault() {} });
+  assert.equal(sent, 1);
+  assert.equal(harness.focused(), note.input);
+});
+
+test('an unchanged orphan draft can be read from either replacement, but a drawn button keeps its own draft', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    const harness = kind === 'pr' ? page() : listPage();
+    const [a, b, c] = ['a', 'b', 'c'].map(name => savedButton(name));
+    const mount = mountSavedGroup(harness, kind, [a, b]);
+    await readDraft(harness, mount, 0, 'A draft');
+    await mount.change([b, c]);
+    assert.equal(await readDraft(harness, mount, 0), 'A draft');
+    assert.equal(await readDraft(harness, mount, 1), 'A draft');
+    await mount.change([b, c, a]);
+    assert.equal(await readDraft(harness, mount, 0), '');
+    assert.equal(await readDraft(harness, mount, 1), '');
+    assert.equal(await readDraft(harness, mount, 2), 'A draft');
+  }
+});
+
+test('two failed sends retain both texts and consuming B reveals A', async () => {
+  for (const consume of ['clear', 'send']) {
+    const replies = [];
+    const harness = page(() => new Promise(resolve => replies.push(resolve)));
+    const { run } = harness;
+    const mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+    const first = await sendDraft(harness, mount, 'older');
+    await mount.change([savedButton('b')]);
+    const second = await sendDraft(harness, mount, 'newer');
+    for (const started of [first, second]) {
+      replies.shift()({ success: false, error: 'rejected' });
+      await started.pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'newer');
+    if (consume === 'clear') await readDraft(harness, mount, 0, '');
+    else {
+      const third = await sendDraft(harness, mount);
+      replies.shift()({ success: true });
+      await third.pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'older');
+    assert.equal(run('notePopover'), null);
+  }
+});
+
+test('a failure on a duplicate fingerprint stays under the pressed button', async () => {
+  const harness = page(async () => ({ success: false, error: 'rejected' }));
+  const a = savedButton('a');
+  const mount = mountSavedGroup(harness, 'pr', [a, a]);
+  const pressed = mount.views()[1].children[0];
+  await pressed.events.click(realClick);
+  assert.equal(harness.run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)'), pressed);
+});
+
+test('a note sent before redraw clears on success and moves after failure', async () => {
+  for (const success of [false, true]) {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { run } = harness;
+    const mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+    mount.views()[0].children[1].events.click(realClick);
+    run("notePopover.input.value = 'in flight'");
+    const pending = run('submitNote(notePopover)');
+    await mount.change([savedButton('b')]);
+    await run('closeNotePopover()');
+    mount.views()[0].children[1].events.click(realClick);
+    assert.equal(run('notePopover.input.value'), '');
+    reply(success ? { success: true } : { success: false, error: 'rejected' });
+    await pending;
+    assert.equal(run('notePopover.input.value'), '');
+    await run('closeNotePopover()');
+    assert.equal(await readDraft(harness, mount, 0), success ? '' : 'in flight');
+  }
+});
+
+test('a stale list note keeps its draft and selection with the refusal in the summary', async () => {
+  const harness = listPage();
+  const { run, context, summaryAnchor } = harness;
+  context.chrome.runtime.sendMessage = async () => ({
+    success: false, error: 'stale', failure_code: 'button_changed', command_not_sent: true,
+  });
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('a')]);
+  const [original] = mount.views();
+  original.children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft'");
+  await mount.change([savedButton('b')]);
+  await mount.change([savedButton('c')]);
+  assert.equal(mount.views()[0], original);
+  await run('submitNote(notePopover, true)');
+  assert.equal(harness.focused(), mount.group.children[0]);
+  assert.equal(run('notePopover'), null);
+  assert.equal(run('failureNotice'), null);
+  assert.match(summaryAnchor.summary.textContent, /buttons have been redrawn/i);
+  assert.ok(context.rows.every(item => item.control.checked && item.control.clicks === 0));
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.input.value'), '');
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'draft');
+});
+
+test('saving on another search preserves the list lock and defers the result to the sending search', async () => {
+  const harness = listPage({ native: false });
+  const { context, run, summaryAnchor } = harness;
+  const a = savedButton('a');
+  const mount = mountSavedGroup(harness, 'pr-list', [a]);
+  let reply;
+  let requests = 0;
+  context.chrome.runtime.sendMessage = () => {
+    requests++;
+    return new Promise(resolve => { reply = resolve; });
+  };
+  const sendingSearch = context.location.href;
+  const pending = mount.views()[0].children[0].events.click(realClick);
+  context.location.href += '?q=elsewhere';
+  await mount.change([savedButton('b'), a]);
+  const replacement = mount.views()[1].children[0];
+  assert.equal(replacement.dataset.phase, 'busy');
+  assert.ok(mount.views().every(node => node.children[0].disabled));
+  await mount.views()[0].children[0].events.click(realClick);
+  assert.equal(requests, 1);
+  reply({ success: false, error: 'sheet unavailable', failure_code: 'app_reply_lost' });
+  await pending;
+  assert.equal(replacement.dataset.phase, '');
+  assert.equal(summaryAnchor.summary, undefined);
+  assert.equal(run('failureAnnouncement.children.length'), 0);
+  context.location.href = sendingSearch;
+  await run('insertButtons()');
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  const announcement = run('failureAnnouncement');
+  assert.ok(announcement.children.length > 0);
+  announcement.replaceChildren();
+  await run('insertButtons()');
+  assert.equal(announcement.children.length, 0);
+});
+
 test('all-opened rows absent on return get a visible success summary', async () => {
   const { run, context, row, summaryAnchor } = listPage();
   const search = context.location.href;
@@ -1833,7 +2299,7 @@ test('overlapping detail runs announce each completion and retain the current st
     const { run, context } = page(() => new Promise(resolve => replies.push(resolve)));
     context.setTimeout = callback => timers.push(callback);
     const first = run("createCommandButton({face:'First',command:'echo ok'},0,'pr')").events.click(trustedPress);
-    const second = run("createCommandButton({face:'Second',command:'echo ok'},1,'pr')").events.click(trustedPress);
+    const second = run("createCommandButton({face:'Second',command:'echo second'},1,'pr')").events.click(trustedPress);
     const busy = run('phaseAnnouncement.textContent');
     replies[0]({ success });
     await first;
@@ -1912,7 +2378,7 @@ test('identical completions replace announcement nodes and language follows each
   for (const localized of [false, true]) {
     context.config = localized ? run('BUTTON_KINDS.pr.defaults[0]') : { face: 'Custom name', command: 'echo ok' };
     const first = run(`createCommandButton(config, ${localized ? 2 : 0}, 'pr')`).events.click(trustedPress);
-    const second = run(`createCommandButton(config, ${localized ? 3 : 1}, 'pr')`).events.click(trustedPress);
+    const second = run(`createCommandButton({...config, command: config.command + ' && true'}, ${localized ? 3 : 1}, 'pr')`).events.click(trustedPress);
     replies.shift()({ success: true });
     await first;
     const region = run('phaseAnnouncement');
@@ -2026,4 +2492,452 @@ for (const viaNote of [false, true]) {
     await press();
     assert.equal(requests, 2);
   });
+}
+
+test('saving after a list reply keeps its rows and summary and moves the mark only with the same command', async () => {
+  const harness = listPage({ native: false });
+  const { context, run, summaryAnchor } = harness;
+  const original = savedButton('original');
+  const mount = mountSavedGroup(harness, 'pr-list', [original]);
+  context.chrome.runtime.sendMessage = async message => ({
+    success: true,
+    itemKeys: Array.from(message.selected, row => row.key),
+    batch: { success: true, items: [
+      { success: true }, { success: false, error: 'not opened', command_not_sent: true },
+    ] },
+  });
+  const [first] = mount.views()[0].children;
+  await first.events.click(realClick);
+  assert.equal(first.dataset.phase, 'error');
+  const summary = summaryAnchor.summary;
+  const badges = context.rows.map(row => row.anchor.badge);
+  assert.ok(summary?.isConnected && badges.every(badge => badge?.isConnected));
+
+  // This harness leaves timers pending, so both saves happen before the result mark expires.
+  await mount.change([{ ...original, face: 'Renamed' }]);
+  const [renamed] = mount.views()[0].children;
+  assert.notEqual(renamed, first);
+  assert.equal(renamed.dataset.phase, 'error');
+  assert.equal(summaryAnchor.summary, summary);
+
+  await mount.change([savedButton('replacement')]);
+  const [replacement] = mount.views()[0].children;
+  assert.notEqual(replacement, renamed);
+  assert.equal(replacement.dataset.phase, '');
+  assert.equal(summaryAnchor.summary, summary);
+  assert.deepEqual(context.rows.map(row => row.anchor.badge), badges);
+});
+
+test('an open box or in-flight send survives deleting its button and reusing its fingerprint', async () => {
+  for (const send of [false, true]) {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { run } = harness;
+    const a = savedButton('a'), b = savedButton('b');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    await readDraft(harness, mount, 0, 'A draft');
+    mount.views()[1].children[1].events.click(realClick);
+    let pending;
+    if (send) {
+      run("notePopover.input.value = 'B draft'");
+      pending = run('submitNote(notePopover)');
+    }
+    await mount.change([a]);
+    await mount.change([b]);
+    if (!send) run("notePopover.input.value = 'B draft'");
+    await run('closeNotePopover()');
+    if (send) {
+      reply({ success: false, error: 'rejected' });
+      await pending;
+    }
+    assert.equal(await readDraft(harness, mount, 0), 'B draft');
+    assert.equal(await readDraft(harness, mount, 0, ''), 'B draft');
+    assert.equal(await readDraft(harness, mount, 0), 'A draft');
+  }
+});
+
+test('a draft offered after an edit is consumed by success or clearing', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    for (const consume of ['clear', 'send']) {
+      const harness = kind === 'pr' ? page() : listPage();
+      harness.context.chrome.runtime.sendMessage = async message => ({
+        success: true,
+        ...(kind === 'pr-list' ? { itemKeys: Array.from(message.selected, row => row.key),
+          batch: { success: true, items: Array.from(message.selected, () => ({ success: true })) } } : {}),
+      });
+      const mount = mountSavedGroup(harness, kind, [savedButton('a')]);
+      await readDraft(harness, mount, 0, 'draft');
+      await mount.change([savedButton('b')]);
+      assert.equal(await readDraft(harness, mount, 0), 'draft');
+      if (consume === 'clear') await readDraft(harness, mount, 0, '');
+      else {
+        mount.views()[0].children[1].events.click(realClick);
+        earlierDraftRow(harness.run('notePopover')).children[2].events.click(realClick);
+        await harness.run('submitNote(notePopover)');
+      }
+      assert.equal(await readDraft(harness, mount, 0), '');
+    }
+  }
+});
+
+test('a detail run still announces completion after its command changes while another run waits', async () => {
+  const replies = [];
+  const harness = page(() => new Promise(resolve => replies.push(resolve)));
+  const { run } = harness;
+  const a = savedButton('a'), b = savedButton('b');
+  const mount = mountSavedGroup(harness, 'pr', [a, b]);
+  const first = mount.views()[0].children[0].events.click(realClick);
+  const second = mount.views()[1].children[0].events.click(realClick);
+  await mount.change([savedButton('edited'), b]);
+  replies[0]({ success: true });
+  await first;
+  assert.equal(run('phaseAnnouncement.textContent'), run("'a: ' + tr('ext.button.phase.done')"));
+  replies[1]({ success: true });
+  await second;
+});
+
+test('a notice and body focus follow the same name and description through a redraw', async () => {
+  let reply;
+  const harness = page(() => new Promise(resolve => { reply = resolve; }));
+  const { run } = harness;
+  const a = savedButton('a', 'claude'), b = savedButton('b', 'claude');
+  const mount = mountSavedGroup(harness, 'pr', [a, b]);
+  const original = mount.views()[1];
+  const send = original.children[0].events.click(realClick);
+  await mount.change([b, a]);
+  original.children[0].isConnected = false;
+  reply({ success: false, error: 'rejected' });
+  await send;
+  const noticeAnchor = () => run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)');
+  assert.equal(noticeAnchor(), mount.views()[0].children[0]);
+  mount.views()[0].children[0].focus();
+  await mount.change([a, b]);
+  assert.equal(noticeAnchor(), mount.views()[1].children[0]);
+  assert.equal(harness.focused(), mount.views()[1].children[0]);
+  await mount.change([a]);
+  assert.equal(noticeAnchor(), mount.group.children[0]);
+  assert.equal(harness.focused(), mount.group.children[0]);
+});
+
+test('a stale keyboard note reply leaves focus on the field reached by Tab', async () => {
+  let reply;
+  const harness = listPage();
+  const { run, context, Element } = harness;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('a')]);
+  mount.views()[0].children[1].events.click(realClick);
+  run("notePopover.input.value = 'draft'");
+  await mount.change([savedButton('b')]);
+  const pending = run('submitNote(notePopover, true)');
+  const external = new Element('input');
+  external.focus();
+  reply({ success: false, error: 'stale', failure_code: 'button_changed', command_not_sent: true });
+  await pending;
+  assert.equal(run('notePopover'), null);
+  assert.equal(harness.focused(), external);
+});
+
+test('an earlier note stays outside the input until explicitly inserted', async () => {
+  for (const kind of ['pr', 'pr-list']) {
+    for (const mode of ['drop', 'type', 'paste', 'insert']) {
+      const harness = kind === 'pr' ? page() : listPage();
+      const { run, context } = harness;
+      const sent = [];
+      context.chrome.runtime.sendMessage = async message => {
+        sent.push(message.note);
+        return { success: true, ...(kind === 'pr-list' ? {
+          itemKeys: Array.from(message.selected, row => row.key),
+          batch: { success: true, items: Array.from(message.selected, () => ({ success: true })) },
+        } : {}) };
+      };
+      const mount = mountSavedGroup(harness, kind, [savedButton('a'), savedButton('b')]);
+      if (mode !== 'paste') await readDraft(harness, mount, 1, 'own B');
+      await readDraft(harness, mount, 0, '<note from A>');
+      await mount.change([savedButton('b')]);
+      const open = () => mount.views()[0].children[1].events.click(realClick);
+      open();
+      const note = run('notePopover');
+      assert.equal(note.input.value, mode === 'paste' ? '' : 'own B');
+      if (mode !== 'paste') assert.equal(earlierDraftRow(note), undefined);
+      note.input.value = '';
+      note.input.events.input();
+      assert.equal(note.input.value, '');
+      assert.equal(note.send.disabled, true);
+      const earlier = note.root.children.find(node => node.className === 'terminal-note-earlier');
+      assert.ok(earlier);
+      const [label, text, insert] = earlier.children;
+      assert.equal(earlier.hidden, false);
+      assert.equal(text.textContent, '<note from A>');
+      assert.equal(text.title, undefined);
+      assert.equal(text.lang, '');
+      assert.equal(note.input.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+      assert.equal(insert.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+      let blocked = false;
+      const event = { preventDefault() { blocked = true; }, stopPropagation() {} };
+      if (mode === 'paste') {
+        note.input.events.paste({ ...event, clipboardData: { getData: () => 'first\nsecond' } });
+        assert.equal(blocked, true);
+      } else if (mode === 'insert') {
+        insert.events.click(realClick);
+        assert.equal(note.input.value, '<note from A>');
+        assert.deepEqual(note.input.selection, [13, 13]);
+        assert.equal(earlierDraftRow(note), undefined);
+        await run('closeNotePopover()');
+        open();
+        assert.equal(run('notePopover.input.value'), '<note from A>');
+      } else {
+        if (mode === 'drop') note.input.events.drop({ ...event, dataTransfer: { getData: () => 'new sentence' } });
+        assert.equal(blocked, false);
+        note.input.value = 'new sentence';
+        note.input.events.input();
+        assert.equal(earlier.hidden, true);
+        assert.equal(note.input.getAttribute('aria-describedby'), null);
+        note.input.value = '';
+        note.input.events.input();
+        assert.equal(earlier.hidden, false);
+        assert.equal(note.input.getAttribute('aria-describedby'), `${label.id} ${text.id}`);
+        note.input.value = 'new sentence';
+        note.input.events.input();
+      }
+      run('notePopover').input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(sent, mode === 'paste' ? [] : [mode === 'insert' ? '<note from A>' : 'new sentence']);
+      if (mode === 'insert') {
+        open();
+        assert.equal(run('notePopover.input.value'), '');
+        assert.equal(run('notePopover.drafts.length'), 0);
+      }
+    }
+  }
+});
+
+test('resending an unchanged draft leaves its position when it fails', async () => {
+  const harness = page(async () => ({ success: false, error: 'rejected' }));
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  await readDraft(harness, mount, 0, 'older A');
+  await readDraft(harness, mount, 1, 'newer B');
+  mount.views()[0].children[1].events.click(realClick);
+  await run('submitNote(notePopover)');
+  await run('closeNotePopover()');
+  await mount.change([savedButton('c')]);
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(run('notePopover.drafts.at(-1).text'), 'newer B');
+});
+
+test('an older send failing after a new draft does not become the newest orphan', async () => {
+  let reply;
+  const harness = page(() => new Promise(resolve => { reply = resolve; }));
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  const { pending } = await sendDraft(harness, mount, 'older A');
+  await readDraft(harness, mount, 1, 'newer B');
+  reply({ success: false, error: 'rejected' });
+  await pending;
+  await mount.change([savedButton('c')]);
+  assert.equal(await readDraft(harness, mount, 0), 'newer B');
+  await readDraft(harness, mount, 0, '');
+  assert.equal(await readDraft(harness, mount, 0), 'older A');
+});
+
+test('an unseen list result survives a redraw of its buttons', async () => {
+  const harness = listPage();
+  const { run, context, summaryAnchor } = harness;
+  const mount = mountSavedGroup(harness, 'pr-list', [savedButton('before')]);
+  const [original] = mount.views()[0].children;
+  const search = context.location.href;
+  let reply;
+  let requests = 0;
+  context.chrome.runtime.sendMessage = () => {
+    requests++;
+    return requests === 1 ? new Promise(resolve => { reply = resolve; })
+      : Promise.resolve({ success: false, failure_code: 'app_reply_lost' });
+  };
+  const pending = original.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await pending;
+  await mount.change([savedButton('after')]);
+  const [replacement] = mount.views()[0].children;
+  assert.notEqual(replacement, original);
+
+  context.location.href = search;
+  run('onUrlChange()');
+  assert.equal(summaryAnchor.summary, undefined);
+  await replacement.events.click(trustedClick);
+  assert.equal(requests, 1);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
+});
+
+test('Insert sends the displayed earlier note even when a newer send fails', async () => {
+  let reply;
+  const sent = [];
+  const harness = page(message => {
+    sent.push(message.note);
+    return sent.length === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ success: true });
+  });
+  const { run } = harness;
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('a'), savedButton('b')]);
+  await readDraft(harness, mount, 1, 'displayed B');
+  const { pending } = await sendDraft(harness, mount, 'later A');
+  await mount.change([savedButton('c')]);
+  mount.views()[0].children[1].events.click(realClick);
+  const note = run('notePopover');
+  assert.equal(earlierDraftRow(note).children[1].textContent, 'displayed B');
+  reply({ success: false, error: 'rejected' });
+  await pending;
+  assert.equal(earlierDraftRow(note).children[1].textContent, 'displayed B');
+  earlierDraftRow(note).children[2].events.click(realClick);
+  assert.equal(note.input.value, 'displayed B');
+  note.input.events.keydown({ key: 'Enter', isTrusted: true, preventDefault() {} });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['later A', 'displayed B']);
+  mount.views()[0].children[1].events.click(realClick);
+  assert.equal(earlierDraftRow(run('notePopover')).children[1].textContent, 'later A');
+});
+
+test('a late failure reveals an earlier note only in the matching empty box', async () => {
+  for (const mode of ['empty', 'typed', 'other page']) {
+    let reply;
+    const harness = page(() => new Promise(resolve => { reply = resolve; }));
+    const { context, run } = harness;
+    let mount = mountSavedGroup(harness, 'pr', [savedButton('a')]);
+    const { pending } = await sendDraft(harness, mount, 'late note');
+    await mount.change([savedButton('b')]);
+    if (mode === 'other page') {
+      context.location.href = 'https://github.com/o/r/pull/8';
+      run('onUrlChange()');
+      mount = mountSavedGroup(harness, 'pr', [savedButton('b')]);
+    }
+    mount.views()[0].children[1].events.click(realClick);
+    const note = run('notePopover');
+    assert.equal(earlierDraftRow(note), undefined);
+    if (mode === 'typed') {
+      note.input.value = 'new text';
+      note.input.events.input();
+    }
+    reply({ success: false, error: 'rejected' });
+    await pending;
+    if (mode === 'other page') {
+      assert.equal(earlierDraftRow(note), undefined);
+      continue;
+    }
+    if (mode === 'typed') {
+      assert.equal(earlierDraftRow(note), undefined);
+      note.input.value = '';
+      note.input.events.input();
+    }
+    assert.equal(note.input.value, '');
+    assert.equal(earlierDraftRow(note)?.children[1].textContent, 'late note');
+  }
+});
+
+test('a pending redraw lets a pressed command receive its click and recovers a missed release', async () => {
+  for (const action of ['github', 'body', 'stale', 'caret', 'missed', 'cancel']) {
+    const messages = [];
+    const harness = page(async message => {
+      messages.push(message);
+      return action === 'stale'
+        ? { success: false, failure_code: 'button_changed', command_not_sent: true }
+        : { success: true };
+    });
+    const { run, context, documentEvents, body, Element } = harness;
+    const tasks = [];
+    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const a = savedButton('alpha'), b = savedButton('beta');
+    const mount = mountSavedGroup(harness, 'pr', [a, b]);
+    const [alpha, beta] = mount.views();
+    alpha.children[1].events.click(realClick);
+    const renamed = { ...a, face: 'Renamed' };
+    await mount.change([renamed, action === 'stale' ? savedButton('beta', 'claude --changed') : b]);
+    const target = action === 'github' ? body.appendChild(new Element('a'))
+      : beta.children[action === 'caret' ? 1 : 0];
+    const input = run('notePopover.input');
+    const pointer = { target, pointerId: 1, button: 0, buttons: 1, isPrimary: true };
+    const dispatch = (type, event) => documentEvents[type]?.forEach(listener => listener(event));
+    dispatch('pointerdown', pointer);
+    assert.ok(harness.focused() === input, 'pointer dismissal must not focus the caret');
+    target.focus();
+    await run('tryInsertButton()');
+    assert.equal(run('notePopover'), null);
+    assert.ok(mount.views()[0] === alpha, 'the group must survive unchanged until release');
+
+    if (action === 'missed') {
+      dispatch('pointermove', { ...pointer, target: body, buttons: 0 });
+    } else if (action === 'cancel') {
+      dispatch('pointercancel', { ...pointer, buttons: 0 });
+    } else {
+      dispatch('pointerup', { ...pointer, buttons: 0 });
+      await run('tryInsertButton()');
+      if (mount.group.contains(target)) await target.events.click(realClick);
+    }
+    for (const task of tasks.splice(0)) await task();
+    assert.equal(messages.length, ['body', 'stale'].includes(action) ? 1 : 0);
+    if (action === 'stale') assert.match(run('failureNotice.root.textContent'), /redrawn/);
+    if (action === 'caret') {
+      assert.equal(run('notePopover.caret'), target);
+      assert.equal(mount.views()[0], alpha);
+      await run('closeNotePopover()');
+    }
+    assert.notEqual(mount.views()[0], alpha);
+    if (action === 'missed') assert.equal(harness.focused(), mount.views()[1].children[0]);
+  }
+});
+
+test('Escape returns focus to the note caret', () => {
+  const harness = page();
+  const mount = mountSavedGroup(harness, 'pr', [savedButton('alpha')]);
+  const caret = mount.views()[0].children[1];
+  caret.events.click(realClick);
+  harness.run('notePopover.root').events.keydown({ ...realClick, key: 'Escape' });
+  assert.ok(harness.focused() === caret);
+});
+
+for (const replacement of ['duplicate', 'rename', 'known duplicate']) {
+  for (const control of replacement === 'known duplicate' ? ['body'] : ['body', 'caret']) {
+    test(`an unseen outcome follows the execution identity to a ${replacement} ${control}`, async () => {
+      let reply;
+      let requests = 0;
+      const harness = page(() => {
+        requests++;
+        return requests === 1 ? new Promise(resolve => { reply = resolve; }) : Promise.resolve({ success: true });
+      });
+      const { run } = harness;
+      const original = savedButton('original');
+      const alias = { ...original, face: 'Alias', label: 'Alias' };
+      const mount = mountSavedGroup(harness, 'pr', replacement === 'rename' ? [original] : [original, alias]);
+      const pending = mount.views()[0].children[0].events.click(realClick);
+      const [, otherCaret] = run("createCommandButton({face:'Other',command:'claude --other'},0,'repo')").children;
+      otherCaret.events.click(realClick);
+      reply(replacement === 'known duplicate'
+        ? { success: false, failure_code: 'variable_missing', command_not_sent: true }
+        : { success: false, failure_code: 'app_reply_lost' });
+      await pending;
+      assert.equal(run('failureNotice'), null);
+      if (replacement === 'rename') await mount.change([alias]);
+      // Let the original outcome marker expire before pressing the body.
+      run('splitButtonRuns.clear(pendingFailureNotice.identity, splitButtonRuns.tokenOf(pendingFailureNotice.identity)); repaintSplitButtons()');
+      const [body, caret] = mount.views().at(-1).children;
+      const pressed = control === 'body' ? body : caret;
+      await pressed.events.click(realClick);
+      if (replacement === 'known duplicate') {
+        assert.equal(requests, 2);
+        await run('tryInsertButton()');
+        const originalBody = mount.views()[0].children[0];
+        assert.ok(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)') === originalBody);
+        return;
+      }
+      assert.equal(requests, 1);
+      assert.equal(run('notePopover'), null);
+      assert.ok(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)') === body);
+      await pressed.events.click(realClick);
+      if (control === 'caret') {
+        assert.ok(run('notePopover.caret') === caret);
+        run("notePopover.input.value = 'note'");
+        await run('submitNote(notePopover)');
+      }
+      assert.equal(requests, 2);
+    });
+  }
 }

@@ -108,7 +108,7 @@ final class CatalogueOwnershipTests: XCTestCase {
         }
         XCTAssertGreaterThan(checked, 300, "the scan compared almost nothing — check the paths")
 
-        // Chrome's own namespace holds those two names and nothing from ours. The count is checked
+        // Chrome's own namespace holds the manifest name, description, and toolbar title and nothing from ours. The count is checked
         // on the side that owns the file; what is checked here is ownership.
         //
         // **Every directory that is there, not a pair named here.** This visits every directory;
@@ -128,7 +128,7 @@ final class CatalogueOwnershipTests: XCTestCase {
             "_locales holds \(chromeTags), and the languages we ship map to \(expected.sorted())"
         )
         // **`_locales` holds two namespaces, and that is the boundary conversion's doing rather
-        // than a leak.** It carries the two manifest keys, plus one converted name per extension
+        // than a leak.** It carries the three manifest keys, plus one converted name per extension
         // message: the conversion writes `ext.header.options` there as `ext_header_options`,
         // because a `_locales` name cannot contain a dot. An `app.` key or a name outside those
         // namespaces is foreign.
@@ -141,7 +141,7 @@ final class CatalogueOwnershipTests: XCTestCase {
         for tag in chromeTags {
             for key in try chromeMessages(tag).keys {
                 XCTAssertTrue(
-                    ["extName", "extDescription"].contains(key) || key.hasPrefix("ext_"),
+                    ["extName", "extDescription", "extActionTitle"].contains(key) || key.hasPrefix("ext_"),
                     "_locales/\(tag) holds \(key), which belongs to another store"
                 )
             }

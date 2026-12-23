@@ -37,8 +37,8 @@ function optionsShellViewState(snapshot) {
     saveState,
     saveDisabled: !save.canSave || save.saving,
     discardDisabled: !load.loaded || !save.hasUnsavedWork || save.saving || Boolean(save.importing),
-    showLoadError: !load.loaded && load.status === 'error' && load.retryAvailable,
-    retryDisabled: !load.retryAvailable || load.inFlight > 0,
+    showLoadError: load.retryAvailable,
+    retryDisabled: !load.retryAvailable || load.inFlight > 0 || save.saving || Boolean(save.importing),
     showStaleBanner: snapshot.sync.staleSinceLoad,
     showMigration: snapshot.migration.pending,
     migrationPanelOpen: snapshot.migration.pending && snapshot.migration.panelOpen,
@@ -497,12 +497,16 @@ window.optionsShell = Object.freeze({
       const action = pendingConfirmation.type === 'reset'
         ? pendingConfirmation
         : { ...pendingConfirmation, confirmed: true };
-      closeConfirmation();
-      const result = await runAction(action);
-      if (!canRestoreFocus(returnFocus)) {
-        if (!result.ok && engine.getSnapshot().load.retryAvailable) retry.focus();
-        else save.focus();
+      pendingConfirmation = null;
+      confirmation.hidden = true;
+      let result;
+      try {
+        result = await runAction(action);
+      } finally {
+        closeConfirmation(false);
       }
+      if (!result.ok && engine.getSnapshot().load.retryAvailable) retry.focus();
+      else (canRestoreFocus(returnFocus) ? returnFocus : save).focus();
     });
     document.addEventListener('keydown', event => {
       if (event.isComposing || event.keyCode === 229) return;
@@ -550,7 +554,12 @@ window.optionsShell = Object.freeze({
       localStaleTone = 'info';
       render(engine.getSnapshot());
     });
-    retry.addEventListener('click', () => { void runAction({ type: 'retry-load' }); });
+    retry.addEventListener('click', async () => {
+      const hadFocus = document.activeElement === retry;
+      const result = await runAction({ type: 'retry-load' });
+      if (!result.ok && hadFocus && !retry.disabled
+        && (document.activeElement === document.body || document.activeElement === retry)) retry.focus();
+    });
     migrationBadge.addEventListener('click', () => { void runAction({ type: 'migration-panel-toggle' }); });
     migrationPanel.addEventListener('change', event => {
       const checkbox = event.target.closest('[data-migration-uid]');

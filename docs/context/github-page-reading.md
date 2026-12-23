@@ -15,11 +15,9 @@ On 2026-09-24 the repository buttons disappeared from every repository, PR, issu
 
 **Rejected alternative — `header.GlobalNav`.** GitHub's own naming, which a redesign renames; this code has already outlived one redesign (the legacy branch in `attachToRepoCrumb`).
 
-**Rejected alternative — the first `<header>` in the document.** The page header inside `<main>` carries the same repository link and lock icon, so a reordering would attach the buttons to the page title and let the icon check pass on it.
+**Rejected alternative — the first `<header>` in the document.** The page header inside `<main>` carries the same repository link and lock icon, so a reordering would attach the buttons to the page title.
 
-**Decision — the selectors have one home, `defaults.js`, and reach the worker's injected check as an argument.** chrome.scripting injects a function by its source, so the function cannot call a shared helper; data passed as an argument is what crosses. A GitHub change is then one edit, and the drawing and the icon gate cannot disagree about where the crumb is.
-
-**Rejected alternative — call a helper the content script defined, through the shared isolated world.** It works only in tabs where the content script has been injected. A tab opened before an extension reload would refuse every icon click.
+The repository crumb selectors live in `defaults.js` for content placement. The toolbar now opens editing from the URL alone. The worker still receives the PR branch selector as an argument because script injection serializes the reader without its enclosing scope.
 
 **Rejected alternative — return the element from the injected function and test the result.** What chrome.scripting makes of a DOM node in a result is not documented.
 
@@ -42,7 +40,7 @@ content.js drew the PR buttons after the last visible `/tree/` link between 0 an
 
 The band stood in for "the links in the PR header" as opposed to `/tree/` links in the description or the timeline below it. Document order says the same thing from structure: the header comes first, and it names the branches "into BASE from HEAD".
 
-**Decision — the first two rendered matches of one selector, base then head.** The selector lives in `defaults.js` (the redesigned header's `BranchName` links and the legacy `.base-ref`/`.head-ref` links) and reaches the worker's injected reader as an argument, like the repository crumb above.
+**Decision — the first two rendered matches of one selector, base then head.** The selector lives in `defaults.js` (the redesigned header's `BranchName` links and the legacy `.base-ref`/`.head-ref` links) and reaches the worker's injected reader as an argument.
 
 **Rejected alternative — widen the band.** Any fixed line fails for a longer title or a scrolled page.
 

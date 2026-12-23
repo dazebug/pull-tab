@@ -257,14 +257,62 @@ test('a batch the app ran in part arrives as the app\'s own result, keyed in the
   }
 });
 
-test('the extension icon still runs the first button of the page, with no note, on every page kind', async () => {
-  const firstOf = { pr: 'pr.review', issue: 'issue.read', repo: 'repo.openClaude' };
-  for (const page of Object.keys(PAGES)) {
-    const runKind = LIST_KINDS.has(page) ? 'repo' : page;
-    const button = stored(preset(firstOf[runKind]));
-    const worker = workerWith(runKind, button, page);
-    await worker.clickIcon();
-    assert.deepEqual(worker.native(), [expected(runKind, button.command, button.claudeInputs)], page);
+test('the can opens the requested options location for own kinds only', async () => {
+  for (const kind of [...Object.keys(PAGES), 'bogus', 'constructor', undefined]) {
+    const worker = loadWorker();
+    assert.deepEqual(await worker.dispatch({ action: 'open_options', kind }), { success: true });
+    assert.deepEqual(worker.calls.options, [{ optionsKind: Object.hasOwn(PAGES, kind) ? kind : null }]);
+  }
+});
+
+test('a failed session write still opens the editor from the can and toolbar', async () => {
+  const sessionWriteError = new Error('session unavailable');
+  const can = loadWorker({ sessionWriteError });
+  assert.deepEqual(await can.dispatch({ action: 'open_options', kind: 'pr' }), { success: true });
+  const toolbar = loadWorker({ sessionWriteError });
+  await toolbar.clickIcon();
+  for (const worker of [can, toolbar]) {
+    assert.deepEqual(worker.calls.options, [{}]);
+    assert.ok(worker.logs.some(args => args.includes(sessionWriteError)));
+    assert.deepEqual(worker.calls.native, []);
+  }
+});
+
+test('opening options reuses the preferred tab and falls back if activation fails', async () => {
+  const local = { id: 11, windowId: 1, lastAccessed: 10 };
+  const remote = { id: 22, windowId: 2, lastAccessed: 20 };
+  for (const { tabs, chosen, fails, toolbar } of [
+    { tabs: [] },
+    { tabs: [local], chosen: local },
+    { tabs: [remote], chosen: remote },
+    { tabs: [remote, local], chosen: local, toolbar: true },
+    { tabs: [local, remote], chosen: remote, toolbar: true, windowId: 3 },
+    { tabs: [remote], chosen: remote, fails: true },
+  ]) {
+    const worker = loadWorker({ optionsTabs: tabs, activationError: fails && new Error('tab closed') });
+    if (toolbar) await worker.clickIcon({ windowId: tabs[0] === local ? 3 : 1 });
+    else assert.deepEqual(await worker.dispatch({ action: 'open_options', kind: 'pr' }, { windowId: 1 }), { success: true });
+    assert.deepEqual(worker.calls.activations, chosen ? [{
+      id: chosen.id, options: { active: true }, session: { optionsKind: { kind: 'pr', tabId: chosen.id } },
+    }] : []);
+    assert.deepEqual(worker.calls.focusedWindows, chosen && !fails ? [{ id: chosen.windowId, options: { focused: true } }] : []);
+    assert.deepEqual(worker.calls.options, !chosen || fails ? [{ optionsKind: 'pr' }] : []);
+  }
+});
+
+test('the toolbar opens options from the URL without native requests or script injection', async () => {
+  for (const [url, kind] of [
+    ...Object.entries(PAGES).map(([kind, page]) => [page.href, kind]),
+    ['https://github.com/o/r/blob/main/README.md', 'repo'],
+    ['https://github.com/settings/profile', null],
+    ['https://example.com/o/r', null],
+    [undefined, null],
+  ]) {
+    const worker = loadWorker();
+    await worker.clickIcon({ url });
+    assert.deepEqual(worker.calls.options, [{ optionsKind: kind }], url);
+    assert.deepEqual(worker.calls.native, [], url);
+    assert.deepEqual(worker.calls.scripting, [], url);
   }
 });
 

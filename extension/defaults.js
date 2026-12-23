@@ -219,6 +219,9 @@ const DEFAULT_REPO_BUTTONS = [defaultFromPreset(REPO_PRESETS, 'repo.open')];
 // {cd} = the clause that moves into the repository — see the preset comment at the top of the file.
 const APP_VARIABLES = ['cd'];
 
+// The worker sets this session storage key, and the options page removes it after receipt.
+const OPTIONS_KIND_KEY = 'optionsKind';
+
 // Definitions per page type. If the storage keys were scattered across content.js (rendering),
 // background.js (execution), and options.js (editing), one of them drifting out of sync would be
 // enough to make saved settings silently ignored, so all three files read them from here.
@@ -291,13 +294,8 @@ const SETTINGS_KEYS = [
   'repoMainBranch',
 ];
 
-// GitHub path → page type. content.js (button insertion) and background.js (extension icon
-// routing) must reach the same verdict — an icon click never goes through the content script, so
-// if the two diverge a path like `/settings/profile` reads as a repository and `z profile` runs in
-// the terminal.
-// Reserved paths that can never appear in the owner position are filtered out. If GitHub adds a
-// reserved word that isn't listed here, the worst case is the same misreading as before, so only
-// the common ones are covered.
+// Shared URL classification for button placement, editing, and execution.
+// Filter reserved paths that cannot name an owner. Unlisted reserved words can still be read as repositories.
 const RESERVED_OWNERS = new Set([
   'settings', 'notifications', 'explore', 'marketplace', 'sponsors', 'topics', 'collections',
   'events', 'codespaces', 'organizations', 'orgs', 'account', 'apps', 'users', 'dashboard',
@@ -308,6 +306,8 @@ const RESERVED_OWNERS = new Set([
 // Sub-tabs treated as repository pages — issue and PR detail pages are already filtered out above
 const REPO_TABS = 'tree|blob|issues|actions|settings|releases|tags|wiki|security|pulse|graphs|network|projects|commits|branches|pulls|discussions|compare';
 
+const GITHUB_DETAIL_PATH = /^\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)(?:\/|$)/;
+
 function pageTypeOf(pathname) {
   const [, owner, repo] = pathname.split('/');
   if (!owner || !repo || RESERVED_OWNERS.has(owner)) return null;
@@ -315,17 +315,15 @@ function pageTypeOf(pathname) {
   // such as `/pulls/extra` borrow the list kind.
   if (/^\/[^/]+\/[^/]+\/pulls\/?$/.test(pathname)) return 'pr-list';
   if (/^\/[^/]+\/[^/]+\/issues\/?$/.test(pathname)) return 'issue-list';
-  if (/\/issues\/\d+/.test(pathname)) return 'issue';
-  if (/\/pull\/\d+/.test(pathname)) return 'pr';
+  const detail = GITHUB_DETAIL_PATH.exec(pathname);
+  if (detail) return detail[1] === 'issues' ? 'issue' : 'pr';
   if (/^\/[^/]+\/[^/]+\/?$/.test(pathname)) return 'repo';
   return new RegExp(`^/[^/]+/[^/]+/(${REPO_TABS})`).test(pathname) ? 'repo' : null;
 }
 
 // The DOM half of the same verdict: a page GitHub drew as a repository carries the repository's
 // crumb in its banner — the lock icon when private, the link to the repository otherwise — and a 404
-// has neither (measured). content.js attaches the repository buttons to the first match, and the
-// worker lets an icon click run only where one exists, passing these into the page as an argument
-// because chrome.scripting injects a function without anything around it.
+// has neither (measured). content.js attaches the repository buttons to the first match.
 //
 // Find the banner as a landmark, declared or implicit — never by the attribute alone: the
 // redesigned header dropped `role="banner"` and left the role implicit (measured 2026-09-24), which
@@ -416,7 +414,7 @@ function pageTargetOf(pathname) {
   const kind = pageTypeOf(pathname);
   if (!kind) return null;
   const [, owner, repo] = pathname.split('/');
-  return { kind, owner, repo, number: pathname.match(/\/(?:pull|issues)\/(\d+)/)?.[1] || null };
+  return { kind, owner, repo, number: GITHUB_DETAIL_PATH.exec(pathname)?.[2] ?? null };
 }
 
 // Whether two reads landed on the same page. `null` never matches, including against itself: an
@@ -435,12 +433,7 @@ function sameTarget(a, b) {
 // origin has exactly three parts and `URL.origin` is all three — there is no fourth to forget next
 // time. `:443` is normalized away by the parser, so writing out the default port still matches.
 //
-// What passing wrongly costs: the manifest only injects the content script over https, but the icon
-// path never goes through the content script — `activeTab` grants executeScript on whatever tab was
-// clicked, and a match pattern with no port matches every port. So a look-alike origin could still
-// be read for the branch and the default branch. Its response is not a GitHub document, it is
-// whatever was on the wire, and those reads decide what the command runs *against*. The command
-// itself still comes from storage; its target would not have.
+// The port matters because a match pattern without one matches every port: a page served from another port would otherwise be read for the branch a command runs against.
 const GITHUB_ORIGIN = 'https://github.com';
 
 function pageTargetOfUrl(url) {
@@ -970,17 +963,16 @@ function buttonFingerprint(button) {
 //
 // The comparison lives here, next to the fingerprint it compares, rather than inline at the one
 // call site — the two are one decision, and a caller holding half of it is a caller that can be
-// given the other half wrong. `shown` is absent only on the extension-icon path, which draws
-// nothing: there is no rendered button for it to disagree with.
+// given the other half wrong.
 function clickMatchesWhatWasShown(button, shown) {
-  return shown === undefined || buttonFingerprint(button) === shown;
+  return buttonFingerprint(button) === shown;
 }
 
 // The console's text for a mismatch, in English. Do not draw it on the page: the worker that
 // composes it has no render locale, so it sends `failure_code: 'button_changed'` along and the
 // content script draws the sentence for that code in the page's language (`FAILURE_COPY`).
 const BUTTON_CHANGED_ERROR =
-  'This button no longer matches your saved settings — reload the page and try again.';
+  'This button no longer matches your saved settings.';
 
 // --- A note typed at click time ---
 // A button that starts claude can carry a one-line note from the person clicking it, delivered as
@@ -1112,12 +1104,12 @@ function buildButtonMessage(action, buttonIndex, shown, target, note) {
   return message;
 }
 
-// Which split button — header or list — a run belongs to: a page, the button's kind and index, and the
+// Which split button — header or list — a run belongs to: a page, the button's kind and the
 // fingerprint of what it runs. Not a DOM node — GitHub rebuilds its pages while a request is in flight,
 // and the button it draws again is the same button, which has to come back as busy as it was.
-function splitButtonIdentity(target, kind, index, shown) {
+function splitButtonIdentity(target, kind, shown) {
   return JSON.stringify([
-    target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, kind, index, shown,
+    target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, kind, shown,
   ]);
 }
 
@@ -1125,7 +1117,7 @@ function splitButtonIdentity(target, kind, index, shown) {
 // change nothing saw (GitHub's own navigation is not always visible to the content script), so the
 // page named is the one that matters now: the one a request is for, or the one on screen.
 function drawingIdentityOn(drawing, target) {
-  return splitButtonIdentity(target, drawing.kind, drawing.index, drawing.shown);
+  return splitButtonIdentity(target, drawing.kind, drawing.shown);
 }
 
 // A split button's run: the message it sends and the identity it holds, made from one target, so what
@@ -1448,7 +1440,7 @@ const FAILURE_COPY = new Map([
   }],
   ['button_changed', {
     title: () => tr('ext.failure.button_changed.title'),
-    action: reloadAndPressAgainAction,
+    action: () => tr('ext.failure.button_changed.action'),
   }],
   ['selection_changed', {
     title: () => tr('ext.failure.selection_changed.title'),

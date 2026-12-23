@@ -190,3 +190,136 @@ test('the save bar, the replica and the settings share one page column', () => {
   assert.doesNotMatch(read('options-replica.css'), /min\(1360px/, 'the page width is set once, by the page');
   assert.doesNotMatch(read('options-shell.css'), /min\(1360px/);
 });
+
+function optionsNavigationHarness() {
+  const app = { inert: true };
+  const selected = [];
+  const removed = [];
+  let listener;
+  let readSession;
+  let readSettings;
+  let rejectSettings;
+  const context = vm.createContext({
+    console,
+    queueMicrotask,
+    setTimeout() {},
+    clearTimeout() {},
+    URL,
+    TextEncoder,
+    document: { getElementById: () => app },
+    window: {
+      optionsShell: { mount() {} },
+      optionsReplica: { mount() {}, showPage: kind => selected.push(kind) },
+      optionsEditor: { mount() {} },
+      addEventListener() {},
+    },
+    chrome: { tabs: { getCurrent: async () => ({ id: 33 }) }, i18n: { getMessage: id => id }, storage: {
+      onChanged: { addListener: fn => { listener = fn; } },
+      session: {
+        get: () => {
+          assert.equal(typeof listener, 'function');
+          return new Promise(resolve => { readSession = resolve; });
+        },
+        remove: async key => { removed.push(key); },
+      },
+      sync: {
+        get: () => new Promise((resolve, reject) => { readSettings = resolve; rejectSettings = reject; }),
+        set: async () => {},
+      },
+    } },
+  });
+  for (const name of ['i18n.js', 'defaults.js', 'migrations.js', 'options.js']) {
+    vm.runInContext(read(name), context, { filename: name });
+  }
+  const run = source => vm.runInContext(source, context);
+  return {
+    selected, removed, run,
+    event: newValue => listener({ optionsKind: { newValue } }, 'session'),
+    async startup(kind) { readSession({ optionsKind: kind }); await Promise.resolve(); await Promise.resolve(); },
+    async load() { readSettings({}); await Promise.resolve(); await Promise.resolve(); },
+    failRead() { rejectSettings(new Error('storage unavailable')); },
+  };
+}
+
+test('only the addressed options tab consumes a targeted session request', async () => {
+  const page = optionsNavigationHarness();
+  await page.load();
+  await page.startup({ kind: 'issue', tabId: 44 });
+  assert.deepEqual(page.selected, []);
+  assert.deepEqual(page.removed, []);
+  await page.event({ kind: 'repo', tabId: 33 });
+  assert.deepEqual(page.selected, ['repo']);
+  assert.deepEqual(page.removed, ['optionsKind']);
+});
+
+test('startup location is consumed and waits for the first settings load', async () => {
+  const page = optionsNavigationHarness();
+  await page.startup('repo');
+  assert.deepEqual(page.selected, []);
+  assert.deepEqual(page.removed, ['optionsKind']);
+  await page.load();
+  assert.deepEqual(page.selected, ['repo']);
+});
+
+test('warm location events win over the startup read and can repeat the same kind', async () => {
+  const page = optionsNavigationHarness();
+  page.event('pr-list');
+  await page.startup('pr');
+  await page.load();
+  page.event('pr-list');
+  page.event(undefined);
+  page.event('constructor');
+  assert.deepEqual(page.selected, ['pr-list', 'pr-list']);
+  assert.deepEqual(page.removed, ['optionsKind', 'optionsKind', 'optionsKind']);
+});
+
+test('a full-page confirmation defers location without mutating edits, review, or conflict state', async () => {
+  const page = optionsNavigationHarness();
+  await page.startup(undefined);
+  await page.load();
+  page.run(`state.buttons.pr[0].command = 'edited';
+    state.dirty = true;
+    state.reviewTouched = true;
+    state.migrationPanelOpen = true;
+    state.staleSinceLoad = true;
+    setOptionsPageInertReason('confirmation', [document.getElementById('app')], true)`);
+  const snapshot = () => page.run('JSON.stringify(getOptionsEngineSnapshot())');
+  const before = snapshot();
+  page.event('pr');
+  page.event('issue-list');
+  assert.deepEqual(page.selected, []);
+  assert.equal(page.run("document.getElementById('app').inert"), true);
+  page.run("setOptionsPageInertReason('confirmation', [document.getElementById('app')], false)");
+  await Promise.resolve();
+  assert.deepEqual(page.selected, ['issue-list']);
+  assert.equal(snapshot(), before);
+});
+
+test('saving after a failed settings read clears the alert and applies the waiting location', async () => {
+  const page = optionsNavigationHarness();
+  await page.load();
+  const discard = page.run("dispatchOptionsEngineAction({ type: 'discard', confirmed: true })");
+  page.failRead();
+  assert.equal((await discard).ok, false);
+  await page.event('issue');
+  assert.deepEqual(page.selected, []);
+  const save = page.run("dispatchOptionsEngineAction({ type: 'save' })");
+  await page.load();
+  const saved = await save;
+  assert.equal(saved.ok, true);
+  assert.equal(saved.snapshot.load.errorMessage, null);
+  assert.deepEqual(page.selected, ['issue']);
+});
+
+test('a successful retry removes the read alert without leaving a second status', async () => {
+  const page = optionsNavigationHarness();
+  page.failRead();
+  await Promise.resolve();
+  assert.equal(page.run('getOptionsEngineSnapshot().status.type'), 'idle');
+  const retry = page.run("dispatchOptionsEngineAction({ type: 'retry-load' })");
+  await page.load();
+  const loaded = await retry;
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.snapshot.load.errorMessage, null);
+  assert.equal(loaded.snapshot.status.type, 'idle');
+});

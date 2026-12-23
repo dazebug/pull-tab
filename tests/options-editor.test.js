@@ -688,6 +688,7 @@ async function loadOptionsEngine(initialSettings) {
     applyDocumentLanguage() {},
     document: { getElementById: () => null },
     chrome: { storage: {
+      session: { get: async () => ({}) },
       sync: { get: async () => stored, set: async payload => { writes += 1; stored = payload; } },
       onChanged: { addListener(listener) { storageChanged = listener; } },
     } },

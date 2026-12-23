@@ -17,6 +17,7 @@
  * @typedef {Readonly<Record<GitHubUICopyKey, string>>} GitHubUICopy
  * @typedef {{kind: OptionsButtonKind, uid: string, anchor: HTMLElement, restoreFocusTo: HTMLElement, presetId?: string}} ReplicaEditorOpenOptions
  * @typedef {{mount: (root: HTMLElement, engine: OptionsEngine, editor: OptionsEditor) => void,
+ *   showPage: (kind: OptionsButtonKind) => void,
  *   focusButton: (kind: OptionsButtonKind, uid: string) => boolean,
  *   openDrawer: () => void, closeDrawer: () => void, isDrawerOpen: () => boolean,
  *   describePlace: (kind: OptionsButtonKind) => string, describePreset: (presetId: string) => string,
@@ -102,8 +103,6 @@ const REPLICA_MESSAGE_READERS = Object.freeze({
   'page.issue': () => tr('ext.d.replica.page.issue'),
   'page.issueList': () => tr('ext.d.replica.page.issueList'),
   'page.repo': () => tr('ext.d.replica.page.repo'),
-  iconAction: () => tr('ext.d.replica.iconAction'),
-  iconEmpty: () => tr('ext.d.replica.iconEmpty'),
   'placeholders.show': () => tr('ext.d.replica.placeholders.show'),
   'placeholders.hide': () => tr('ext.d.replica.placeholders.hide'),
   'drawer.open': () => tr('ext.d.replica.drawer.open'),
@@ -280,17 +279,6 @@ function presetGroups(snapshot) {
   });
 }
 
-/** Match background.js icon routing; list pages use the repository action. */
-function iconRunKind(kind) {
-  if (kind === 'pr-list' || kind === 'issue-list') return 'repo';
-  return Object.hasOwn(BUTTON_KINDS, kind) ? kind : null;
-}
-
-/** The extension icon runs the first configured button for its routed kind. */
-function iconButtonForPage(kind, snapshot) {
-  const runKind = iconRunKind(kind);
-  return runKind ? (snapshot?.buttons?.[runKind]?.[0] || null) : null;
-}
 
 /** Build the beforeUid action used by the left and right arrow alternatives to dragging. */
 function buttonMoveAction(kind, buttons, uid, direction) {
@@ -349,8 +337,6 @@ const model = Object.freeze({
   presetInsertionBeforeUid,
   presetAddAction,
   presetGroups,
-  iconRunKind,
-  iconButtonForPage,
   buttonMoveAction,
   dropMoveAction,
   shouldSuppressReplicaDragClick,
@@ -418,22 +404,8 @@ function routeSection(kind) {
   return 'code';
 }
 
-/** @param {string} kind @param {OptionsEngineSnapshot} snapshot */
-function iconKindAndButton(kind, snapshot) {
-  const runKind = iconRunKind(kind);
-  return runKind ? { kind: runKind, button: iconButtonForPage(kind, snapshot) } : null;
-}
-
-/** @param {string} kind @param {OptionsEngineSnapshot} snapshot */
-function renderIconPreview(kind, snapshot) {
-  const icon = iconKindAndButton(kind, snapshot);
-  const button = icon ? renderDecorativeButton(icon.button) : renderDecorativeButton(null);
-  return `<span class="replica-icon-label">${replicaEscape(replicaText('iconAction'))}</span>${button}`;
-}
-
-/** @param {OptionsButtonSnapshot|null} button */
+/** @param {OptionsButtonSnapshot | {face: string, hasCaret: boolean}} button @param {{decorative?: boolean}} [options] */
 function renderDecorativeButton(button, { decorative = true } = {}) {
-  if (!button) return `<span class="replica-icon-empty">${replicaEscape(replicaText('iconEmpty'))}</span>`;
   const face = buttonFace(button);
   const caret = replicaButtonHasCaret(button) ? '<span class="gh-button-caret" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 6h10l-5 5z"/></svg></span>' : '';
   return `<span class="gh-button${caret ? ' has-split-caret' : ''}"${decorative ? ' aria-hidden="true"' : ''}><span>${replicaEscape(face)}</span>${caret}</span>`;
@@ -610,7 +582,6 @@ function renderReplica() {
               <span>${replicaEscape(replicaText('description'))}</span>
             </div>
             <div class="replica-editbar-controls">
-              <div class="replica-icon-preview"></div>
               <button type="button" class="replica-control" data-action="placeholders-toggle" data-focus-key="placeholders-toggle" aria-pressed="${mounted.showPlaceholders}"${snapshot.load?.loaded ? '' : ' disabled'}>${replicaEscape(replicaText(mounted.showPlaceholders ? 'placeholders.hide' : 'placeholders.show'))}</button>
               <button type="button" class="replica-control replica-drawer-toggle" data-action="drawer-toggle" data-focus-key="drawer-toggle" aria-controls="replica-drawer" aria-expanded="${drawerOpen}"${snapshot.load?.loaded ? '' : ' disabled'}>${replicaEscape(replicaText(drawerOpen ? 'drawer.close' : 'drawer.open'))}</button>
             </div>
@@ -643,8 +614,6 @@ function syncShownPage() {
   const target = previewPreset ? presetHighlightTarget(previewPreset.kind) : null;
   const address = root.querySelector('.replica-browser-address');
   if (address) address.textContent = routeAddress(pageKind);
-  const icon = root.querySelector('.replica-icon-preview');
-  if (icon) icon.innerHTML = renderIconPreview(pageKind, snapshot);
   const frame = root.querySelector('.replica-page-frame');
   if (frame) {
     frame.innerHTML = renderGitHubPage(pageKind, snapshot, mounted.showPlaceholders);
@@ -855,6 +824,21 @@ function selectReplicaPage(kind) {
   return true;
 }
 
+function showReplicaPage(kind) {
+  if (!selectReplicaPage(kind)) return;
+  renderReplica();
+  focusReplicaKey(`page:${kind}`);
+}
+
+function openReplicaLocation(kind) {
+  if (!mounted || mounted.editTarget?.kind === kind) return;
+  if (mounted.pageKind !== kind || mounted.editor?.isOpen?.()) {
+    if (!selectReplicaPage(kind)) return;
+    renderReplica();
+  }
+  focusReplicaButton(kind, mounted.snapshot.buttons?.[kind]?.[0]?.uid);
+}
+
 /** A fresh pointer action means any unobserved drag click did not arrive. */
 function handleReplicaPointerDown(event) {
   if (replicaInteractionIsBlocked(event)) return;
@@ -884,11 +868,7 @@ function handleReplicaClick(event) {
   const pageCard = target?.closest('[data-page-kind]');
   if (pageCard) {
     event.preventDefault();
-    selectReplicaPage(pageCard.dataset.pageKind);
-    renderReplica();
-    const selected = [...mounted.root.querySelectorAll('[data-focus-key]')]
-      .find(node => node.dataset.focusKey === `page:${mounted.pageKind}`);
-    selected?.focus();
+    showReplicaPage(pageCard.dataset.pageKind);
     return;
   }
   if (action === 'placeholders-toggle') {
@@ -1188,6 +1168,7 @@ window.optionsReplica = Object.freeze({
   setEditTarget: setReplicaEditTarget,
   /** @param {OptionsButtonKind} kind @param {string} uid */
   focusButton: focusReplicaButton,
+  showPage: openReplicaLocation,
   openDrawer: openReplicaDrawer,
   closeDrawer: closeReplicaDrawer,
   isDrawerOpen: isReplicaDrawerOpen,

@@ -102,7 +102,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 
 ## Usage
 
-<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with short text or an emoji. Clicking the extension icon runs the first button for the page you are on.
+<a name="pr-pages"></a><a name="issue-pages"></a><a name="pr-and-issue-list-pages"></a><a name="repository-pages"></a>Each GitHub page kind gets its own set of up to five buttons, labelled with short text or an emoji. The orange can at the front of each group opens that group in the button editor. Pull Tab's icon in Chrome's toolbar does the same for the page you are on.
 
 | Page | Where the button appears | Default button |
 |:---|:---|:---|
@@ -112,7 +112,7 @@ Your saved buttons keep the exact command you already had — nothing is rewritt
 | PR list | Above the list | **Checkout + Claude** — one detached worktree (`../{repo}-pr-{number}`) and claude session per selected PR, via `gh pr checkout` |
 | Issue list | Above the list | **Open in Claude** — one claude session per selected issue, with its comments |
 
-- **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. There the extension icon runs the first *repository* button, since it cannot see a selection. If only some rows open, check the result beside each row and the summary above the list. With an unchanged selection and known results for every row, Pull Tab leaves only confirmed unsent rows selected, and an unknown result leaves the selection intact.
+- **List pages** — select rows with GitHub's checkboxes (Pull Tab adds its own where GitHub shows none); each selected row opens its own session, up to 25 per batch. If only some rows open, check the result beside each row and the summary above the list. With an unchanged selection and known results for every row, Pull Tab leaves only confirmed unsent rows selected, and an unknown result leaves the selection intact.
 - **The default PR checkout** expects the branch on `origin`, so it doesn't handle fork PRs; the PR-list preset uses `gh pr checkout`, which does.
 - **Presets that call `gh`** — Review with Claude on PRs, Checkout + Claude on PR lists, Open in Claude and Start work on issues, and Open in Claude on issue lists — need it installed and logged in (`brew install gh`, then `gh auth login`); the shared problem area reports when it is missing.
 
@@ -196,19 +196,18 @@ A button whose command has the word `claude` in it gets a ▾ caret, on page hea
 
 The note is one line of plain text, at most 4096 bytes of UTF-8. It may not start with `!`, `/`, `#` or another kind of space or invisible character, contain a `{…}` span, or hold line breaks, tabs or other control characters.
 
-Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ if the result could not be confirmed. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. For a list run, the box closes and each row shows whether it opened. If not every row did, a line above the list says why and what to do next; when the reasons differ, each row gives its own. If the whole run was refused or its reply was lost, only that line appears. Your note is still there when you open the box again, unless every row opened.
+Enter or the send button sends; the button shows ⏳, then ✅, ❌, or ⚠️ if the result could not be confirmed. ✅ means the app accepted the command and opened the terminal; delivery to Claude is reported in the app's log. On detail and repository pages, if the send fails, the box stays open with your note, the reason, and what to do next. If that spot no longer runs the same command with the same Claude inputs, the box closes and the reason appears below the buttons. For a list run, the box closes and each row shows whether it opened. If not every row did, a line above the list says why and what to do next; when the reasons differ, each row gives its own. If the whole run was refused or its reply was lost, only that line appears. Your note is still there when you open the box again, unless every row opened.
 
 <details>
 <summary>More on notes</summary>
 
 - The list above the box shows the stored inputs in order, with `{number}` and the other variables still unfilled — they are filled in when you send. A button with no stored inputs shows no list.
 - Ordinary spaces at either end are removed before the checks. The first-character rule exists because the app would read those characters as a shell command or an input-box command, and a `{…}` span because the app would read it as a variable. Line breaks, tabs and other control characters are refused rather than removed, and text with a line break in it is refused as you paste or drop it, instead of being flattened onto one line.
-- If the button's stored inputs change after the page drew it (you edit it in the options page, or another device syncs), sending is refused rather than sent behind a list that is no longer true; reload the page.
+- Saving in the options page or syncing from another device updates buttons in open GitHub tabs. A group whose note box is open is updated when the box closes. If a button was edited, moved or deleted before you send, and that spot no longer runs the same command with the same Claude inputs, Pull Tab sends nothing, closes the box, redraws the buttons, and keeps the draft. If no button in that group runs the command and inputs you wrote a note for any more, the next note box you open empty in the same group shows the latest such note below the input, and [Insert] puts it in.
 - Keys an IME is still composing with are left to it: in Korean one Enter commits the last syllable and sends the whole note once, and Esc closes the box with the note kept; in Japanese the Enter that confirms a conversion only confirms it, and the next Enter sends.
-- On detail and repository pages, a failed button press shows the reason and next step below the button. If you sent a note, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
+- On detail and repository pages, a failed button press shows the reason and next step below the button. If a note could not be sent for any other reason, they appear in the box. The original error stays in the console. A note you close without sending, or one that failed, comes back the next time you open that button's box on that page, until the page reloads.
 - On list pages the batch carries the rows selected when you press send.
 - The route it takes — typed into the session or handed over as the opening message — follows the [claude input](#claude-input) rules, and the app decides it after its own trimming, so it is not promised here. A typed note on Warp needs the Accessibility permission like any typed input.
-- The extension icon still runs the first button without a note.
 
 </details>
 
@@ -243,7 +242,7 @@ The shortcut works whichever app is in front, Slack included. The clipboard deci
 The app's General, GitHub and Slack panes hold its settings. Buttons, commands and the main branch live in the extension options page — after the app receives an extension request, choose [Edit GitHub buttons] in GitHub, or open `chrome://extensions` → Pull Tab → Extension options. The page shows an example GitHub view for editing, not a live GitHub page.
 
 - The save bar shows whether your edits are unsaved, saving or saved. [Discard changes] discards unsaved edits, and [Save] is the only action that writes extension settings.
-- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub, and the extension icon runs the first button.
+- Select a button to open its popover, where you can edit its button text, description and command, or duplicate, delete or move it. Drag buttons or use `←`/`→` to reorder them; this is the order on GitHub.
 - Settings live in Chrome's `storage.sync`, so Chromes signed into the same Google account with "Extensions" sync enabled share them.
 - The **backup** section contains [Reset to Defaults], [Export (JSON)] and [Import…]. Reset requires confirmation and updates the draft; export contains saved settings only, and import fills the draft for review before [Save].
 
@@ -441,7 +440,7 @@ Make sure zoxide is installed, your terminal uses a login shell that has it on i
 <details>
 <summary><b>Buttons don't appear</b></summary>
 
-GitHub UI updates can move button anchors. Clicking the extension icon is an alternative path that doesn't depend on those anchors — it reads the same page data, so it can fail too; failures land in the service-worker console.
+GitHub sometimes changes the parts of its pages that the buttons attach to. Reload the page first. If the buttons stay away, update Pull Tab as described in [Updating](#updating). The icon in Chrome's toolbar still opens the button editor.
 
 </details>
 
