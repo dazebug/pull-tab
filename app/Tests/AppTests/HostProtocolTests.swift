@@ -166,6 +166,87 @@ final class HostProtocolTests: XCTestCase {
         )
     }
 
+    func testGuideObservesOnlySuccessfulExecutionBeforeReply() throws {
+        let path = "/tmp/tc-guide-\(UUID().uuidString.prefix(8))/s"
+        let canonical = CanonicalSocketOverride(path)
+        let drain = WorkDrain()
+        let lock = NSLock()
+        var successes = 0
+        let enteredTerminal = DispatchSemaphore(value: 0)
+        let finishTerminal = DispatchSemaphore(value: 0)
+        let drainReady = DispatchSemaphore(value: 0)
+        Settings.terminal = .iterm
+        let server = HostServer(
+            socketPath: path, drain: drain, recordsRequestEvidence: false,
+            runInTerminal: { command, _, _, _ in
+                if command.contains("fail") { throw CommandError.badRequest("test failure") }
+                if command.contains("disconnected") {
+                    enteredTerminal.signal()
+                    guard finishTerminal.wait(timeout: .now() + 5) == .success else {
+                        throw CommandError.badRequest("test did not release terminal")
+                    }
+                }
+                return .none
+            },
+            openSettings: { _ in },
+            commandSucceeded: { _ in
+                lock.lock()
+                successes += 1
+                lock.unlock()
+            }
+        )
+        defer {
+            server.stop()
+            _ = canonical
+            try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent)
+        }
+        try server.start()
+
+        func count() -> Int {
+            lock.lock()
+            defer { lock.unlock() }
+            return successes
+        }
+
+        let cases: [(Data, Int)] = try [
+            (Data("{".utf8), 0),
+            (JSONSerialization.data(withJSONObject: ["action": "hello", "extension_version": "1"]), 0),
+            (JSONSerialization.data(withJSONObject: ["action": "open_settings", "failure_code": FailureCode.itermAutomationDenied.rawValue]), 0),
+            (JSONSerialization.data(withJSONObject: ["command_template": "echo fail", "variables": [:]]), 0),
+            (JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]]), 1),
+            (JSONSerialization.data(withJSONObject: [
+                "command": "echo {repo}", "items": [["variables": ["repo": "fail"]], ["variables": ["repo": "success"]]]
+            ]), 2),
+            (JSONSerialization.data(withJSONObject: [
+                "command": "echo {repo}", "items": [["variables": ["repo": "fail"]], ["variables": ["repo": "fail"]]]
+            ]), 2)
+        ]
+        for (payload, expected) in cases {
+            let socket = try XCTUnwrap(connectToUnixSocket(path: path))
+            defer { close(socket) }
+            XCTAssertTrue(writeFramedMessage(payload, toFD: socket))
+            XCTAssertNotNil(readFramedMessage(fromFD: socket))
+            XCTAssertEqual(count(), expected, String(decoding: payload, as: UTF8.self))
+        }
+
+        let success = try JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]])
+        let disconnected = try XCTUnwrap(connectToUnixSocket(path: path))
+        let payload = try JSONSerialization.data(withJSONObject: ["command_template": "echo disconnected"])
+        XCTAssertTrue(writeFramedMessage(payload, toFD: disconnected))
+        let entered = enteredTerminal.wait(timeout: .now() + 5)
+        close(disconnected)
+        drain.close { drainReady.signal() }
+        finishTerminal.signal()
+        XCTAssertEqual(entered, .success)
+        XCTAssertEqual(drainReady.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(count(), 3)
+        let closing = try XCTUnwrap(connectToUnixSocket(path: path))
+        defer { close(closing) }
+        XCTAssertTrue(writeFramedMessage(success, toFD: closing))
+        XCTAssertNotNil(readFramedMessage(fromFD: closing))
+        XCTAssertEqual(count(), 3)
+    }
+
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.
     func testLegacyTerminalSnapshotOccursAfterExecQueueAdmission() throws {
         let request: [String: Any] = ["command_template": "echo terminal-snapshot"]

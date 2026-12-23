@@ -140,6 +140,47 @@ enum Settings {
         return stored as? String ?? String(describing: stored)
     }
 
+    static var baseDirectoryStatus: SetupWindowBaseDirectoryStatus {
+        do {
+            guard let path = try normalizedBaseDirectory(baseDirectory) else { return .unconfigured }
+            var directory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &directory)
+            return .normalized(path, directoryExists: exists && directory.boolValue)
+        } catch {
+            return .invalidStoredValue
+        }
+    }
+
+    /// True after completion or dismissal. An absent value needs migration from the last request.
+    static var setupGuideFinished: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupGuideFinished") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupGuideFinished") }
+    }
+
+    static func recordSetupGuideCommandSuccess(at timestamp: Date) {
+        guard PermissionChecker.terminalInstallationStatusProvider(terminal),
+              SetupGuidePresentation.folderValue(baseDirectoryStatus, zoxideHasHistory: zoxideHasHistory) != nil
+        else { return }
+        setupGuideFinished = true
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: timestamp)
+        }
+    }
+
+    static func initializeSetupGuide() {
+        if UserDefaults.standard.object(forKey: "setupGuideFinished") == nil {
+            setupGuideFinished = lastRequestAt != nil
+        }
+    }
+
+    /// Nil means no tool check has supplied an answer yet.
+    static var zoxideHasHistory: Bool? {
+        get { UserDefaults.standard.object(forKey: "zoxideHasHistory") as? Bool }
+        set { UserDefaults.standard.set(newValue, forKey: "zoxideHasHistory") }
+    }
+
+    private(set) static var firstToolCheckFinished = false
+
     /// When the last request arrived on the socket — the only evidence that the extension really is
     /// loaded in Chrome and connected. A prepared folder cannot tell you whether Chrome loaded it.
     static var lastRequestAt: Date? {
@@ -196,14 +237,15 @@ enum Settings {
     /// comes back the previous one is left as it is.
     static func refreshToolAvailability() {
         DispatchQueue.global(qos: .utility).async {
-            guard let result = checkTools() else {
-                // `checkTools` returns nil when no login-shell form returned an answer we could parse.
+            if let result = checkTools() {
+                toolAvailability = result.available
+                toolExecutables = result.executable
+                if let history = result.zoxideHasHistory { zoxideHasHistory = history }
+            } else {
                 checkoutLog("tool check failed — no login-shell form returned an answer we could parse")
-                return
             }
-            toolAvailability = result.available
-            toolExecutables = result.executable
             DispatchQueue.main.async {
+                firstToolCheckFinished = true
                 NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
             }
         }
@@ -213,6 +255,8 @@ enum Settings {
 extension Notification.Name {
     /// Posted when a socket request is handled — the setup window, if open, updates its state live
     static let terminalCheckoutRequestHandled = Notification.Name("TerminalCheckoutRequestHandled")
+    /// Carries the timestamp of a successful command with a ready terminal and repository route.
+    static let terminalCheckoutGuideCommandSucceeded = Notification.Name("TerminalCheckoutGuideCommandSucceeded")
     /// Posted when the tool check finishes — it runs in the background, so the window can be up first
     static let terminalCheckoutToolsChecked = Notification.Name("TerminalCheckoutToolsChecked")
     /// Posted after the language choice changes — our own strings redraw immediately, with no restart

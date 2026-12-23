@@ -645,19 +645,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let stableSocket = terminal == .cmux ? PermissionChecker.cmuxSocketStatus(channel: .stable) : nil
         let nightlySocket = terminal == .cmuxNightly ? PermissionChecker.cmuxSocketStatus(channel: .nightly) : nil
         let rexConnection = terminal == .rex ? PermissionChecker.rexConnectionStatus() : nil
-        let rawBaseDirectory = Settings.baseDirectory
-        let baseDirectory: SetupWindowBaseDirectoryStatus
-        do {
-            if let normalized = try normalizedBaseDirectory(rawBaseDirectory) {
-                var isDirectory: ObjCBool = false
-                let exists = FileManager.default.fileExists(atPath: normalized, isDirectory: &isDirectory)
-                baseDirectory = .normalized(normalized, directoryExists: exists && isDirectory.boolValue)
-            } else {
-                baseDirectory = .unconfigured
-            }
-        } catch {
-            baseDirectory = .invalidStoredValue
-        }
+        let baseDirectory = Settings.baseDirectoryStatus
         let tools = Settings.toolAvailability.map {
             SetupWindowToolResults(available: $0, executable: Settings.toolExecutables ?? [:])
         }

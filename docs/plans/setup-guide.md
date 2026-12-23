@@ -2,16 +2,15 @@
 
 - Procedure authority · drive-agent-loop
 - Target · Pull Tab macOS app and installer
-- Start · `daf9d918fe3d81019dccacf7ca34ac88005f5c6e`
-- Baseline · `../pull-tab-settings-panes` (`settings-panes`, `0afd0f1`) plus the merged live-update contract. Worktree · `/Users/choongjaelee/Codes/pull-tab-setup-guide-work` (`setup-guide-work`)
-- Current · R0 accepted with Assignment 1 decisions. Implementation waits for predecessor merges. Gates pending driver run.
+- Start · `66a31a567aa1b444a848a9879a37ed6fcda83b80`
+- Baseline · `66a31a567aa1b444a848a9879a37ed6fcda83b80`, with live-update ending at `a9af8e42490a803e6560795541372de15c8f4c1e`. Worktree · `setup-guide-work`
+- Current · Plan accepted. Predecessors merged. State and evidence changes await driver verification.
 - Latest verifier decision · Unrequested
 
 ## 배경 — 확인한 원천
 
-- [Settings panes source](../../../pull-tab-settings-panes/app/Sources/App/) · General owns terminal controls, GitHub owns folder editing, and the shared panel owns the checklist and primary-action arbitration.
-- [Live-update plan](../../../pull-tab-live-update/docs/plans/live-update.md) · D11 separates versioned hello/contact from `lastRequestAt` and preserves legacy execution clients.
-- [UI plan and mockups](../../../terminal-checkout-mockups/ui-refactor/plan.md) · Item 8 defines the guide. Item 9 owns drag and drop, repository-specific navigation, permission handling and synced-button verification. The three images establish card hierarchy, summaries and footer.
+- [Settings panes source](../../app/Sources/App/) · General owns terminal controls, GitHub owns folder editing, and the shared panel owns the checklist and primary-action arbitration.
+
 - [Project conventions](../../CLAUDE.md) · [Context index](../context/index.md) · [Test evidence](../context/testing.md) · [Product identifiers](../context/product-name.md).
 - [English install](../../README.md#installation) · [Korean install](../../README.ko.md#설치) · [Japanese install](../../README.ja.md#インストール) · [Traditional Chinese install](../../README.zh-Hant.md#安裝) · [Installer](../../install.sh).
 
@@ -75,7 +74,7 @@
 - Guide visibility is scoped to General. Apply the guide filter to the shared slot only while the guide is visible. GitHub and Slack retain ordinary problems and their local field diagnostics. Preserve opening-reason order and active checks, including Claude rejection currently styled as a warning.
 - In General, remove duplicate terminal-missing variants including cmux, repository-route failures, extension-folder missing and unasked iTerm2 consent from the shared slot. Defer warnings except those that make the first button fail under the current settings. See the warning inventory. Show Native Host registration failures, including incorrect manifest path or extension ID, as errors while guiding. Retain socket errors, explicit permission denial and other non-card errors. GitHub reports request failures. Show only independently diagnosed window problems and existing opening reasons. The first error action, eligible card action, first warning action and visible pane action keep their order. Return follows the winning eligible guide button; the neutral reopen button has no default key.
 - Reuse the existing terminal priority iTerm2, WezTerm, Warp, cmux, cmux NIGHTLY, Rex. A saved terminal always wins, even if unavailable. Use the existing unstored fallback as the initial effective choice. Only explicit selection writes the terminal setting. With no installed terminals, put the existing missing-terminal title and reason in card 1.
-- Folder completion uses normalized existing directory or a successful, nonempty zoxide listing through the login-shell executable check. Pending/failed probes never count as an entry. Keep repository entry itself unchanged. Suppress candidate when a folder is already set. Use the same validated save path for the picker and suggestion. Card 2 waits for initial tool discovery. With no usable zoxide, show the new folder explanation. When a usable zoxide route exists and the user opens Change, use `app.setup.github.baseDirectory.help`.
+- Folder completion uses normalized existing directory or a successful, nonempty zoxide listing through the login-shell executable check. Pending/failed probes never count as an entry. Keep repository entry itself unchanged. Suppress candidate when a folder is already set. Use the same validated save path for the picker and suggestion. Card 2 waits for initial tool discovery if no answer is cached. With no answer after discovery, offer the picker. With no usable zoxide, show the new folder explanation. When a usable zoxide route exists and the user opens Change, use `app.setup.github.baseDirectory.help`.
 - Installer computes the physical checkout parent from its own script location and counts direct child Git working trees in the terminal. Reject physical home and root. Use `open "$INSTALL_DIR/$APP_NAME" --args -setupFolderCandidate "$candidate" -setupFolderRepositoryCount "$count"`. Read and validate the pair from `UserDefaults.argumentDomain`, which is volatile. If discovery fails, the arguments are invalid, or a running app receives no launch arguments, offer the picker. Use this single transport. Display the path as text without listing, resolving symlinks or probing existence in the app until confirmation. Driver verifies launch timing against the merged update path.
 - One guide boolean. Initialize it once before the server can record a new request: missing becomes true for preexisting `lastRequestAt`, otherwise false. Completion or explicit dismissal sets true. Window closure alone ends elevation and clears the edit override, and does not mark completion. Keep expansion, Chrome opening, and reopen boundary in memory across language rebuilds.
 - Use valid hello or a parsed execution envelope for contact, including legacy clients and rejected commands with valid envelopes. Every reopen waits for new step 3 contact and step 4 success, with steps 1 and 2 recomputed and the first unfinished step expanded. Contact compares actual admission time to reopen, across profiles. Step 4 compares successful execution time to reopen. Use the live-update observation where it covers this and feed valid legacy contact through the same app-local path. Record stage 4 at the execution response boundary, independent of hello, settings requests, terminal test and Slack. Any successful batch row counts. A later Claude delivery failure leaves a successful command successful.
@@ -90,7 +89,7 @@
 | 점검 | 결과 |
 |---|---|
 | Ignore rule and worktree.baseRef | Driver pending |
-| Agent first report | `/Users/choongjaelee/Codes/pull-tab-setup-guide-work` · `setup-guide-work` · `daf9d91`; previous `be8078c` |
+| Agent first report | `/Users/choongjaelee/Codes/pull-tab-setup-guide-work` · `setup-guide-work` · `66a31a5`; previous `a9af8e4` |
 | Parallel implementer | N/A. Sequential dependencies and overlapping app files |
 | Repository overlay and ignore status | Driver pending |
 | cmux panel | Driver pending if enabled |
@@ -102,12 +101,12 @@
 
 | # | 항목 | 부류 | 확정 결함 | 파일 집합 | 의존 | 상태 | 근거 | 승격 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Add pure guide state, source facts and protocol tests. Leave the current UI usable. | State and evidence | Contact and first success share a signal | `app/Sources/App/{SetupGuidePresentation,Settings,AppDelegate,HostServer}.swift` · `app/Sources/Core/ToolChecker.swift` · `app/Tests/AppTests/{SetupGuidePresentationTests,HostProtocolTests,HostServerOwnershipTests}.swift` · corresponding Core tool tests | Merged live-update | todo | | |
+| 1 | Add pure guide state, source facts and protocol tests. Leave the current UI usable. | State and evidence | Contact and first success share a signal | `app/Sources/App/{SetupGuidePresentation,Settings,AppDelegate,HostServer,SetupWindowPresentation,SetupWindowController}.swift` · `app/Sources/Core/ToolChecker.swift` · `app/Tests/AppTests/{SetupGuidePresentationTests,HostProtocolTests}.swift` · corresponding Core tool tests | Merged live-update | wip | | |
 | 2 | Replace the checklist with General cards. Retain settings when closed and recovery from other panes. | App UI | All steps compete for attention and choices live elsewhere | `app/Sources/App/{SetupGuidePane,SetupWindowController,SetupWindowPresentation,SetupWindowSharedPanel,SetupWindowGeneralPane,SetupWindowGitHubPane,Installer}.swift` · `app/Sources/App/Resources/*.lproj/Localizable.strings` · `app/Tests/AppTests/SetupWindow*Tests.swift` · `app/Tests/AppTests/{SetupWindowTestSupport,CatalogueOwnershipTests,LocalizationCatalogTests}.swift` | 1 snapshot and evidence | todo | | |
 | 3 | Provide optional installer candidate. Keep picker-only launches usable. | Installer handoff | Choosing safely requires a supplied path and count | `install.sh` · `app/Sources/App/{AppDelegate,SetupWindowController}.swift` · `app/Tests/AppTests/SetupWindowControllerActionTests.swift` · installer shell fixture | 2 folder card and effects | todo | | |
 | 4 | Describe the shipped guide, update completion message and record rationale. | Documentation | Old instructions describe a checklist and first contact | `README.md` · `README.ko.md` · `README.ja.md` · `README.zh-Hant.md` · `install.sh` final message · `CLAUDE.md` · `docs/context/index.md` and setup evidence entry | 2–3 | todo | | |
 
-Commit in table order. Keep new pure state unused by the old checklist until the UI commit. Keep picker-only coverage before introducing installer transport. Keep the old settings panes available after the guide closes. For catalogue ownership, check literal and parameterized production keys, remove orphaned keys, and cover placeholders in each language. Reuse `app.setup.github.baseDirectory.help`, `app.setup.install.chrome.step.{developerMode,keepMode,loadUnpacked,filePicker}` (the first two share numbered step 1), and existing terminal, language, list accessibility, and installer error labels. Keep existing close/choose/reopen keys with the copy below where their scope matches. Verify all consumers before deleting any shared string. In `CatalogueOwnershipTests`, declare the exact app and extension key pair for the repository button name, reusing the existing key-pair convention and checking equality in all five locales. Allow only that pair in the cross-catalogue duplicate check. Match `ext_preset_repo_open` (the accessible name, with 📂 as the current face). Omit terminal permission copy unless iTerm2 is selected and permission has not been granted. Completed row values have no final period.
+Commit in table order. Keep new pure state unused by the old checklist until the UI commit. Keep picker-only coverage before introducing installer transport. Keep the old settings panes available after the guide closes. For catalogue ownership, check literal and parameterized production keys, remove orphaned keys, and cover placeholders in each language. Reuse `app.setup.github.baseDirectory.help`, `app.setup.install.chrome.step.{developerMode,keepMode,loadUnpacked,filePicker}` (the first two share numbered step 1), and existing terminal, language, list accessibility, and installer error labels. Keep existing close/choose/reopen keys with the copy below where their scope matches. Verify all consumers before deleting any shared string. In `CatalogueOwnershipTests`, declare the exact app and extension key pair for the repository button name, reusing the existing key-pair convention and checking equality in all five locales. Allow only that pair in the cross-catalogue duplicate check. Match `ext_preset_repo_open` (the accessible name, with 📂 as the current face). Omit terminal permission copy unless iTerm2 is selected and permission is neither granted nor denied. Completed row values have no final period.
 
 | Guide copy or key suffix | en | ko | ja | zh-Hans | zh-Hant |
 |---|---|---|---|---|---|
@@ -167,18 +166,21 @@ Commit in table order. Keep new pure state unused by the old checklist until the
 | D5 | 사용자 | Warnings during guide | Show warnings that block the first button. Retain existing opening reasons | Warning inventory below | |
 | D6 | 사용자 | Card copy, names and permissions | Use route-specific folder help, clipboard confirmation, no final periods on completed values, matched repository name and conditional iTerm2 text. Reuse missing-terminal copy | Assignment 1 | |
 | D7 | 사용자 | Asynchronous refresh during edits | Pin edited card and open picker. Wait in card 2 for first tool check | Assignment 1 | |
+| D8 | 드라이버 | Observe success before replying | Mark setup finished and notify only if the selected terminal is installed and a repository route is ready at success | Assignment: facts and pure model | |
+| D9 | 드라이버 | Tool discovery and contact | Reuse observed extension evidence. Cache zoxide history and notify even when the tool check gives no answer | Assignment: facts and pure model | |
+| D10 | 사용자 | Configured folder is missing | Step 2 stays incomplete without zoxide history | Follow-up assignment | |
 
 ## 전수 소탕 표
 
 | 대상 | 판정 | 코드로 알 수 없는 이유 또는 파일:행 |
 |---|---|---|
-| Default terminal selection | Reuse existing order and stored-choice precedence | `../pull-tab-settings-panes/app/Sources/App/Settings.swift:9` and `:21` |
-| Historical request marker | Preserve for migration and diagnostics. Reject as a live execution oracle | `../pull-tab-settings-panes/app/Sources/App/HostServer.swift:240` precedes parsing. Live-update D11 excludes hello |
-| Existing checklist dismissal and reopen | Replace transient checklist flags with guide completion and reopen boundary | `../pull-tab-settings-panes/app/Sources/App/SetupWindowController.swift:1246` |
-| Shared and pane problems | Filter only when the General guide is actually visible. Preserve other panes and opening reasons | `../pull-tab-settings-panes/app/Sources/App/SetupWindowPresentation.swift:353` · `../pull-tab-settings-panes/app/Sources/App/SetupWindowGitHubPane.swift:323` |
-| Chrome opening and default action | Reuse the installer action and primary arbitration. Existing void open cannot support the success sentence | `../pull-tab-settings-panes/app/Sources/App/SetupWindowController.swift:325` · `../pull-tab-settings-panes/app/Sources/App/SetupWindowSharedPanel.swift:181` |
+| Default terminal selection | Reuse existing order and stored-choice precedence | `app/Sources/App/Settings.swift:9` and `:21` |
+| Historical request marker | Preserve for migration and diagnostics. Reject as a live execution oracle | `app/Sources/App/HostServer.swift:272` precedes parsing. Live-update D11 excludes hello |
+| Existing checklist dismissal and reopen | Replace transient checklist flags with guide completion and reopen boundary | `app/Sources/App/SetupWindowController.swift:1252` |
+| Shared and pane problems | Filter only when the General guide is actually visible. Preserve other panes and opening reasons | `app/Sources/App/SetupWindowPresentation.swift:368` · `app/Sources/App/SetupWindowGitHubPane.swift:323` |
+| Chrome opening and default action | Reuse the installer action and primary arbitration. Existing void open cannot support the success sentence | `app/Sources/App/SetupWindowController.swift:325` · `app/Sources/App/SetupWindowSharedPanel.swift:181` |
 | Installer candidate | User consent must precede app filesystem probes | `install.sh:9` · `install.sh:237` |
-| Command handling, relay and extension | Preserve wire results and all execution paths. Add observation at the app boundary | `../pull-tab-settings-panes/app/Sources/App/HostServer.swift:295` · `../pull-tab-settings-panes/app/Sources/Core/Request.swift:425` |
+| Command handling, relay and extension | Preserve wire results and all execution paths. Add observation at the app boundary | `app/Sources/App/HostServer.swift:329` · `app/Sources/Core/Request.swift:425` |
 
 | Warning in the predecessor presentation | While guide is visible | Evidence |
 |---|---|---|
@@ -193,7 +195,7 @@ Commit in table order. Keep new pure state unused by the old checklist until the
 | Missing gh | Defer. A local repository can open without gh | `SetupWindowPresentation.swift:486`–`:496` |
 | Missing zoxide with configured folder | Defer. Folder fallback works. The critical no-route case belongs in card 2 | `SetupWindowPresentation.swift:486`–`:496` |
 | Claude unavailable or not executable | Defer. The repository button does not run Claude | `SetupWindowPresentation.swift:484` and `:499` |
-| Stale loaded extension | Defer. The older extension can execute | `../pull-tab-live-update/docs/plans/live-update.md:127` |
+| Stale loaded extension | Defer. The older extension can execute | `app/Sources/App/ExtensionVersionEvidence.swift` |
 
 ## 라운드 로그
 
@@ -201,8 +203,8 @@ Commit in table order. Keep new pure state unused by the old checklist until the
 
 #### 설계 리뷰
 
-- Draft accepted with Assignment 1 changes. Foundation probe completed. Implementation and driver gates pending predecessor merges.
+- Draft accepted with Assignment 1 changes. Foundation probe completed. Predecessor merges are present. Driver gates pending.
 
 ## 열린 질문
 
-- None awaiting a decision. Driver verifies real LaunchServices delivery and the other live cases listed above.
+- Driver verifies real LaunchServices delivery.

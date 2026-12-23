@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminationSignal = installTerminationSignal(drain: .app) { [weak self] in
             cleanUpBeforeExit(server: self?.server)
         }
+        Settings.initializeSetupGuide()
         startServer()
         Installer.autoSetup()
         Settings.refreshToolAvailability()
@@ -105,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startServer() {
         let server = HostServer(socketPath: defaultSocketPath(), drain: .app, openSettings: { [weak self] code in
             self?.showSetupWindowInForeground(pane: setupPane(for: code))
-        })
+        }, commandSucceeded: Settings.recordSetupGuideCommandSuccess)
         do {
             try server.start()
             self.server = server

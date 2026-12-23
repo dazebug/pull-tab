@@ -78,6 +78,8 @@ final class HostServer {
     /// Test-only pause before serial admission; production leaves it nil.
     private let beforeExecQueueAdmission: (() -> Void)?
 
+    private let commandSucceeded: ((Date) -> Void)?
+
     /// A test-only pause lets the ownership suite hold startup between binding and arming the
     /// accept loop. Production leaves it nil; the lifecycle lock remains the real guarantee.
     var beforeAccepting: (() -> Void)?
@@ -122,12 +124,14 @@ final class HostServer {
         },
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
         claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
-        openSettings: ((FailureCode) -> Void)? = nil
+        openSettings: ((FailureCode) -> Void)? = nil,
+        commandSucceeded: ((Date) -> Void)? = nil
     ) {
         self.drain = drain
         self.recordsRequestEvidence = recordsRequestEvidence
         self.socketPath = socketPath
         self.openSettings = openSettings
+        self.commandSucceeded = commandSucceeded
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
         self.runRexPaneBatchFactory = runRexPaneBatch
@@ -416,6 +420,16 @@ final class HostServer {
                     runBatch: runBatch,
                     message: localizedErrorMessage
                 )
+                if let commandSucceeded {
+                    let succeeded: Bool
+                    if json["items"] != nil {
+                        let items = response["items"] as? [[String: Any]]
+                        succeeded = items?.contains { $0["success"] as? Bool == true } == true
+                    } else {
+                        succeeded = response["success"] as? Bool == true
+                    }
+                    if succeeded { commandSucceeded(now()) }
+                }
                 return (response, terminal.displayName)
             }
             let payload = (try? JSONSerialization.data(withJSONObject: response))
