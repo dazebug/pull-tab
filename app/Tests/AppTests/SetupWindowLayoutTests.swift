@@ -453,6 +453,15 @@ final class SetupWindowLayoutTests: XCTestCase {
                     let card = try XCTUnwrap(controller.guidePane.firstDescendant(
                         withRole: NSUserInterfaceItemIdentifier("guide.chrome.dragCard")
                     ))
+                    let dragCard = try XCTUnwrap(card as? NSStackView)
+                    let children = dragCard.arrangedSubviews
+                    XCTAssertEqual(children.count, 2, tag)
+                    for child in children {
+                        XCTAssertFalse(child.hasAmbiguousLayout, "\(tag): \(type(of: child))")
+                    }
+                    let tallest = try XCTUnwrap(children.map { $0.frame.height }.max())
+                    XCTAssertEqual(dragCard.frame.height, tallest + dragCard.edgeInsets.top + dragCard.edgeInsets.bottom,
+                                   accuracy: 0.5, tag)
                     let dragInstruction = try XCTUnwrap(fields.first { $0.stringValue == steps.last })
                     let instructionText = dragInstruction.alignmentRect(forFrame: dragInstruction.frame)
                     let instructionRow = try XCTUnwrap(dragInstruction.superview)

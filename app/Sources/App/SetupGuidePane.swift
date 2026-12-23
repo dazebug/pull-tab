@@ -414,6 +414,11 @@ final class SetupGuideDragCard: NSStackView, NSDraggingSource {
         alignment = .centerY
         spacing = 10
         edgeInsets = NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
+        let verticalInsets = edgeInsets.top + edgeInsets.bottom
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualTo: icon.heightAnchor, constant: verticalInsets),
+            heightAnchor.constraint(greaterThanOrEqualTo: text.heightAnchor, constant: verticalInsets),
+        ])
         wantsLayer = true
         layer?.backgroundColor = Theme.chip.cgColor
         layer?.borderColor = Theme.outline.cgColor
