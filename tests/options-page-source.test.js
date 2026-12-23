@@ -639,3 +639,45 @@ test('size refusal clears the preceding Save success', async () => {
   assert.ok(h.snapshot().saveRefusal);
   assert.equal(h.snapshot().status.type, 'idle');
 });
+
+test('a command-only preview leaves a newly added legacy input for a second review', async () => {
+  const h = optionsNavigationHarness();
+  const kind = 'pr-list';
+  const stored = { version: 2, prListButtons: [{ face: 'PR', command: 'gh pr checkout {pr}' }] };
+  await h.load(stored);
+  const { uid } = h.snapshot().buttons[kind][0];
+  await h.act({ type: 'migration-panel-toggle' });
+  await h.act({ type: 'input-add', kind, buttonUid: uid, value: '!gh pr diff {pr}' });
+  await h.act({ type: 'migration-apply' });
+  assert.equal(h.snapshot().migration.pending, true, 'the legacy input still needs review');
+  const [remaining] = h.snapshot().migration.actionable;
+  assert.equal(remaining.uid, uid);
+  assert.deepEqual(Array.from(remaining.fromInputs), ['!gh pr diff {pr}']);
+  const saving = h.act({ type: 'save' });
+  await h.load(stored);
+  h.write();
+  assert.equal((await saving).ok, true);
+  assert.equal(h.snapshot().save.loadedVersion, 2);
+  await h.act({ type: 'migration-apply' });
+  const [button] = h.snapshot().buttons[kind];
+  assert.equal(h.snapshot().migration.pending, false);
+  assert.equal(h.snapshot().save.versionToWrite, 3);
+  assert.equal(button.command, 'gh pr checkout {number}');
+  assert.deepEqual(Array.from(button.claudeInputs), ['!gh pr diff {number}']);
+});
+
+test('a legacy button added after preview keeps review open unless it was unchecked', async () => {
+  const h = optionsNavigationHarness();
+  const kind = 'pr-list';
+  await h.load({ version: 2, prListButtons: [{ face: 'PR', command: 'gh pr checkout {pr}' }] });
+  await h.act({ type: 'migration-panel-toggle' });
+  const { createdUid: uid } = await h.act({ type: 'button-add', kind });
+  await h.act({ type: 'button-patch', kind, uid, patch: { command: 'gh pr checkout {pr}' } });
+  await h.act({ type: 'migration-apply' });
+  assert.equal(h.snapshot().migration.pending, true, 'the new button still needs review');
+  assert.deepEqual(Array.from(h.snapshot().migration.actionable, item => item.uid), [uid]);
+  await h.act({ type: 'migration-selection', uid, selected: false });
+  await h.act({ type: 'migration-apply' });
+  assert.equal(h.snapshot().migration.pending, false);
+  assert.equal(h.snapshot().save.versionToWrite, 3);
+});

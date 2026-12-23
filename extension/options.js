@@ -120,7 +120,7 @@
 /** @typedef {{type: 'button-duplicate', kind: OptionsButtonKind, uid: string}} OptionsButtonDuplicateAction */
 /** @typedef {{type: 'button-remove', kind: OptionsButtonKind, uid: string}} OptionsButtonRemoveAction */
 /** @typedef {{type: 'button-move', kind: OptionsButtonKind, uid: string, beforeUid: string|null}} OptionsButtonMoveAction */
-/** @typedef {{type: 'preset-add', kind: OptionsButtonKind, presetId: string, beforeUid?: string|null}} OptionsPresetAddAction */
+/** @typedef {{type: 'preset-add', kind: OptionsButtonKind, presetId: string}} OptionsPresetAddAction */
 /** @typedef {{type: 'preset-replace', kind: OptionsButtonKind, uid: string, presetId: string, confirmed?: true}} OptionsPresetReplaceAction `confirmed` is required only for a custom command. */
 /** @typedef {{type: 'input-add', kind: OptionsButtonKind, buttonUid: string, value?: string}} OptionsInputAddAction */
 /** @typedef {{type: 'input-patch', kind: OptionsButtonKind, buttonUid: string, inputIndex: number, value: string}} OptionsInputPatchAction */
@@ -528,7 +528,7 @@ function preparePresetReplace(kind, uid, presetId, confirmed = false) {
   });
 }
 
-function preparePresetAdd(kind, presetId, beforeUid) {
+function preparePresetAdd(kind, presetId) {
   const buttonSection = section(kind);
   if (!buttonSection) return rejectedEdit('invalid');
   const preset = presetById(buttonSection.presets, presetId);
@@ -542,14 +542,6 @@ function preparePresetAdd(kind, presetId, beforeUid) {
     command: preset.command,
     claudeInputs: [...(preset.claudeInputs || [])],
   }, added.uid);
-  if (beforeUid !== undefined) {
-    if (beforeUid !== null && (typeof beforeUid !== 'string' || buttonIndexForUid(kind, beforeUid) < 0)) {
-      return rejectedEdit('not-found');
-    }
-    const beforeIndex = beforeUid === null ? next.length - 1 : buttonIndexForUid(kind, beforeUid);
-    const moved = moveItem(next, next.length - 1, beforeIndex);
-    return preparedEdit(() => { state.buttons[kind] = moved; }, added.uid);
-  }
   return preparedEdit(() => { state.buttons[kind] = next; }, added.uid);
 }
 
@@ -634,11 +626,12 @@ function prepareMigrationApply() {
   const draft = editStateSnapshot();
   const { settings: migrated, applied } = applyMigrationPlan(draft, state.plan, state.selection);
   const plan = planMigration(migrated, state.loadedVersion);
-  const remaining = new Set([...plan.actionable, ...plan.informational].map(item => item.id));
-  const stillNeedsReview = state.plan.actionable.some(item => state.selection.has(item.id)
-    && remaining.has(item.id)
-    && migrated[item.storageKey].find(button => button.uid === item.id)
-      === draft[item.storageKey].find(button => button.uid === item.id));
+  const informational = new Set(plan.informational.map(item => item.id));
+  const stillNeedsReview = plan.actionable.some(item => state.reviewChoices.get(item.id) !== false)
+    || state.plan.actionable.some(item => state.selection.has(item.id)
+      && informational.has(item.id)
+      && migrated[item.storageKey].find(button => button.uid === item.id)
+        === draft[item.storageKey].find(button => button.uid === item.id));
   const declined = state.selection.size - applied;
   const buttons = Object.fromEntries(SECTIONS.map(({ kind, storageKey }) => [
     kind,
@@ -1608,7 +1601,7 @@ async function dispatchOptionsEngineAction(action) {
         outcome = runPreparedEdit(prepareButtonMove(action.kind, action.uid, action.beforeUid));
         break;
       case 'preset-add':
-        outcome = runPreparedEdit(preparePresetAdd(action.kind, action.presetId, action.beforeUid));
+        outcome = runPreparedEdit(preparePresetAdd(action.kind, action.presetId));
         break;
       case 'preset-replace':
         outcome = runPreparedEdit(preparePresetReplace(action.kind, action.uid, action.presetId, action.confirmed));
