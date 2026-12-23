@@ -28,7 +28,7 @@ An app from before this change has no such handling, so the update away from it 
 
 Installing the app replaces the extension's files, but Chrome keeps running the copy it loaded until someone clicks ↻. `version` stays the same across builds, so the build adds a `version_name` that contains a hash of the extension's files. The worker sends it with every run, and in a `hello` when Chrome installs or updates it. The settings window warns when the last version it saw differs from the one it ships. A copy loaded from the repository has no `version_name` and reports `unknown`, which never warns, because its files change without a build.
 
-`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that. The app records it even while it is finishing its work, so a ↻ during an update counts.
+`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that. The app records it even while it is finishing its work, so a ↻ during an update counts. An app from before this change still takes `hello` for the first request.
 
 **Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
 
@@ -44,7 +44,7 @@ Chrome does not run a reloaded extension's content scripts in tabs that are alre
 
 The page can read and forge that JSON. Notes only fill the note box. Notices and list results use Pull Tab’s own wording, with any diagnostic shown as plain text.
 
-Versions from before the handover leave no mark on the page, so an update skips their tabs, and a press there asks for a reload as it always has. Replacing them in place was tried. Such a copy cannot report a run that waits on another page or a note that is closed, so the same command could go out twice without a warning, and its own navigation listener later removed the new buttons and the selection. A first install has no earlier copy to meet, so tabs without the mark get the files too, unless Pull Tab's buttons are already there.
+Versions from before the handover leave no mark on the page, so an update skips their tabs, and a press there asks for a reload as it always has. Until such a tab is reloaded, a note that was closed cannot be opened, and going back within the page can remove its buttons. Replacing their buttons in place was tried. Such a copy cannot report a run that waits on another page or a note that is closed, so the same command could go out twice without a warning, and its own navigation listener later removed the new buttons and the selection. A first install has no earlier copy to meet, so tabs without the mark get the files too, unless Pull Tab's buttons are already there.
 
 **Cost, accepted:** a tab that is navigating during the reload can receive the files twice. The second copy stops at its first declaration, so the page keeps one set of buttons and the extension card lists "Identifier … has already been declared".
 
