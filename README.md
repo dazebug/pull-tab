@@ -84,14 +84,16 @@ Open the GitHub page of a repository whose clone zoxide has recorded under the r
 
 ## Updating
 
+**Did you last install or update Pull Tab in 2026?** Before you start, wait until every tab you asked for is open and its claude input has been typed, and copy any note you have not sent. When you are done, reload the GitHub tabs that are already open.
+
 ```bash
 git pull --ff-only
 ./install.sh
 ```
 
-`install.sh` lets the app finish the work it has already accepted, for up to five minutes, and then replaces it. Buttons you press in the meantime run nothing and say that Pull Tab is shutting down. If the work takes longer, the script stops and tells you what to do next. An app without this wait (added in December 2026) stops at once, so let its commands finish before you update it.
+`install.sh` lets the app finish the work it has already accepted, for up to five minutes, and then replaces it. Buttons you press in the meantime run nothing and say that Pull Tab is shutting down. If the work takes longer, the script stops and tells you what to do next.
 
-Then click ↻ on the Pull Tab card at `chrome://extensions`. Open GitHub tabs switch to the new buttons without a reload. A button that was still waiting for its result says that it could not confirm whether the command ran, so check the terminal before you press it again. Tabs opened with a version without this (added in December 2026) do not switch: copy any note you have not sent before you click ↻, then reload each tab whose buttons ask for it. After that reload nothing mentions a command that was still running there, so check the terminal as well.
+Then click ↻ on the Pull Tab card at `chrome://extensions`. Open GitHub tabs switch to the new buttons without a reload. A button that was still waiting for its result says that it could not confirm whether the command ran, so check the terminal before you press it again.
 
 A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
 
