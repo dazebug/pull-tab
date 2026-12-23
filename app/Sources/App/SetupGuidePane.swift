@@ -258,8 +258,7 @@ final class SetupGuidePane: NSStackView {
             field.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
         func actions(_ title: String, _ choice: SetupGuideAction, primary: Bool = true, other: NSButton? = nil) {
-            let button = action(title, choice)
-            if primary { primaryAction = button }
+            let button = action(title, choice, primary: primary)
             firstCardControl = button
             let line = NSStackView(views: [button] + (other.map { [$0] } ?? []))
             line.spacing = 8
@@ -296,7 +295,7 @@ final class SetupGuidePane: NSStackView {
                 body.addArrangedSubview(line)
                 line.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
                 actions(localized("app.setup.guide.folder.use"), .useFolder,
-                        other: action(localized("app.setup.guide.folder.other"), .chooseFolder))
+                        other: action(localized("app.setup.guide.folder.other"), .chooseFolder, primary: false))
             }
             label(localized("app.setup.guide.folder.skipHint"), color: Theme.faint, size: 12)
         case .chrome:
@@ -332,7 +331,7 @@ final class SetupGuidePane: NSStackView {
                 cardRow.edgeInsets = NSEdgeInsets(top: 0, left: numberWidth + numberSpacing, bottom: 0, right: 0)
                 body.addArrangedSubview(cardRow)
                 if let feedback { label(feedback, color: Theme.err) }
-                let fallback = action(localized("app.setup.guide.chrome.copyPath"), .copyGuideExtensionPath)
+                let fallback = action(localized("app.setup.guide.chrome.copyPath"), .copyGuideExtensionPath, primary: false)
                 actions(localized("app.setup.guide.chrome.reopen"), .openChrome, primary: false, other: fallback)
                 if chromeFallback {
                     label(localized("app.setup.install.chrome.step.loadUnpacked"))
@@ -362,9 +361,12 @@ final class SetupGuidePane: NSStackView {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
-    private func action(_ title: String, _ choice: SetupGuideAction) -> SetupPrimaryButton {
+    private func action(_ title: String, _ choice: SetupGuideAction, primary: Bool) -> SetupButton {
         let action = selectors[choice]!
-        let button = SetupPrimaryButton(title: title, target: target, action: action)
+        let button: SetupButton = primary
+            ? SetupPrimaryButton(title: title, target: target, action: action)
+            : SetupButton(title: title, target: target, action: action)
+        if let primaryButton = button as? SetupPrimaryButton { primaryAction = primaryButton }
         button.bezelStyle = .rounded
         button.identifier = setupWindowControlRole(action)
         return button

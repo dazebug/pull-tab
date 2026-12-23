@@ -435,8 +435,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
         XCTAssertEqual(window.level, .floating)
         XCTAssertNil(controller.guidePane.feedback)
-        let reopen = try XCTUnwrap(controller.guidePane.firstCardControl as? SetupPrimaryButton)
-        XCTAssertFalse(reopen.isPrimary)
+        let reopen = try XCTUnwrap(controller.guidePane.firstCardControl as? SetupButton)
+        XCTAssertFalse(reopen is SetupPrimaryButton)
         XCTAssertEqual(reopen.keyEquivalent, "")
         effects.chromeOpens = false
         sendAction(reopen)

@@ -16,7 +16,7 @@
 - [batch-fan-out.md](batch-fan-out.md) — why whole-batch rejection preserves the app's error text
 - [actionable-failures.md](actionable-failures.md) — why failure copy stays on the page and retry guidance and list selection depend on submission evidence
 - [setup-window-placement.md](setup-window-placement.md) — why the window's measured size is applied outside the pass that measured it, and why one layout cycle gets one screen decision
-- [setup-window-design.md](setup-window-design.md) — why the settings panes lead with choices and actions, why Help holds diagnostics, and why first-time setup opens one step at a time and gets its folder suggestion from the installer
+- [setup-window-design.md](setup-window-design.md) — why the settings panes lead with choices and actions, why Help holds diagnostics, why first-time setup opens one step at a time and gets its folder suggestion from the installer, and why control titles are centred by hand in the older macOS look
 - [product-name.md](product-name.md) — why Pull Tab keeps its existing identifiers, how the installer replaces the old app, and why the extension and app use different icon artwork
 - [updates.md](updates.md) — why an update waits for accepted work, how the app knows which extension Chrome runs, and how open GitHub tabs change over without a reload
 - [signing-and-permissions.md](signing-and-permissions.md) — the ad-hoc signing churn, and the permission it silently revoked
