@@ -295,7 +295,7 @@ final class AppBundleMigrationTests: XCTestCase {
         try "".write(to: events, atomically: true, encoding: .utf8)
         try Self.stub.write(to: stub, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
-        for command in ["awk", "mkdir", "plutil"] {
+        for command in ["awk", "mkdir", "plutil", "shlock"] {
             let systemPath = command == "mkdir" ? "/bin/mkdir" : "/usr/bin/\(command)"
             try fm.createSymbolicLink(atPath: bin.appendingPathComponent(command).path, withDestinationPath: systemPath)
         }
