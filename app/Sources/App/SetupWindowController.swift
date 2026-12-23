@@ -1500,14 +1500,14 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let terminal = Settings.terminal
         let activation = Settings.tabActivation
         let command = testCommand.command
-        terminalTestAttempt += 1
-        let attempt = terminalTestAttempt
         let drain = workDrain
         guard drain.begin() else {
             terminalTestResult = .failed(terminal, TerminalError.goingAway)
             refresh()
             return
         }
+        terminalTestAttempt += 1
+        let attempt = terminalTestAttempt
         terminalTestResult = .running(terminal)
         refresh()
         let runTerminal = effects.runTerminal

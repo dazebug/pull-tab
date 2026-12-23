@@ -97,7 +97,7 @@ final class WorkDrain {
 func installTerminationSignal(drain: WorkDrain, cleanup: @escaping () -> Void) -> DispatchSourceSignal {
     // A caught signal resets to its default across exec. An ignored signal stays ignored.
     signal(SIGTERM) { _ in }
-    let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: DispatchQueue(label: "pull-tab.termination-signal"))
     source.setEventHandler {
         drain.close {
             DispatchQueue.main.async {

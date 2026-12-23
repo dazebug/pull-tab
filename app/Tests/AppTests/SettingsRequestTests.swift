@@ -78,12 +78,10 @@ final class SettingsRequestTests: XCTestCase {
         XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
 
         drain.close {}
-        let refused = RelayAtTheDoor()
-        refused.connectAndAsk(["action": "hello", "extension_version": "unknown"], at: path, givingUp: 2)
-        let rejection = try XCTUnwrap(awaitReply(refused))
-        XCTAssertEqual(Set(rejection.keys), ["success", "error"])
-        XCTAssertEqual(rejection["success"] as? Bool, false)
-        XCTAssertEqual(Settings.extensionVersionEvidence, evidence)
+        let duringShutdown = RelayAtTheDoor()
+        duringShutdown.connectAndAsk(["action": "hello", "extension_version": "unknown"], at: path, givingUp: 2)
+        XCTAssertEqual(awaitReply(duringShutdown) as? [String: Bool], ["success": true])
+        XCTAssertEqual(Settings.extensionVersionEvidence?.version, "unknown")
     }
 
     func testSettingsDecoderMatchesFixtureAndRejectsMalformedActions() throws {

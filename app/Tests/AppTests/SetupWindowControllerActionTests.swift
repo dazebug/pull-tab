@@ -116,6 +116,23 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertTrue(pane.terminalTestResultTextForTesting.contains(localizedErrorMessage(TerminalError.goingAway)))
     }
 
+    func testRejectedTerminalTestDoesNotSuppressAcceptedTestSuccess() throws {
+        let drain = WorkDrain()
+        let effects = SetupWindowControllerEffectsStub()
+        let finish = DispatchSemaphore(value: 0)
+        effects.terminalRunner = { _, _, _ in _ = finish.wait(timeout: .now() + 5) }
+        let controller = makeController(.wezterm, effects: effects.dependencies, workDrain: drain)
+        let window = try XCTUnwrap(controller.window)
+        let pane = controller.generalPaneForTesting
+        sendAction(pane.terminalTestButton)
+        drain.close {}
+        sendAction(pane.terminalTestButton)
+        finish.signal()
+        let success = localized("app.setup.general.terminalTest.success.tab")
+        try pump(until: { pane.terminalTestResultTextForTesting == success }, in: window)
+        XCTAssertEqual(pane.terminalTestResultTextForTesting, success)
+    }
+
     func testTerminalTestResultStaysWithTestedTerminalWhenSelectionChangesAndOldRunFinishesLate() throws {
         let effects = SetupWindowControllerEffectsStub()
         let wezTermStarted = DispatchSemaphore(value: 0)

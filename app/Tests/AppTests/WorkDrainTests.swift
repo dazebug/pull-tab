@@ -1,8 +1,28 @@
 import Core
+import Darwin
 import XCTest
 @testable import App
 
 final class WorkDrainTests: XCTestCase {
+    func testSIGTERMClosesAdmissionWithoutPumpingTheMainQueue() {
+        XCTAssertTrue(Thread.isMainThread)
+        let drain = WorkDrain()
+        XCTAssertTrue(drain.begin())
+        let source = installTerminationSignal(drain: drain) { XCTFail("An occupied drain must not exit") }
+        defer {
+            source.cancel()
+            signal(SIGTERM, SIG_DFL)
+        }
+        XCTAssertEqual(kill(getpid(), SIGTERM), 0)
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.5
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if !drain.begin() { return }
+            drain.end()
+            usleep(1_000)
+        }
+        XCTFail("SIGTERM did not close admission while the main queue was blocked")
+    }
+
     func testDrainWaitsForChildrenAndRejectionReplies() {
         let drain = WorkDrain()
         XCTAssertTrue(drain.begin())

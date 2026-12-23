@@ -274,9 +274,7 @@ final class HostServer {
             let observedAt = Date()
             if json["action"] as? String == "hello" {
                 let response: [String: Any]
-                if !accepted {
-                    response = ["success": false, "error": localizedErrorMessage(TerminalError.goingAway)]
-                } else if json.count == 2, let version = json["extension_version"] as? String {
+                if json.count == 2, let version = json["extension_version"] as? String {
                     if recordsRequestEvidence {
                         Settings.recordExtensionVersion(version, at: observedAt)
                         Settings.notifyRequestEvidenceChanged()

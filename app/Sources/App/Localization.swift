@@ -280,6 +280,8 @@ func localizedErrorMessage(_ error: Error) -> String {
         return localized("app.error.rex.notReachable", message)
     case .rexRPCFailed(let message):
         return localized("app.error.rex.rpcFailed", message)
+    case .goingAway:
+        return localized("app.error.goingAway")
     default:
         return errorMessage(error)
     }

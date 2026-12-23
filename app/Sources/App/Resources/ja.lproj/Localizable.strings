@@ -16,6 +16,7 @@
 "app.button.restartNow" = "今すぐ再起動";
 "app.button.showSetupGuide" = "セットアップ案内を再表示";
 "app.card.language.title" = "言語";
+"app.error.goingAway" = "Pull Tab は終了中または再起動中です。しばらくしてからもう一度お試しください。";
 "app.error.bundledExtensionMissing" = "アプリバンドルに拡張機能のリソースがありません。アプリをビルドし直してください。";
 "app.error.cmux.notInstalled" = "cmux がインストールされていません。cmux をインストールするか、インストール先を確認してください。";
 "app.error.cmux.rpcFailed" = "cmux RPC が失敗しました: %@";
@@ -25,7 +26,7 @@
 "app.error.rex.rpcFailed" = "Rex RPC に失敗しました: %@";
 "app.language.followSystem" = "システムの言語に従う";
 "app.language.note" = "このアプリが描く文字列はすぐに変わります。システムのダイアログ(ファイル選択、警告)は次回の起動からこの言語になります。";
-"app.language.restartDeferred" = "claude 入力を配信中のため、いまは再起動しません。配信が終わってからもう一度押してください。";
+"app.language.restartDeferred" = "コマンドの実行中か claude 入力の配信中のため、いまは再起動しません。終わってからもう一度押してください。";
 "app.language.restartFailed" = "アプリを再起動できなかったため、起動したままです。もう一度お試しください。";
 "app.menu.close" = "閉じる";
 "app.menu.copy" = "コピー";
@@ -248,6 +249,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack リクエストに失敗しました。詳細は Slack の項目を確認してください。";
-"app.setup.problem.extensionOutdated.title" = "Chrome の Pull Tab 拡張機能が古いバージョンのままです";
+"app.setup.problem.extensionOutdated.title" = "Chrome で別のバージョンの Pull Tab 拡張機能が動いています";
 "app.setup.problem.extensionOutdated.cause" = "拡張機能ページで Pull Tab の ↻ をクリックしてください。";
 "app.setup.action.openExtensionsPage" = "拡張機能ページを開く";
