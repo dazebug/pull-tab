@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit 27ed7c2. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit a71dc76. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><b>🇰🇷 한국어</b> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -243,7 +243,7 @@ Enter나 보내기 버튼으로 보냅니다. 버튼에는 ⏳가 뜬 다음 ✅
 앱 설정은 일반 · GitHub · Slack 항목에 있습니다. 버튼, 명령, main 브랜치는 확장 프로그램 옵션 페이지에서 다루며, 앱이 확장 요청을 받은 뒤 GitHub 항목의 [GitHub 버튼 편집]을 누르거나 `chrome://extensions` → Pull Tab → 확장 프로그램 옵션에서 열 수 있습니다. 이 페이지의 GitHub 화면은 설정을 위한 예시이며 실제 GitHub 페이지가 아닙니다.
 
 - 저장 막대에는 편집 상태가 저장 전인지, 저장 중인지, 저장되었는지가 표시됩니다. [변경 취소]는 저장하지 않은 편집을 버리고, [저장]만 확장 프로그램 설정을 기록합니다.
-- 페이지 탭을 고르고 예시에서 버튼을 누르면 옆 칸에서 명령, Claude 입력, 글자, 설명을 고칠 수 있습니다. 자리의 +를 눌러 프리셋이나 빈 버튼을 추가하세요. 같은 자리에서 버튼을 끌거나 `←`와 `→`로 GitHub에 표시되는 순서를 바꿀 수 있습니다.
+- 페이지 탭을 고르고 예시에서 버튼을 누르면 옆 패널에서 명령, Claude 입력, 글자, 설명을 고칠 수 있습니다. 자리의 +를 눌러 프리셋이나 빈 버튼을 추가하세요. 같은 자리에서 버튼을 끌거나 `←`와 `→`로 GitHub에 표시되는 순서를 바꿀 수 있습니다.
 - 설정은 Chrome의 `storage.sync`에 저장되므로, 같은 Google 계정으로 로그인하고 "확장 프로그램" 동기화를 켠 Chrome끼리 설정을 공유합니다. 백업에는 설정 세대가 기록되며, 일부 설정을 담은 백업을 가져오면 합친 초안을 더 오래된 세대 기준으로 검토합니다.
 - **백업** 섹션에 [기본값으로 되돌리기], [내보내기 (JSON)], [가져오기…]가 있습니다. 기본값으로 되돌리기는 확인 후 편집 중인 설정을 바꿉니다. 내보내기에는 저장된 설정만 들어가며, 가져오기는 검토할 편집 내용을 채우므로 [저장]을 눌러야 적용됩니다.
 

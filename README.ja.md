@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit 27ed7c2. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit a71dc76. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <b>🇯🇵 日本語</b></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -244,7 +244,7 @@ Enter キーか送信ボタンで送信します。ボタンには ⏳ が表示
 
 - 保存バーには未保存・保存中・保存済みの状態が表示されます。[変更を破棄] は未保存の編集を破棄し、[保存] だけが拡張機能の設定を書き込みます。
 - ページのタブを選び、サンプルのボタンを押すと、隣のパネルでコマンド、Claudeへの入力、文字、説明を編集できます。配置先の + でプリセットや空のボタンを追加できます。同じ配置先でドラッグするか `←` と `→` を使って、GitHubでの表示順を変えられます。
-- 設定は Chrome の `storage.sync` に保存されるため、同じ Google アカウントでサインインし、「拡張機能」の同期を有効にしている Chrome 同士で共有されます。 バックアップには設定の世代が記録され、一部の設定を含むバックアップをインポートすると、結合した設定を古い方の世代に基づいて確認します。
+- 設定は Chrome の `storage.sync` に保存されるため、同じ Google アカウントでサインインし、「拡張機能」の同期を有効にしている Chrome 同士で共有されます。バックアップには設定の世代が記録され、一部の設定を含むバックアップをインポートすると、結合した設定を古い方の世代に基づいて確認します。
 - **バックアップ** セクションには [既定値に戻す]、[エクスポート (JSON)]、[インポート…] があります。既定値に戻すには確認が必要で、編集中の設定だけが変わります。エクスポートには保存済みの設定だけが含まれ、インポートは確認用の編集内容を入れるため、適用するには [保存] を押してください。
 
 <details>

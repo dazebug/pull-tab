@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit 27ed7c2. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit a71dc76. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <b>🇹🇼 繁體中文</b> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -244,7 +244,7 @@ git pull --ff-only
 
 - 儲存列會顯示編輯尚未儲存、正在儲存或已儲存。[捨棄變更] 會捨棄未儲存的編輯，只有[儲存]會寫入擴充功能設定。
 - 選擇頁面分頁，再點選範例中的按鈕，即可在旁邊編輯指令、Claude 輸入、文字或說明。按位置旁的 + 可新增預設或空白按鈕。在同一位置拖曳按鈕，或使用 `←` 和 `→`，即可調整 GitHub 上的顯示順序。
-- 設定儲存在 Chrome 的 `storage.sync` 中，因此只要各個 Chrome 登入同一個 Google 帳號，並開啟「擴充功能」同步，就會共用這些設定。 備份會記錄設定世代，匯入部分設定時，會依較舊的世代檢視合併後的設定。
+- 設定儲存在 Chrome 的 `storage.sync` 中，因此只要各個 Chrome 登入同一個 Google 帳號，並開啟「擴充功能」同步，就會共用這些設定。備份會記錄設定世代，匯入部分設定時，會依較舊的世代檢視合併後的設定。
 - **備份** 區段有[還原預設設定]、[匯出 (JSON)]與[匯入…]。還原預設設定需要確認，且只會變更編輯中的設定；匯出只包含已儲存的設定，匯入則會填入待檢查的編輯內容，按[儲存]後才會套用。
 
 <details>
