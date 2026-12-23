@@ -239,7 +239,7 @@ final class SetupGuidePane: NSStackView {
             let field = makeSetupWindowWrappingLabel(text)
             field.font = Theme.ui(size)
             field.textColor = color
-            if let accessibilityValue { field.setAccessibilityValue(accessibilityValue) }
+            if let accessibilityValue { field.cell?.setAccessibilityValue(accessibilityValue) }
             body.addArrangedSubview(field)
             field.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }

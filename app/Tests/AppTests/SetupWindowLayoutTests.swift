@@ -500,7 +500,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                         $0.stringValue == localized("app.setup.guide.github.changed", can)
                     }, tag)
                     XCTAssertTrue(advice.stringValue.contains(can), tag)
-                    XCTAssertTrue(advice.accessibilityValue()?.contains(canName) == true, tag)
+                    XCTAssertTrue((advice.cell?.accessibilityValue() as? String)?.contains(canName) == true, tag)
                     XCTAssertTrue(texts.contains { $0.hasPrefix(localized("app.setup.guide.github.press")) &&
                         $0.hasSuffix(localized("app.setup.guide.github.iterm")) }, tag)
                     XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.github.open"), tag)

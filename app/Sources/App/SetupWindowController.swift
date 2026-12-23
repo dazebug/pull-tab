@@ -229,17 +229,6 @@ final class FittedContentStackView: NSStackView {
 
 /// The frame is wider than its alignment rect, so wrapping uses the alignment width.
 final class SetupWindowWrappingLabel: NSTextField {
-    private var spokenValue: String?
-
-    override func setAccessibilityValue(_ accessibilityValue: Any?) {
-        spokenValue = accessibilityValue as? String
-        super.setAccessibilityValue(accessibilityValue)
-    }
-
-    override func accessibilityValue() -> String? {
-        spokenValue ?? super.accessibilityValue()
-    }
-
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureWrapping()
@@ -1404,12 +1393,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func installInChrome() {
         guard prepareExtensionFolder() else { return }
-        Settings.setupGuideWithoutFolder = true
-        Settings.setupGuideReopenedAt = Date()
-        guideChromeOpened = false
-        guideChromeFallback = false
-        guidePane.clearFeedback()
-        selectPane(.general)
+        reopenSetupGuide(withoutFolder: true)
         openGuideExtensionsPage()
     }
 
@@ -1464,7 +1448,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func reshowInstall() {
         generalPane.generalHelpPopover.close()
-        Settings.setupGuideWithoutFolder = false
+        reopenSetupGuide(withoutFolder: false)
+    }
+
+    private func reopenSetupGuide(withoutFolder: Bool) {
+        Settings.setupGuideWithoutFolder = withoutFolder
         Settings.setupGuideReopenedAt = Date()
         guideChromeOpened = false
         guideChromeFallback = false
