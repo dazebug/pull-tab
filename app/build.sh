@@ -32,6 +32,12 @@ cp -R Sources/App/Resources/*.lproj "$APP/Contents/Resources/"
 cp -R ../extension "$APP/Contents/Resources/extension"
 find "$APP/Contents/Resources/extension" -name '.DS_Store' -delete 2>/dev/null || true
 
+source ./extension-version.sh
+EXTENSION="$APP/Contents/Resources/extension"
+VERSION_NAME="$(extension_version_name "$EXTENSION")"
+extension_manifest_with_version "$EXTENSION/manifest.json" "$VERSION_NAME" > "$EXTENSION/manifest.json.stamped"
+mv "$EXTENSION/manifest.json.stamped" "$EXTENSION/manifest.json"
+
 # Ad-hoc signing: the individual executables inside the bundle first, then the bundle as a whole
 codesign --force --sign - "$APP/Contents/MacOS/terminal-checkout-relay"
 codesign --force --sign - "$APP/Contents/MacOS/terminal-checkout-warp-helper"

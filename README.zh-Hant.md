@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit ef376b4. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit 9e77869. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <b>🇹🇼 繁體中文</b> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -85,12 +85,18 @@ cd pull-tab
 
 ## 更新
 
+**目前的 Pull Tab 是在 2026 年安裝或更新的嗎？** 開始前，請等所有要開啟的分頁都已開啟、claude 輸入也已完成，再複製還沒送出的備註。
+
 ```bash
 git pull --ff-only
 ./install.sh
 ```
 
-接著在 `chrome://extensions` 重新整理擴充功能（按擴充功能卡片上的 ↻），並重新載入 GitHub 分頁。只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
+`install.sh` 會先讓應用程式完成已接受的工作，最多等 5 分鐘，再更換應用程式。這段期間按下的按鈕不會執行任何指令，只會顯示 Pull Tab 正在結束。如果 5 分鐘內沒有完成，指令碼會停止並說明接下來該怎麼做。
+
+接著在 `chrome://extensions` 按下 Pull Tab 卡片上的 ↻。已開啟的 GitHub 分頁不必重新載入，就會換成新的按鈕。舊版畫出的按鈕無法更換。如果在已開啟的分頁中，按鈕只短暫顯示 ❌、要求你重新載入頁面，或按鈕消失，請重新載入那個分頁。重新載入會清除還沒送出的備註，請先複製。仍在等待結果的按鈕會顯示無法確認指令是否已執行，因此再次按下前請先查看終端機。
+
+只要程式碼有變更，重新建置就會一併改變應用程式的 ad-hoc 簽署身分，所以 iTerm2 使用者需要在自動化權限提示中再次授權，在 Warp 上以鍵入方式傳送 claude 輸入的使用者則要重新授予輔助使用權限（[疑難排解](#疑難排解)）。 Rex 不需要 macOS 權限，因此重新建置不會影響 Rex。
 
 **從 Terminal Checkout 更新？** 執行上方相同的兩個指令即可。`install.sh` 會安裝 `Pull Tab.app` 並移除 `Terminal Checkout.app`。按鈕、指令與應用程式設定都會保留。擴充功能卡片在重新整理前仍會顯示舊名。如果你原本設定在登入時開啟應用程式，請到 Slack 項目確認一次 **登入時開啟 Pull Tab**。我們尚未確認 macOS 是否會將這項設定沿用到更名後的應用程式。GitHub 會將舊的儲存庫網址重新導向新網址。若要更新本機複本的遠端網址，請執行 `git remote set-url origin https://github.com/dazebug/pull-tab.git`。
 

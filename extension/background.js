@@ -351,13 +351,42 @@ function workerFailure(error) {
   return error?.success === false ? error : { success: false, error: failureErrorText(error), command_not_sent: true };
 }
 
+function loadedExtensionVersion() {
+  return chrome.runtime.getManifest().version_name ?? 'unknown';
+}
+
+async function injectOpenTabs({ matches, css, js }, reason) {
+  for (const { id, discarded } of await chrome.tabs.query({ url: matches })) {
+    if (discarded || id == null) continue;
+    const target = { tabId: id };
+    void (async () => {
+      const [probe] = await chrome.scripting.executeScript({
+        target, args: [reason], func: reason => (typeof contentLifetime !== 'undefined' && !contentLifetime.signal.aborted) ||
+          (!Object.hasOwn(document.documentElement.dataset, 'pullTabHandover') &&
+            (reason !== 'install' || !!document.querySelector('.terminal-cmd-btn, .terminal-issue-btn, .terminal-list-btn, .terminal-open-btn, .terminal-button-group'))),
+      });
+      if (probe?.result) return;
+      if (css?.length) await chrome.scripting.insertCSS({ target, files: css });
+      if (js?.length) await chrome.scripting.executeScript({ target, files: js });
+    })().catch(() => {});
+  }
+}
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason !== 'install' && reason !== 'update') return;
+  chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, {
+    action: 'hello', extension_version: loadedExtensionVersion(),
+  }).catch(() => {});
+  for (const rule of chrome.runtime.getManifest().content_scripts ?? []) injectOpenTabs(rule, reason).catch(() => {});
+});
+
 // Hand one command to the app and interpret only the command outcome. Locale metadata may still be
 // present while an old app overlaps, but this extension neither records nor forwards it: Chrome
 // owns the extension language.
 async function exchangeNativeExecution(message, batch) {
   let response;
   try {
-    response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, message);
+    response = await chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, { ...message, extension_version: loadedExtensionVersion() });
   } catch (error) {
     console.log('Native host error:', error);
     throw nativeFailure(failureErrorText(error));

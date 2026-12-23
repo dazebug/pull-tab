@@ -145,6 +145,27 @@ final class SlackThreadHotKeyTests: XCTestCase {
         XCTAssertEqual(clears, 1)
     }
 
+    func testOlderSuccessDoesNotClearNewerSlackFailure() {
+        let registrar = FakeHotKeyRegistrar()
+        var completions: [SlackThreadHotKeyController.Completion] = []
+        var failureVisible = false
+        let controller = SlackThreadHotKeyController(
+            registrar: registrar, readClipboard: { self.link },
+            execute: { _, completion in completions.append(completion) },
+            presentFailure: { _ in failureVisible = true },
+            clearFailure: { failureVisible = false }, log: { _ in }
+        )
+        controller.apply(combination)
+        registrar.onPress?()
+        registrar.onPress?()
+        completions[1](.failure(SlackThreadRequestError.invalidSlackLink))
+        completions[0](.success(()))
+        XCTAssertTrue(failureVisible, "An older success cleared the newer failure")
+        registrar.onPress?()
+        completions[2](.success(()))
+        XCTAssertFalse(failureVisible)
+    }
+
     func testSuspendedControllerKeepsTheChoiceButCannotFireUntilResumed() {
         let registrar = FakeHotKeyRegistrar()
         let controller = makeController(registrar: registrar)

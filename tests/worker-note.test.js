@@ -42,7 +42,7 @@ function expected(kind, command, inputs, items = ITEMS[kind]) {
   const message = LIST_KINDS.has(kind)
     ? { command, items, ...claude }
     : { command_template: command, variables: VARIABLES[kind], ...claude };
-  return { host: NATIVE_HOST, message };
+  return { host: NATIVE_HOST, message: { ...message, extension_version: 'unknown' } };
 }
 
 // A worker whose storage holds `button` as the first button of `kind`, on a page of `page`'s kind
@@ -412,4 +412,63 @@ test('open_options reports success and failure without sending an execution requ
   assert.deepEqual(await worker.dispatch({ action: 'open_options' }), { success: false });
   assert.equal(calls, 2);
   assert.deepEqual(worker.native(), []);
+});
+
+test('only extension install and update announce the loaded manifest version', async () => {
+  const version = '2.0.0 (1a2b3c4d)';
+  for (const [reason, sends] of [['install', true], ['update', true], ['chrome_update', false], ['shared_module_update', false]]) {
+    const worker = loadWorker({ manifest: { version_name: version }, reply: () => { throw Error('offline'); } });
+    worker.install(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(worker.native(), sends
+      ? [{ host: NATIVE_HOST, message: { action: 'hello', extension_version: version } }]
+      : []);
+    assert.deepEqual(worker.logs, []);
+  }
+});
+
+test('execution sends the loaded version rather than content-supplied metadata', async () => {
+  const kind = 'pr';
+  const button = stored({ command: 'echo {number}' });
+  const version = '2.0.0 (1a2b3c4d)';
+  const worker = loadWorker({ manifest: { version_name: version }, store: { [BUTTON_KINDS[kind].storageKey]: [button] } });
+  await worker.dispatch({ ...click(kind, button), extension_version: 'override' });
+  assert.equal(worker.native()[0]?.message.extension_version, version);
+});
+
+test('reload injects manifest files independently and skips sleeping or ready tabs', async () => {
+  const rule = { matches: ['https://github.com/*/*'], css: ['page.css'], js: ['defaults.js', 'content.js'] };
+  const calls = [];
+  const worker = loadWorker({ manifest: { content_scripts: [rule] } });
+  worker.get('chrome').tabs.query = async query => {
+    assert.deepEqual(JSON.parse(JSON.stringify(query)), { url: rule.matches });
+    return [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ id, discarded: id === 2 }));
+  };
+  worker.get('chrome').scripting.executeScript = async ({ target, files, func, args = [] }) => {
+    calls.push([target.tabId, files ? Array.from(files) : 'probe']);
+    if (target.tabId === 3) return [{ result: true }];
+    if (target.tabId === 4) throw Error('tab closed');
+    if (target.tabId === 5) return new Promise(() => {});
+    if (!files) return [{ result: vm.runInNewContext(`(${func})(...args)`, {
+      args, document: {
+        documentElement: { dataset: target.tabId === 8 ? { pullTabHandover: '' } : {} },
+        querySelector(selector) {
+          return target.tabId === 7 ? { className: 'terminal-cmd-btn', disabled: true } : null;
+        },
+      },
+    }) }];
+    return [{ result: false }];
+  };
+  worker.get('chrome').scripting.insertCSS = async ({ target, files }) => {
+    calls.push([target.tabId, Array.from(files)]);
+  };
+  worker.install('chrome_update');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, []);
+  for (const reason of ['install', 'update']) {
+    worker.install(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [[1, 'probe'], [3, 'probe'], [4, 'probe'], [5, 'probe'], [6, 'probe'], [7, 'probe'], [8, 'probe'], ...(reason === 'install' ? [[1, rule.css], [6, rule.css]] : []), [8, rule.css], ...(reason === 'install' ? [[1, rule.js], [6, rule.js]] : []), [8, rule.js]]);
+    calls.length = 0;
+  }
 });

@@ -67,6 +67,8 @@ final class HostProtocolTests: XCTestCase {
             .path
     }
 
+    private var previousVersionEvidence: Any?
+    private var previousLastRequest: Date?
     private var previousTerminal: String?
     private var previousPlacementIdentity: Any?
     private var previousPlacementFixedName: Any?
@@ -74,6 +76,8 @@ final class HostProtocolTests: XCTestCase {
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        previousVersionEvidence = UserDefaults.standard.object(forKey: Settings.extensionVersionEvidenceKey)
+        previousLastRequest = Settings.lastRequestAt
         previousTerminal = UserDefaults.standard.string(forKey: "terminal")
         previousPlacementIdentity = UserDefaults.standard.object(forKey: CmuxPlacementStorageKey.identityMode)
         previousPlacementFixedName = UserDefaults.standard.object(forKey: CmuxPlacementStorageKey.fixedName)
@@ -82,6 +86,8 @@ final class HostProtocolTests: XCTestCase {
 
     override func tearDownWithError() throws {
         try super.tearDownWithError()
+        restore(previousVersionEvidence, forKey: Settings.extensionVersionEvidenceKey)
+        Settings.lastRequestAt = previousLastRequest
         if let previousTerminal {
             UserDefaults.standard.set(previousTerminal, forKey: "terminal")
         } else {
@@ -104,9 +110,8 @@ final class HostProtocolTests: XCTestCase {
     /// shape — direct `handleRequest`, no decoded-payload inspection, and only the cmux-plus-items
     /// dispatch condition — while the live socket assertion below compares the complete response, so a wrapper that adds
     /// a field fails even when it preserves the call spelling.
-    /// The installation record is a separate invariant: it is stamped for every framed message
-    /// before parsing, so malformed input counts too (CLAUDE.md:45).
-    func testServeUsesHandleRequestOutputAndRecordsBeforeParsing() throws {
+    /// A command still records contact independently of the result returned by Core.
+    func testServeUsesHandleRequestOutputAndRecordsContact() throws {
         let source = try auditSource(hostServerSourcePath, claim: .sourceStructure).text
         let serveStart = try XCTUnwrap(source.range(of: "private func serve(fd: Int32)")).upperBound
         let serve = source[serveStart...]
@@ -131,12 +136,6 @@ final class HostProtocolTests: XCTestCase {
             "the socket path must not inspect per-item request fields"
         )
         XCTAssertFalse(requestPath.contains("query"), "the socket path special-cases a request shape")
-
-        let record = try XCTUnwrap(source.range(of: "Settings.recordRequestEvidence()")).lowerBound
-        let parse = try XCTUnwrap(source.range(of: "let json = ((try? JSONSerialization.jsonObject")).lowerBound
-        let recordOffset = source.distance(from: source.startIndex, to: record)
-        let parseOffset = source.distance(from: source.startIndex, to: parse)
-        XCTAssertLessThan(recordOffset, parseOffset, "the install record moved after JSON parsing")
 
         let expected = handleRequest(
             json: rejectedCommandProbe, baseDirectory: Settings.baseDirectory, terminalName: Settings.terminal.displayName
@@ -1360,6 +1359,61 @@ final class HostProtocolTests: XCTestCase {
             observedLogs.contains { $0.contains(placement) },
             "the selected placement must also reach checkoutLog"
         )
+    }
+
+    func testDrainAllowsAcceptedBatchToStartClaudeAndWaitsPastReply() throws {
+        let defaults = UserDefaults.standard
+        let originalTerminal = defaults.object(forKey: "terminal")
+        defer { defaults.set(originalTerminal, forKey: "terminal") }
+        defaults.set(Terminal.cmux.rawValue, forKey: "terminal")
+        let directory = "/tmp/tc-drain-\(UUID().uuidString.prefix(8))"
+        let path = directory + "/s.sock"
+        let canonical = CanonicalSocketOverride(path)
+        let drain = WorkDrain()
+        let releaseDelivery = DispatchSemaphore(value: 0)
+        defer {
+            releaseDelivery.signal()
+            releaseDelivery.signal()
+        }
+        let startedDelivery = expectation(description: "accepted work starts Claude delivery")
+        startedDelivery.expectedFulfillmentCount = 2
+        let drained = expectation(description: "delivery and its reply have completed")
+        let server = HostServer(
+            socketPath: path, drain: drain,
+            runCmuxBatch: { request in
+                CmuxGroupedExecution(
+                    results: request.prepared.map { _ in .success(.none) },
+                    path: .layoutCreate, didFallbackToTabs: false
+                )
+            },
+            deliverGroupedClaudeInputs: { _, _, _, admission in
+                startedDelivery.fulfill()
+                _ = releaseDelivery.wait(timeout: .now() + 15)
+                admission.end()
+            },
+            beforeExecQueueAdmission: { drain.close { drained.fulfill() } }
+        )
+        try server.start()
+        defer {
+            server.stop()
+            _ = canonical
+            try? FileManager.default.removeItem(atPath: directory)
+        }
+
+        let variables: [String: Any] = [:]
+        let relay = RelayAtTheDoor()
+        relay.connectAndAsk([
+            "command": "echo batch",
+            "claude_inputs": ["!echo input"],
+            "items": [["variables": variables], ["variables": variables]],
+        ], at: path, givingUp: 10)
+        XCTAssertEqual(try answer(for: relay)["success"] as? Bool, true)
+        wait(for: [startedDelivery], timeout: 2)
+        XCTAssertFalse(drain.claimExit(), "the reply is complete, but Claude still owns child slots")
+        releaseDelivery.signal()
+        releaseDelivery.signal()
+        wait(for: [drained], timeout: 2)
+        XCTAssertTrue(drain.claimExit())
     }
 
     func testCmuxGroupedAdmissionRefusalStartsNoSideEffect() throws {

@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit ef376b4. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit 9e77869. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><b>🇰🇷 한국어</b> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -85,12 +85,18 @@ clone한 폴더가 저장소 이름으로 zoxide에 기록된 저장소나, `<ba
 
 ## 업데이트
 
+**지금 쓰는 Pull Tab을 2026년에 설치하거나 업데이트했나요?** 시작하기 전에, 요청한 탭이 모두 열리고 claude 입력까지 끝나기를 기다린 뒤 아직 보내지 않은 메모를 복사해 두세요.
+
 ```bash
 git pull --ff-only
 ./install.sh
 ```
 
-그런 다음 `chrome://extensions`에서 확장 프로그램을 새로고침하고(확장 프로그램 카드의 ↻), 열려 있는 GitHub 탭도 새로고침하세요. 코드가 바뀐 채로 다시 빌드하면 앱의 ad-hoc 서명 ID도 바뀝니다. 그래서 iTerm2 사용자는 자동화 프롬프트를 한 번 더 허용해야 하고, Warp에서 타이핑 방식의 claude 입력을 쓰는 사용자는 손쉬운 사용 권한을 다시 허용해야 합니다([문제 해결](#문제-해결)). Rex는 macOS 권한이 필요 없으므로 앱을 다시 빌드해도 Rex에는 달라지는 점이 없습니다.
+`install.sh`는 앱이 이미 받은 일을 끝낼 때까지 최대 5분 기다린 뒤 앱을 교체합니다. 그동안 누른 버튼은 아무것도 실행하지 않고 Pull Tab이 종료되는 중이라고 알립니다. 5분 안에 끝나지 않으면 스크립트가 멈추고 다음에 할 일을 알려 줍니다.
+
+그런 다음 `chrome://extensions`에서 Pull Tab 카드의 ↻를 누르세요. 열려 있는 GitHub 탭은 새로고침하지 않아도 새 버튼으로 바뀝니다. 예전 버전이 그린 버튼은 바뀌지 못합니다. 열려 있던 탭에서 버튼이 ❌만 잠깐 보이거나 페이지를 새로고침하라고 하면, 또는 버튼이 사라지면 그 탭을 새로고침하세요. 새로고침하면 보내지 않은 메모가 사라지므로 먼저 복사해 두세요. 결과를 기다리던 버튼은 명령이 실행됐는지 확인하지 못했다고 알리므로, 다시 누르기 전에 터미널을 확인하세요.
+
+코드가 바뀐 채로 다시 빌드하면 앱의 ad-hoc 서명 ID도 바뀝니다. 그래서 iTerm2 사용자는 자동화 프롬프트를 한 번 더 허용해야 하고, Warp에서 타이핑 방식의 claude 입력을 쓰는 사용자는 손쉬운 사용 권한을 다시 허용해야 합니다([문제 해결](#문제-해결)). Rex는 macOS 권한이 필요 없으므로 앱을 다시 빌드해도 Rex에는 달라지는 점이 없습니다.
 
 **Terminal Checkout에서 넘어오셨나요?** 위의 두 명령을 그대로 실행하면 됩니다. `install.sh`가 `Pull Tab.app`을 설치하고 `Terminal Checkout.app`을 지웁니다. 버튼, 명령, 앱 설정은 그대로 유지됩니다. 확장 프로그램 카드에는 새로고침하기 전까지 이전 이름이 표시됩니다. 로그인할 때 앱이 열리도록 해 두었다면 Slack 항목에서 **로그인할 때 Pull Tab 열기**가 켜져 있는지 한 번 확인하세요. macOS가 이 설정을 이름이 바뀐 앱으로 이어 주는지는 확인하지 못했습니다. GitHub는 이전 저장소 주소를 새 주소로 연결합니다. clone의 원격 주소를 바꾸려면 `git remote set-url origin https://github.com/dazebug/pull-tab.git`을 실행하세요.
 

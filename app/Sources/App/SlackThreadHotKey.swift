@@ -126,6 +126,8 @@ final class SlackThreadHotKeyController: SlackThreadHotKeyManaging {
     private let clearFailure: () -> Void
     private let log: (String) -> Void
     private var suspended = false
+    private var pressNumber = 0
+    private var latestFailedPress = 0
 
     private(set) var combination: HotKeyCombination?
     private(set) var state: SlackThreadHotKeyState = .off {
@@ -186,15 +188,23 @@ final class SlackThreadHotKeyController: SlackThreadHotKeyManaging {
     }
 
     private func pressed() {
+        pressNumber += 1
+        let number = pressNumber
         execute(readClipboard()) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success:
-                self.clearFailure()
-            case .failure(let error):
-                self.log("Slack thread request failed — \(errorMessage(error))")
-                self.presentFailure(error)
-            }
+            // A rejected press can complete on main while older accepted work is on the execution queue.
+            if Thread.isMainThread { self?.finished(result, press: number) }
+            else { DispatchQueue.main.async { self?.finished(result, press: number) } }
+        }
+    }
+
+    private func finished(_ result: Result<Void, Error>, press: Int) {
+        switch result {
+        case .success:
+            if press > latestFailedPress { clearFailure() }
+        case .failure(let error):
+            latestFailedPress = max(latestFailedPress, press)
+            log("Slack thread request failed — \(errorMessage(error))")
+            presentFailure(error)
         }
     }
 }

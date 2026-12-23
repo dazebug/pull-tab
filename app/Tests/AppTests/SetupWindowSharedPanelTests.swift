@@ -163,6 +163,25 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         XCTAssertTrue(block.voiceOverLabelForTesting.contains(localized("app.setup.severity.error")))
     }
 
+    func testExtensionWarningLaysOutWithOnePrimaryActionInAllLocales() throws {
+        for tag in supportedLocales {
+            AppLocalization.tagOverrideForTesting = tag
+            let warning = SetupWindowProblem(severity: .warning, copy: .extensionOutdated)
+            let panel = try makePanel(presentation: presentation(problems: [warning]))
+            let block = try XCTUnwrap(panel.problemBlockViews.first)
+            XCTAssertEqual(block.titleLabel.stringValue, localized("app.setup.problem.extensionOutdated.title"), tag)
+            let paragraph = try XCTUnwrap(block.paragraphLabels.first)
+            XCTAssertEqual(paragraph.stringValue, localized("app.setup.problem.extensionOutdated.cause"), tag)
+            XCTAssertGreaterThanOrEqual(paragraph.bounds.height + 1, paragraph.intrinsicContentSize.height, tag)
+            let button = try XCTUnwrap(block.actionButtons.first)
+            XCTAssertEqual(block.actionButtons.filter { !$0.isHidden }.count, 1, tag)
+            XCTAssertTrue(button.isPrimary, tag)
+            XCTAssertEqual(button.title, localized("app.setup.action.openExtensionsPage"), tag)
+            XCTAssertEqual(NSStringFromSelector(try XCTUnwrap(button.action)), "openExtensionsPage", tag)
+            XCTAssertTrue(block.voiceOverLabelForTesting.contains(localized("app.setup.severity.warning")), tag)
+        }
+    }
+
     func testProblemAndChecklistSentencesUseLocalizedButtonLabels() throws {
         for tag in supportedLocales {
             AppLocalization.tagOverrideForTesting = tag

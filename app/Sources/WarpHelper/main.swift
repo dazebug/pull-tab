@@ -63,7 +63,7 @@ private func unlinkIfSocket(_ path: UnsafePointer<CChar>) {
     unlink(path)
 }
 
-/// On SIGTERM (an app reinstall, `pkill`), SIGINT and SIGHUP, the socket file is deleted before exiting.
+/// On SIGTERM, SIGINT and SIGHUP, the socket file is deleted before exiting.
 /// SIGKILL cannot be caught, so that share is reclaimed by the app on its next run (`reclaimDeadWarpHelperSockets`).
 private func installSocketCleanupOnSignals(path: String) {
     socketPathForSignal = strdup(path)

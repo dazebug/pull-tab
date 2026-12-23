@@ -16,6 +16,7 @@
 "app.button.restartNow" = "立即重新启动";
 "app.button.showSetupGuide" = "重新显示安装指南";
 "app.card.language.title" = "语言";
+"app.error.goingAway" = "Pull Tab 正在退出或重新启动。请稍后再试。";
 "app.error.bundledExtensionMissing" = "应用程序包中没有扩展程序资源。请重新构建应用。";
 "app.error.cmux.notInstalled" = "未安装 cmux。请安装 cmux 或检查其安装位置。";
 "app.error.cmux.rpcFailed" = "cmux RPC 失败：%@";
@@ -25,7 +26,7 @@
 "app.error.rex.rpcFailed" = "Rex RPC 失败：%@";
 "app.language.followSystem" = "跟随系统语言";
 "app.language.note" = "本应用绘制的文字会立即改变。系统对话框（文件选择器、警告）从下次启动起使用该语言。";
-"app.language.restartDeferred" = "正在传送 claude 输入，因此现在不会重新启动。请在传送完成后再按一次。";
+"app.language.restartDeferred" = "正在执行命令或传送 claude 输入，因此现在不会重新启动。请在完成后再按一次。";
 "app.language.restartFailed" = "应用未能重新启动，因此仍在运行。请重试。";
 "app.menu.close" = "关闭";
 "app.menu.copy" = "拷贝";
@@ -248,3 +249,6 @@
 "app.setup.toolbar.github" = "GitHub";
 "app.setup.toolbar.slack" = "Slack";
 "app.setup.toolbar.slack.failure" = "Slack 请求失败。请打开 Slack 面板查看详情。";
+"app.setup.problem.extensionOutdated.title" = "Chrome 正在使用其他版本的 Pull Tab 扩展程序";
+"app.setup.problem.extensionOutdated.cause" = "请在扩展程序页面点击 Pull Tab 的 ↻。";
+"app.setup.action.openExtensionsPage" = "打开扩展程序页面";

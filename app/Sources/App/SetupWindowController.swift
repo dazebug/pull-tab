@@ -418,6 +418,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private var loginShellPathProvider: () -> String = Core.loginShellPath
 
+    private var workDrain = WorkDrain.app
     private let testCommand: ShellPayload = "echo 'Pull Tab: connection OK'"
 
     convenience init(
@@ -428,6 +429,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         manifestStatusProvider: (() -> SetupWindowManifestStatus)? = nil,
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
         effects: SetupWindowControllerEffects = .live,
+        workDrain: WorkDrain = .app,
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath
     ) {
         let window = NSWindow(
@@ -448,6 +450,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         self.manifestStatusProvider = manifestStatusProvider
         self.extensionFolderStatusProvider = extensionFolderStatusProvider
         self.effects = effects
+        self.workDrain = workDrain
         self.loginShellPathProvider = loginShellPathProvider
         if let openingBlocker { appendOpeningReason(.claudeInputRejected(blocker: openingBlocker, arrivalOrder: nextArrival())) }
         if let slackRequestFailure {
@@ -670,6 +673,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             manifest: manifest,
             extensionFolder: folder,
             lastRequestAt: Settings.lastRequestAt,
+            warnsAboutExtensionVersion: shouldWarnAboutExtensionVersion(
+                expected: Installer.bundledExtensionVersion, evidence: Settings.extensionVersionEvidence,
+                lastRequestAt: Settings.lastRequestAt
+            ),
             appSocket: socket,
             selectedTerminal: terminal,
             terminalInstallations: installations,
@@ -948,6 +955,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         [
             .registerManifest: #selector(registerManifest),
             .installInChrome: #selector(installInChrome),
+            .openExtensionsPage: #selector(openExtensionsPage),
             .requestPermission: #selector(requestPermission),
             .openAutomationSettings: #selector(openAutomationSettings),
             .requestAccessibility: #selector(requestAccessibility),
@@ -1251,6 +1259,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         refresh()
     }
 
+    @objc private func openExtensionsPage() { effects.openInChrome("chrome://extensions") }
+
     @objc private func installInChrome() {
         do { try effects.installExtensionCopyIfNeeded() }
         catch {
@@ -1258,7 +1268,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             return
         }
         _ = effects.writeClipboard(Installer.extensionDirectory)
-        effects.openInChrome("chrome://extensions")
+        openExtensionsPage()
         // The recovery block for a vanished folder offers this action to a user who already has a
         // recorded request, for whom the checklist is otherwise hidden; reopen it to show the steps.
         if Settings.lastRequestAt != nil { guideWasReopened = true }
@@ -1490,6 +1500,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let terminal = Settings.terminal
         let activation = Settings.tabActivation
         let command = testCommand.command
+        let drain = workDrain
+        guard drain.begin() else {
+            terminalTestResult = .failed(terminal, TerminalError.goingAway)
+            refresh()
+            return
+        }
         terminalTestAttempt += 1
         let attempt = terminalTestAttempt
         terminalTestResult = .running(terminal)
@@ -1499,6 +1515,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             var failure: Error?
             do { try runTerminal(command, terminal, activation) } catch { failure = error }
             DispatchQueue.main.async {
+                defer { drain.end() }
                 guard let self, self.terminalTestAttempt == attempt else { return }
                 if let failure { self.terminalTestResult = .failed(terminal, failure) }
                 else { self.terminalTestResult = .succeeded(terminal) }

@@ -84,12 +84,18 @@ Open the GitHub page of a repository whose clone zoxide has recorded under the r
 
 ## Updating
 
+**Did you last install or update Pull Tab in 2026?** Before you start, wait until every tab you asked for is open and its claude input has been typed, and copy any note you have not sent.
+
 ```bash
 git pull --ff-only
 ./install.sh
 ```
 
-Then refresh the extension at `chrome://extensions` (↻ on the extension card) and reload your GitHub tabs. A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
+`install.sh` lets the app finish the work it has already accepted, for up to five minutes, and then replaces it. Buttons you press in the meantime run nothing and say that Pull Tab is shutting down. If the work takes longer, the script stops and tells you what to do next.
+
+Then click ↻ on the Pull Tab card at `chrome://extensions`. Open GitHub tabs switch to the new buttons without a reload. Buttons drawn by an older version cannot switch: if a button in an open tab only flashes ❌ or asks you to reload the page, or a tab's buttons disappear, reload that tab. A reload discards any note you have not sent, so copy it first. A button that was still waiting for its result says that it could not confirm whether the command ran, so check the terminal before you press it again.
+
+A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
 
 **Coming from Terminal Checkout?** Run the same two commands above. `install.sh` installs `Pull Tab.app` and removes `Terminal Checkout.app`. Your buttons, commands, and app settings carry over. The extension card shows the old name until you refresh it. If you had the app set to open at login, check **Open Pull Tab at login** in the Slack pane once: we haven't verified that macOS carries that setting over to the renamed app. GitHub redirects the old repository address. To update your clone's remote, run `git remote set-url origin https://github.com/dazebug/pull-tab.git`.
 

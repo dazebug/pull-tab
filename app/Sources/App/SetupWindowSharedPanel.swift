@@ -29,6 +29,7 @@ enum SetupWindowActionFeedback: Equatable {
 enum SetupWindowSharedPanelAction: String, CaseIterable, Hashable {
     case registerManifest
     case installInChrome
+    case openExtensionsPage
     case requestPermission
     case openAutomationSettings
     case requestAccessibility
@@ -286,6 +287,7 @@ final class SetupWindowSharedPanel: NSView {
     private static let problemTemplates: [SetupWindowProblem] = [
         .init(severity: .error, copy: .manifestNotRegistered),
         .init(severity: .error, copy: .extensionFolderMissingAfterRequest),
+        .init(severity: .warning, copy: .extensionOutdated),
         .init(severity: .error, copy: .appSocketUnavailable),
         .init(severity: .error, copy: .selectedTerminalNotInstalled(.iterm)),
         .init(severity: .error, copy: .iTermAutomation(.denied)),
@@ -305,6 +307,7 @@ final class SetupWindowSharedPanel: NSView {
         case .slackThreadRequestFailed: return "problem.slack-request"
         case .manifestNotRegistered, .manifestWrongRelayPath, .manifestWrongExtensionID:
             return "problem.manifest"
+        case .extensionOutdated: return "problem.extension-outdated"
         case .extensionFolderMissingAfterRequest: return "problem.extension-folder"
         case .appSocketUnavailable: return "problem.app-socket"
         case .selectedTerminalNotInstalled: return "problem.selected-terminal"
@@ -405,6 +408,13 @@ final class SetupWindowSharedPanel: NSView {
                 paragraphs: [localized("app.setup.problem.extensionFolder.cause")],
                 effects: [],
                 buttons: [button(localized("app.setup.action.chromeInstall"), .installInChrome)]
+            )
+        case .extensionOutdated:
+            return SetupWindowSharedPanelBlockCopy(
+                title: localized("app.setup.problem.extensionOutdated.title"),
+                paragraphs: [localized("app.setup.problem.extensionOutdated.cause")],
+                effects: [],
+                buttons: [button(localized("app.setup.action.openExtensionsPage"), .openExtensionsPage)]
             )
         case .appSocketUnavailable:
             return SetupWindowSharedPanelBlockCopy(

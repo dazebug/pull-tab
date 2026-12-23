@@ -1,3 +1,18 @@
+const contentLifetime = new AbortController();
+const contentTimers = new Set();
+function contentTimeout(run, delay) {
+  const timer = setTimeout(() => {
+    contentTimers.delete(timer);
+    if (!contentLifetime.signal.aborted) return run();
+  }, delay);
+  contentTimers.add(timer);
+  return timer;
+}
+
+function listenOnPage(target, type, listener, capture = false) {
+  target.addEventListener(type, listener, { capture, signal: contentLifetime.signal });
+}
+
 // Send a single button's message (`buildButtonMessage`, defaults.js). sendMessage does not reject when
 // the background returns {success:false}, so without inspecting the response a rejected command would
 // still show up as success on the button.
@@ -294,7 +309,8 @@ function syncListSelectionControls(kind, rows, mode) {
     for (const row of rows) {
       for (const control of row.nativeCheckboxes) setNativeListCheckboxVisible(control, false);
     }
-    const carriedRows = carryListRowChecks(rows, selectedKeys);
+    const carriedRows = carryListRowChecks(rows, handedSelection.length ? handedSelection : selectedKeys);
+    handedSelection = [];
     for (const row of carriedRows) {
       const current = rows.find(candidate => candidate.key === row.key);
       current.ownedCheckbox = createOwnedListCheckbox(current, row.checked);
@@ -309,9 +325,12 @@ function syncListSelectionControls(kind, rows, mode) {
   listSelectionState = { kind, mode, rows };
 }
 
-function clearListBatchResult(search) {
+function clearListBatchResult(search, retain = false) {
+  const run = listRuns.get(search);
+  if (run?.summary) unwatchOutcome(run.summary);
   if (listRuns.get(search)?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
-  listRuns.delete(search);
+  if (retain) delete run.summary;
+  else listRuns.delete(search);
   document.querySelectorAll(`.${LIST_RESULT_BADGE_CLASS}, .terminal-list-result-summary`)
     .forEach(node => node.remove());
 }
@@ -578,17 +597,31 @@ function paintListResults(rows) {
     if (anchor) {
       const summary = createListSummary(run, run.copy);
       anchor.before(summary);
-      if (summary.isConnected) run.summary = summary;
+      if (summary.isConnected) {
+        run.summary = summary;
+        if (unseenList(run)) watchOutcome(summary, () => { run.seen = true; });
+      }
     }
   }
   if (firstPaint && (allBadges || run.summary?.isConnected)) {
+    if (run.copy.glyph !== 'warning') run.seen = true;
     run.summary ??= null; // An all-opened run paints rows and speaks without a summary.
     announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
   }
 }
 
+const unseenList = run => run?.copy?.glyph === 'warning' && !run.seen;
+const blocksListPress = run => run?.copy && !run.seen;
+
+function installListResult(run, items, refusal, repaired) {
+  Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
+  run.copy = listSummaryText(run);
+}
+
 async function finishListRun(run, kind, selected, items, refusal) {
   if (listRuns.get(run.search) !== run) return;
+  run.kind = kind;
+  Object.assign(run, { items, refusal });
   const expectedKind = kind === 'pr-list' ? 'pr' : 'issue';
   const onSendingSearch = () => currentListRun() === run;
   const current = onSendingSearch() ? readListSelection(document, expectedKind) : null;
@@ -609,10 +642,10 @@ async function finishListRun(run, kind, selected, items, refusal) {
       }
     }
     if (current.mode === 'native') await new Promise(resolve => requestAnimationFrame(resolve));
+    if (contentLifetime.signal.aborted) return;
     repaired = onSendingSearch() && sameListSelectionKeys(repair.remaining.map(key => ({ key })), readSelectedListRows(document, expectedKind));
   }
-  Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
-  run.copy = listSummaryText(run);
+  installListResult(run, items, refusal, repaired);
   onUrlChange();
   if (onSendingSearch()) {
     paintListResults(readListSelection(document, expectedKind).rows);
@@ -645,13 +678,13 @@ function scheduleListSelectionCount(event) {
   if (kind !== 'pr-list' && kind !== 'issue-list') return;
   const href = location.href;
   // GitHub's select-all click can change other controls later in the same event.
-  setTimeout(() => {
+  contentTimeout(() => {
     if (location.href === href) refreshListSelectionCount(kind);
   }, 0);
 }
 
 // Capture also sees the extension checkboxes, whose click does not bubble to the row.
-document.addEventListener('click', scheduleListSelectionCount, true);
+listenOnPage(document, 'click', scheduleListSelectionCount, true);
 
 const buttonRevisions = new Map();
 const buttonDrawings = new WeakMap();
@@ -666,13 +699,14 @@ function invalidateButtons(kind) {
   buttonRevisions.set(kind, buttonRevision(kind) + 1);
 }
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== 'sync') return;
+function onStorageChanged(changes, areaName) {
+  if (contentLifetime.signal.aborted || areaName !== 'sync') return;
   const kinds = Object.keys(BUTTON_KINDS).filter(kind => Object.hasOwn(changes, BUTTON_KINDS[kind].storageKey));
   if (!kinds.length) return;
   for (const kind of kinds) invalidateButtons(kind);
   return tryInsertButton();
-});
+}
+chrome.storage.onChanged.addListener(onStorageChanged);
 
 function visibleButtonEntries(kind, buttons) {
   const entries = buttons.map((config, index) => ({ config, index }));
@@ -726,7 +760,7 @@ let redrawDeferred = false;
 
 function finishPointerPress(press) {
   // The browser delivers click after pointerup. Keep the original control in place for both.
-  setTimeout(() => {
+  contentTimeout(() => {
     if (pointerPress !== press) return;
     pointerPress = undefined;
     flushPendingFailureNotice();
@@ -736,20 +770,20 @@ function finishPointerPress(press) {
   }, 0);
 }
 
-document.addEventListener('pointerdown', event => {
-  if (pendingFailureNotice) pendingFailureNotice.keyboard = false;
+listenOnPage(document, 'pointerdown', event => {
+  for (const notice of waitingNotices.values()) notice.keyboard = false;
   if (!event.isPrimary) return;
   pointerPress = { pointerId: event.pointerId };
 }, true);
 
 for (const type of ['pointerup', 'pointercancel', 'pointermove']) {
-  document.addEventListener(type, event => {
+  listenOnPage(document, type, event => {
     if (pointerPress && pointerPress.pointerId === event.pointerId
       && (type === 'pointercancel' || !event.buttons)) finishPointerPress(pointerPress);
   }, true);
 }
 
-document.addEventListener('contextmenu', () => {
+listenOnPage(document, 'contextmenu', () => {
   if (pointerPress) finishPointerPress(pointerPress);
 }, true);
 
@@ -1098,20 +1132,28 @@ function repaintSplitButtons() {
   if (notePopover) syncNoteSend(notePopover);
 }
 
+function revealListOutcome(view, target, keyboard) {
+  if (!view.list) return false;
+  const current = currentListRun();
+  if (blocksListPress(current)) {
+    paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
+    current.summary?.scrollIntoView?.({ block: 'nearest' });
+    return true;
+  }
+  const previous = [...listRuns.values()].find(run => unseenList(run) && run.listKey === listRunKey(target));
+  if (!previous) return false;
+  closeNotePopover({ restoreFocus: false, showPending: false });
+  showFailureNotice(previous, unknownOutcome, keyboard, view.kind, view, () => { previous.seen = true; });
+  return true;
+}
+
 // Every split button run starts here — the body's click with the page read when it was pressed, a note
 // with the page its popover opened on — and it is held before the first await, under the identity of
 // the page it sends for, so the body, the caret, the send button and Enter all stop at that run.
 //
 // The list selection is captured before the run starts. The worker checks it again before sending.
 async function runSplitButton(view, { target, note, popover, typed, keyboard, bodyPress }) {
-  if (refuseReloadedPress(view, keyboard, popover) || listRunPending(view, target)) return;
-  const previous = view.list && currentListRun();
-  if (previous?.copy && !Object.hasOwn(previous, 'summary')) {
-    paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
-    return;
-  }
-  dismissFailureNotice();
-  if (bodyPress && shownPhase(view, target)) return;
+  if (contentLifetime.signal.aborted || listRunPending(view, target) || revealListOutcome(view, target, keyboard)) return;
   const href = location.href;
   const page = pageGeneration;
   let failed;
@@ -1120,10 +1162,15 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
   const notice = view.list ? listBatchSelectionNotice(listSelectionStatus(selected)) : null;
   const run = splitButtonRun(view, target, note, selected);
   const waiting = pendingFailureFor(view, run.identity);
-  if (revealUnknownOutcome(waiting, view, keyboard)) return;
+  if (bodyPress && shownPhase(view, target)) {
+    revealUnknownOutcome(waiting, view, keyboard);
+    return;
+  }
+  if (revealUnknownOutcome(waiting, view, keyboard) || refuseReloadedPress(view, keyboard, popover)) return;
+  dismissFailureNotice();
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
-  if (waiting) pendingFailureNotice = null;
+  if (waiting) waitingNotices.delete(run.identity);
   dismissNameTip();
   const announcePhase = message => announceButtonPhase(token, message, view.body);
   let batchRun;
@@ -1137,7 +1184,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       onUrlChange();
       const search = pageURLIdentity(href);
       clearListBatchResult(search);
-      batchRun = { search, token, listKey: listRunKey(target), pending: true };
+      batchRun = { search, token, kind: view.kind, listKey: listRunKey(target), pending: true };
       listRuns.set(search, batchRun);
       refreshListSelectionCount(view.kind, findButtonGroup(view.kind), selected);
     }
@@ -1158,6 +1205,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
       try {
         if (view.list) {
           const outcome = await sendListBatchMessage(run.message);
+          if (contentLifetime.signal.aborted) return;
           const result = listBatchResultView(selected, outcome);
           const items = result.badges.length ? result.badges : selected.map(row => ({ key: row.key, success: false }));
           batch = { items };
@@ -1167,6 +1215,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
           await sendButtonMessage(run.message);
         }
       } catch (failure) {
+        if (contentLifetime.signal.aborted) return;
         console.error('command error:', failure);
         failed = failure?.success === false ? failure : { error: failure?.message ?? String(failure) };
         phase = failurePresentation(failed).glyph === 'warning' ? 'unknown' : 'error';
@@ -1176,6 +1225,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
         }
       }
     }
+    if (contentLifetime.signal.aborted) return;
     const stale = (failed ?? batch?.refusal)?.failure_code === 'button_changed';
     let restoreNoteFocus = false;
     if (stale) {
@@ -1189,7 +1239,9 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
         } else await tryInsertButton();
       }
     }
+    if (contentLifetime.signal.aborted) return;
     if (batch) await finishListRun(batchRun, view.kind, selected, batch.items, batch.refusal);
+    if (contentLifetime.signal.aborted) return;
     if (batchRun) batchRun.pending = false;
     if (stale || (batchRun && currentListRun() !== batchRun)) splitButtonRuns.clear(run.identity, token);
     else splitButtonRuns.finish(run.identity, token, phase, reason);
@@ -1205,16 +1257,16 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     }
     if (failed && popover && notePopover === popover) {
       showNoteFailure(popover, failed);
-    } else if (failed && pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration) {
+    } else if (failed && (isUnknown(failed) || pageURLIdentity(href) === pageURLIdentity(location.href) && page === pageGeneration)) {
       publishFailureNotice({ identity: run.identity, kind: view.kind, view, failure: failed, keyboard });
     }
-    setTimeout(() => {
+    contentTimeout(() => {
       if (splitButtonRuns.clear(run.identity, token)) repaintSplitButtons();
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
     }, view.delays[phase]);
     settled = true;
   } finally {
-    if (!settled) {
+    if (!settled && !contentLifetime.signal.aborted) {
       if (batchRun) batchRun.pending = false;
       splitButtonRuns.clear(run.identity, token);
       if (phaseAnnouncementToken === token) announceButtonPhase(null, '');
@@ -1249,11 +1301,7 @@ function createNoteCaret(view) {
   caret.setAttribute('aria-haspopup', 'dialog');
   caret.setAttribute('aria-expanded', 'false');
   caret.appendChild(noteCaretIcon());
-  onUserClick(caret, event => {
-    if (refuseReloadedPress(view, event.detail === 0) || listRunPending(view)) return;
-    dismissFailureNotice();
-    toggleNotePopover(view, event.detail === 0);
-  });
+  onUserClick(caret, event => toggleNotePopover(view, event.detail === 0));
   return caret;
 }
 
@@ -1273,10 +1321,13 @@ function noteCaretIcon() {
 }
 
 function toggleNotePopover(view, keyboard) {
-  const identity = drawingIdentityOn(view, pageTargetOfUrl(location.href));
+  const target = pageTargetOfUrl(location.href);
+  const identity = drawingIdentityOn(view, target);
   if (listRunPending(view) || splitButtonRuns.phaseOf(identity) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
-  if (!reopening && revealUnknownOutcome(pendingFailureFor(view, identity), view, keyboard)) return;
+  if (revealUnknownOutcome(pendingFailureFor(view, identity), view, keyboard) ||
+      revealListOutcome(view, target, keyboard) || refuseReloadedPress(view, keyboard)) return;
+  dismissFailureNotice();
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
@@ -1286,7 +1337,7 @@ function toggleNotePopover(view, keyboard) {
 // refused by the worker rather than sent to. Its draft is kept under that page's identity.
 function openNotePopover(view) {
   const target = pageTargetOfUrl(location.href);
-  const key = splitButtonIdentity(target, view.kind);
+  const key = JSON.stringify([target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, view.kind, null]);
   if (!noteDrafts.has(key)) noteDrafts.set(key, []);
   const drafts = noteDrafts.get(key);
   const offered = drafts.findLast(entry => !entry.sending && entry.shown === view.shown);
@@ -1322,7 +1373,7 @@ function openNotePopover(view) {
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.key !== 'Escape' || event.repeat || event.isComposing) return;
     event.preventDefault();
     closeNotePopover();
   });
@@ -1352,8 +1403,8 @@ function openNotePopover(view) {
   // Anything that changes the popover's size — a status line shown or hidden, the send button's ⏳ —
   // places it again, rather than each such place remembering to
   popover.onSizeChange = new ResizeObserver(() => placeNotePopover(popover));
-  document.addEventListener('pointerdown', popover.onPointerDown, true);
-  window.addEventListener('resize', popover.onResize);
+  listenOnPage(document, 'pointerdown', popover.onPointerDown, true);
+  listenOnPage(window, 'resize', popover.onResize);
 
   document.body.appendChild(root);
   popover.onSizeChange.observe(root);
@@ -1456,10 +1507,10 @@ function refuseControlCharacterInsert(popover, event, original) {
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
 function submitNote(popover, keyboard) {
-  if (refuseReloadedPress(popover.view, keyboard, popover) || listRunPending(popover.view)) return;
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
+    if (refuseReloadedPress(popover.view, keyboard, popover)) return;
     dismissFailureNotice();
 
     showNoteStatus(popover, noteRefusalText(claudeNoteRefusalNotice(verdict.error)), true);
@@ -1488,6 +1539,11 @@ function noteRefusalText(notice) {
 
 function showNoteFailure(popover, failure) {
   showNoteStatus(popover, '', true);
+  if (isUnknown(failure)) {
+    const identity = drawingIdentityOn(popover.view, popover.target);
+    queueFailureNotice({ identity, kind: popover.view.kind, view: popover.view, failure });
+    watchOutcome(popover.status, () => forgetSeenNotice(identity, failure));
+  }
   popover.status.hidden = false;
   const { announcement } = renderFailure(popover.status, failure, { inline: true });
   announceFailure(announcement);
@@ -1502,6 +1558,7 @@ function clearNoteAnnouncement(popover) {
 }
 
 function showNoteStatus(popover, message, problem) {
+  unwatchOutcome(popover.status);
   clearNoteAnnouncement(popover);
   popover.status.textContent = message;
   popover.status.hidden = !message;
@@ -1562,6 +1619,7 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
     removeOfferedNote(popover);
     if (popover.input.value) popover.drafts.push({ shown: popover.view.shown, text: popover.input.value });
   }
+  unwatchOutcome(popover.status);
   popover.onSizeChange.disconnect();
   popover.root.remove();
   document.removeEventListener('pointerdown', popover.onPointerDown, true);
@@ -1687,7 +1745,8 @@ async function tryInsertRepoButtons(target, generation) {
 // the new one, and the pass started on the new page found buttons there and drew nothing — reproduced by
 // running this script in a DOM harness with the storage read held; the window is one storage read wide.
 async function tryInsertButton() {
-  if (insertionInvalidated || chrome.runtime.id === undefined) return false;
+  if (insertionInvalidated || contentLifetime.signal.aborted || chrome.runtime?.id === undefined) return false;
+  document.documentElement.dataset.pullTabHandover ??= '';
   try {
     return await insertButtons();
   } catch (error) {
@@ -1728,8 +1787,8 @@ async function insertButtons() {
   }
 
   if (!pageChangedSince(generation)) {
-    flushPendingFailureNotice(true);
     placeFailureNotice({ discardMissing: true });
+    flushPendingFailureNotice(true);
   }
   return result;
 }
@@ -1770,9 +1829,10 @@ function onUrlChange() {
   if (pageURLIdentity(lastUrl) !== pageURLIdentity(location.href)) {
     closeNotePopover({ restoreFocus: false, showPending: false });
     const departing = pageURLIdentity(lastUrl);
-    if (listRuns.get(departing)?.summary !== undefined) clearListBatchResult(departing);
+    const departedRun = listRuns.get(departing);
+    if (departedRun?.summary !== undefined) clearListBatchResult(departing, unseenList(departedRun));
     dismissFailureNotice();
-    pendingFailureNotice = null;
+    for (const [identity, notice] of waitingNotices) if (!isUnknown(notice.failure)) waitingNotices.delete(identity);
   }
   lastUrl = location.href;
 
@@ -1783,7 +1843,7 @@ function onUrlChange() {
   lastTarget = target;
   if (target?.kind === 'pr-list' || target?.kind === 'issue-list') repaintSplitButtons();
   // On a URL change, wait a moment before trying to insert the buttons
-  setTimeout(tryInsertButton, 300);
+  contentTimeout(tryInsertButton, 300);
 }
 
 // Whether the page an insert pass started on is gone — asked after each of the pass's awaits, before it
@@ -1792,6 +1852,7 @@ function onUrlChange() {
 // and back that nothing saw leaves none. Only a new target moves the generation: a query change within
 // one list keeps the buttons, and a pass drawing them there is still right.
 function pageChangedSince(generation) {
+  if (contentLifetime.signal.aborted) return true;
   onUrlChange();
   return generation !== pageGeneration;
 }
@@ -1810,7 +1871,7 @@ history.replaceState = function(...args) {
   onUrlChange();
 };
 
-window.addEventListener('popstate', onUrlChange);
+listenOnPage(window, 'popstate', onUrlChange);
 
 // MutationObserver: detect when the header area or a list row is added
 const observer = new MutationObserver((mutations) => {
@@ -1858,7 +1919,7 @@ for (const failure of [
 ]) listResultCopy(failurePresentation(failure));
 
 let failureNotice = null;
-let pendingFailureNotice = null;
+const waitingNotices = new Map();
 let failureAnnouncement = null;
 
 function failureAnchor(identity, kind, pressed) {
@@ -1875,14 +1936,19 @@ function failureAnchor(identity, kind, pressed) {
 
 function dismissFailureNotice(restoreFocus = false) {
   if (!failureNotice) return;
-  const { root, identity, kind, view, keyboard } = failureNotice;
+  const { root, identity, kind, view, keyboard, seen } = failureNotice;
   failureNotice = null;
+  unwatchOutcome(root);
   root.remove();
   if (failureAnnouncement) failureAnnouncement.replaceChildren();
-  if (restoreFocus && keyboard) failureAnchor(identity, kind, view)?.focus();
+  if (restoreFocus) {
+    seen();
+    if (keyboard) failureAnchor(identity, kind, view)?.focus();
+    flushPendingFailureNotice();
+  }
 }
 
-function placeFailureNotice({ discardMissing = false } = {}) {
+function placeFailureNotice({ discardMissing = false, reconsiderSide = false } = {}) {
   if (!failureNotice) return;
   const anchor = failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view);
   if (!anchor) {
@@ -1891,8 +1957,10 @@ function placeFailureNotice({ discardMissing = false } = {}) {
   }
   const { root } = failureNotice;
   const rect = anchor.getBoundingClientRect();
-  const { left, top } = failureNoticePosition(rect, root.getBoundingClientRect().width,
-    document.documentElement.clientWidth, window.scrollX, window.scrollY);
+  const { width, height } = root.getBoundingClientRect();
+  const { left, top, above } = failureNoticePosition(rect, width, document.documentElement.clientWidth,
+    window.scrollX, window.scrollY, height, document.documentElement.clientHeight, failureNotice.above, reconsiderSide);
+  Object.assign(failureNotice, { anchor, above });
   root.style.left = `${left}px`;
   root.style.top = `${top}px`;
 }
@@ -1976,6 +2044,7 @@ function createFailureSettingsButton(failure) {
     } catch (error) {
       console.error('open settings error:', error);
     }
+    if (contentLifetime.signal.aborted) return;
     const fallback = document.createElement('p');
     fallback.textContent = manual;
     settings.replaceWith(fallback);
@@ -1984,43 +2053,48 @@ function createFailureSettingsButton(failure) {
 }
 
 function pendingFailureFor(view, identity) {
-  const waiting = pendingFailureNotice;
-  if (waiting?.identity === identity
-    && (failurePresentation(waiting.failure).glyph === 'warning'
-      || failureAnchor(identity, waiting.kind, waiting.view) === view.body)) return waiting;
+  const waiting = waitingNotices.get(identity);
+  if (waiting && (isUnknown(waiting.failure) || failureAnchor(identity, waiting.kind, waiting.view) === view.body)) return waiting;
 }
 
 function revealUnknownOutcome(waiting, view, keyboard) {
-  if (!waiting || failurePresentation(waiting.failure).glyph !== 'warning') return false;
-  pendingFailureNotice = null;
+  if (!waiting || !isUnknown(waiting.failure)) return false;
   closeNotePopover({ restoreFocus: false, showPending: false });
-  publishFailureNotice({ ...waiting, view, keyboard });
+  showFailureNotice(waiting.identity, waiting.failure, keyboard, waiting.kind, view);
   return true;
 }
 
 function flushPendingFailureNotice(discardMissing = false) {
-  if (pointerPress || notePopover || !pendingFailureNotice) return;
-  const pending = pendingFailureNotice;
-  if (pageURLIdentity(pending.href) !== pageURLIdentity(location.href)) {
-    pendingFailureNotice = null;
-  } else if (failureAnchor(pending.identity, pending.kind, pending.view)) {
-    pendingFailureNotice = null;
-    publishFailureNotice(pending);
-  } else if (discardMissing) {
-    pendingFailureNotice = null;
+  if (pointerPress || notePopover || failureNotice) return;
+  for (const [identity, notice] of waitingNotices) {
+    const unknown = isUnknown(notice.failure);
+    const anchor = failureAnchor(identity, notice.kind, notice.view);
+    if (unknown && !noticeMatchesPage(identity)) continue;
+    if (!unknown && pageURLIdentity(notice.href) !== pageURLIdentity(location.href)) waitingNotices.delete(identity);
+    else if (anchor) {
+      showFailureNotice(identity, notice.failure, notice.keyboard, notice.kind, notice.view);
+      return;
+    } else if (!unknown && discardMissing && (notice.view || findButtonGroup(notice.kind))) waitingNotices.delete(identity);
   }
+}
+
+function queueFailureNotice(notice) {
+  waitingNotices.set(notice.identity, { ...notice, keyboard: !pointerPress && notice.keyboard, href: location.href });
 }
 
 function publishFailureNotice(notice) {
-  if (pointerPress || notePopover || !failureAnchor(notice.identity, notice.kind, notice.view)) {
-    pendingFailureNotice = { ...notice, keyboard: !pointerPress && notice.keyboard, href: location.href };
-    return;
-  }
-  pendingFailureNotice = null;
-  showFailureNotice(notice.identity, notice.failure, notice.keyboard, notice.kind, notice.view);
+  queueFailureNotice(notice);
+  flushPendingFailureNotice();
 }
 
-function showFailureNotice(identity, failure, keyboard, kind, view) {
+function showFailureNotice(identity, failure, keyboard, kind, view, seen = () => forgetSeenNotice(identity, failure)) {
+  const anchor = failureAnchor(identity, kind, view);
+  if (anchor && failureNotice?.root.isConnected && failureNotice.anchor === anchor &&
+      failureNotice.identity === identity && failureNotice.failure === failure) {
+    placeFailureNotice({ reconsiderSide: true });
+    if (keyboard) failureNotice.refocus();
+    return;
+  }
   dismissFailureNotice();
   const root = document.createElement('div');
   applyElementLanguage(root);
@@ -2033,19 +2107,23 @@ function showFailureNotice(identity, failure, keyboard, kind, view) {
   close.setAttribute('aria-label', failureControls.close());
   close.className = 'terminal-failure-close';
   onUserClick(close, () => dismissFailureNotice(true));
-  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
-  root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.isComposing) {
-      event.preventDefault();
-      dismissFailureNotice(true);
-    }
+  for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => {
+    if (event.key !== 'Escape') event.stopPropagation();
+    else if (type === 'keydown') dismissFailureOnEscape(event);
   });
   root.append(icon, content, close);
   document.body.append(root);
   const active = document.activeElement;
-  const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity, kind, view));
-  failureNotice = { root, identity, kind, view, keyboard: moveFocus };
+  const moveFocus = keyboard && (!active || active === document.body || active === anchor);
+  const refocus = () => {
+    failureNotice.keyboard = true;
+    announceFailure(announcement);
+    (settings || close).focus();
+  };
+  failureNotice = { root, identity, kind, view, failure, seen, refocus, keyboard: moveFocus };
   placeFailureNotice();
+  if (isUnknown(failure)) watchOutcome(root, seen);
+  else waitingNotices.delete(identity);
   // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
   announceFailure(announcement);
   if (moveFocus) (settings || close).focus();
@@ -2065,14 +2143,11 @@ function installFailureAnnouncement() {
   applyElementLanguage(failureAnnouncement);
   failureAnnouncement.setAttribute('role', 'alert');
   failureAnnouncement.className = 'terminal-live-region';
-  document.body.append(failureAnnouncement);
 }
 
-installFailureAnnouncement();
 const phaseAnnouncement = document.createElement('div');
 phaseAnnouncement.className = 'terminal-live-region';
 phaseAnnouncement.setAttribute('role', 'status');
-document.body.append(phaseAnnouncement);
 
 let phaseAnnouncementToken = null;
 
@@ -2092,33 +2167,172 @@ function announceButtonPhase(token, message, button) {
   phaseAnnouncement.replaceChildren(name, copy);
 }
 
-window.addEventListener('scroll', () => {
+listenOnPage(window, 'scroll', () => {
   nameTip.requests = nameTip.requests.filter(request => request.reason !== 'hover');
   updateNameTip();
 }, true);
-window.addEventListener('blur', dismissNameTip);
-document.addEventListener('keydown', event => {
+listenOnPage(window, 'blur', dismissNameTip);
+listenOnPage(document, 'keydown', event => {
   if (event.key === 'Escape') dismissNameTip();
 }, true);
-window.addEventListener('resize', () => {
+listenOnPage(window, 'resize', () => {
   updateNameTip();
   placeFailureNotice();
 });
-document.addEventListener('keydown', event => {
-  if (failureNotice && event.key === 'Escape' && !event.isComposing) {
-    event.stopPropagation();
-    event.preventDefault();
-    dismissFailureNotice(true);
-  }
+function dismissFailureOnEscape(event) {
+  if (!failureNotice || event.key !== 'Escape' || event.repeat || event.isComposing) return;
+  updateOutcomeVisibility(outcomeObserver.takeRecords());
+  const outcome = watchedOutcomes.get(failureNotice.root);
+  if (outcome && (document.hidden || outcome.timer === undefined)) return;
+  event.stopPropagation();
+  event.preventDefault();
+  dismissFailureNotice(true);
+}
+listenOnPage(document, 'keydown', event => {
+  const active = document.activeElement;
+  if (!active || active === document.body ||
+      active.closest?.('.terminal-button-group, .terminal-note-popover, .terminal-failure-notice, .terminal-list-result-summary')) dismissFailureOnEscape(event);
 }, true);
 
 // Periodic polling (backup) - check every second
-setInterval(tryInsertButton, 1000);
+const insertInterval = setInterval(tryInsertButton, 1000);
 
 // GitHub navigation events
-document.addEventListener('turbo:load', tryInsertButton);
-document.addEventListener('turbo:render', tryInsertButton);
-document.addEventListener('pjax:end', tryInsertButton);
+listenOnPage(document, 'turbo:load', tryInsertButton);
+listenOnPage(document, 'turbo:render', tryInsertButton);
+listenOnPage(document, 'pjax:end', tryInsertButton);
 
-// Initial run
+const handoverEvent = 'pull-tab-content-handover';
+const unknownOutcome = { failure_code: 'app_reply_lost' };
+const isUnknown = failure => failure && failure.failure_code !== 'options_unavailable' &&
+  failurePresentation(failure).glyph === 'warning';
+
+function noticeMatchesPage(identity) {
+  try {
+    const [, , , , kind, shown] = JSON.parse(identity);
+    return identity === splitButtonIdentity(pageTargetOfUrl(location.href), kind, shown);
+  } catch { return false; }
+}
+const OUTCOME_SEEN_MS = 1000;
+const watchedOutcomes = new Map();
+const outcomeObserver = new IntersectionObserver(updateOutcomeVisibility, { threshold: 0.5 });
+
+function cancelOutcomeTimer(outcome) {
+  clearTimeout(outcome.timer);
+  contentTimers.delete(outcome.timer);
+  outcome.timer = undefined;
+}
+
+function unwatchOutcome(node) {
+  const outcome = watchedOutcomes.get(node);
+  if (outcome) cancelOutcomeTimer(outcome);
+  watchedOutcomes.delete(node);
+  outcomeObserver.unobserve(node);
+}
+
+function updateOutcomeVisibility(entries) {
+  for (const { target, intersectionRatio } of entries) {
+    const outcome = watchedOutcomes.get(target);
+    if (!outcome) continue;
+    if (!target.isConnected) unwatchOutcome(target);
+    else if (document.hidden || intersectionRatio < 0.5) cancelOutcomeTimer(outcome);
+    else if (outcome.timer === undefined) {
+      const timer = contentTimeout(() => {
+        updateOutcomeVisibility(outcomeObserver.takeRecords());
+        if (outcome.timer !== timer) return;
+        unwatchOutcome(target);
+        if (!document.hidden && target.isConnected) outcome.seen();
+      }, OUTCOME_SEEN_MS);
+      outcome.timer = timer;
+    }
+  }
+}
+
+function forgetSeenNotice(identity, failure) {
+  if (waitingNotices.get(identity)?.failure === failure) waitingNotices.delete(identity);
+}
+function watchOutcome(node, seen) {
+  unwatchOutcome(node);
+  watchedOutcomes.set(node, { seen });
+  outcomeObserver.observe(node);
+}
+listenOnPage(document, 'visibilitychange', () => {
+  outcomeObserver.takeRecords();
+  for (const [node, outcome] of watchedOutcomes) {
+    cancelOutcomeTimer(outcome);
+    if (!node.isConnected) unwatchOutcome(node);
+    else {
+      outcomeObserver.unobserve(node);
+      if (!document.hidden) outcomeObserver.observe(node);
+    }
+  }
+});
+let handedSelection = [];
+
+listenOnPage(document, handoverEvent, () => {
+  if (chrome.runtime?.id) return;
+  contentLifetime.abort();
+  observer.disconnect();
+  try { chrome.storage?.onChanged.removeListener(onStorageChanged); } catch { /* Context is gone. */ }
+  clearInterval(insertInterval);
+  for (const timer of contentTimers) clearTimeout(timer);
+  history.pushState = originalPushState;
+  history.replaceState = originalReplaceState;
+  outcomeObserver.disconnect();
+  watchedOutcomes.clear();
+  const notices = [...waitingNotices.values()].filter(notice => isUnknown(notice.failure));
+  for (const identity of splitButtonRuns.busyIdentities()) {
+    const [, , , , kind] = JSON.parse(identity);
+    if (!kind.endsWith('-list')) notices.push({ identity, kind, failure: unknownOutcome });
+  }
+  const lists = [...listRuns.values()].filter(run => run.kind).map(({ search, listKey, kind, items, refusal, repaired, seen }) =>
+    ({ search, listKey, kind, items: items ?? [], refusal: items ? refusal ?? null : unknownOutcome, repaired: !!repaired, seen: !!seen }));
+  const selected = listSelectionState?.mode === 'owned' ? readSelectedListRows(document, listSelectionState.kind === 'pr-list' ? 'pr' : 'issue').map(row => row.key) : [];
+  closeNotePopover({ restoreFocus: false, showPending: false });
+  const drafts = [...noteDrafts].map(([key, entries]) => [key, entries.map(({ shown, text }) => ({ shown, text }))]);
+  document.documentElement.dataset.pullTabHandover = JSON.stringify({
+    drafts, notices: notices.map(({ identity, kind, failure }) => ({ identity, kind, failure })), lists, selected,
+  });
+  removeInsertedButtons();
+  clearListBatchResult(pageURLIdentity(location.href));
+  document.querySelectorAll(`.${LIST_BUTTON_ROW_CLASS}`).forEach(node => node.remove());
+  dismissFailureNotice();
+  failureAnnouncement.remove();
+  phaseAnnouncement.remove();
+});
+
+function acceptHandover() {
+  const root = document.documentElement;
+  delete root.dataset.pullTabHandover;
+  document.dispatchEvent(new Event(handoverEvent));
+  const raw = root.dataset.pullTabHandover;
+  root.dataset.pullTabHandover = '';
+  if (!raw) return;
+  let state;
+  try { state = JSON.parse(raw); } catch { return; }
+  const kinds = Object.keys(BUTTON_KINDS);
+  const isString = value => typeof value === 'string';
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  const failureShape = value => object(value) && (value.selection_count == null || typeof value.selection_count === 'number');
+  if (!Array.isArray(state?.drafts) || !state.drafts.every(pair =>
+        Array.isArray(pair) && pair.length === 2 && isString(pair[0]) &&
+        Array.isArray(pair[1]) && pair[1].every(draft => isString(draft?.shown) && isString(draft.text))) ||
+      !Array.isArray(state.notices) || !state.notices.every(notice =>
+        kinds.includes(notice?.kind) && isString(notice.identity) && failureShape(notice.failure)) ||
+      !Array.isArray(state.lists) || !state.lists.every(run => ['pr-list', 'issue-list'].includes(run?.kind) &&
+        isString(run.search) && isString(run.listKey) && Array.isArray(run.items) &&
+        run.items.every(item => failureShape(item) && isString(item.key)) && (run.refusal === null || failureShape(run.refusal)) &&
+        typeof run.repaired === 'boolean') || !Array.isArray(state.selected) || !state.selected.every(isString)) return;
+
+  for (const [key, entries] of state.drafts) noteDrafts.set(key, entries.map(({ shown, text }) => ({ shown, text })));
+  for (const notice of state.notices) if (!waitingNotices.has(notice.identity)) queueFailureNotice(notice);
+  for (const run of state.lists) {
+    installListResult(run, run.items, run.refusal, run.repaired);
+    listRuns.set(run.search, run);
+  }
+  handedSelection = state.selected;
+}
+
+installFailureAnnouncement();
+acceptHandover();
 tryInsertButton();

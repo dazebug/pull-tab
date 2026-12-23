@@ -26,7 +26,7 @@ A keyboard shortcut assigned in the Shortcuts app is stored as a Services key eq
 
 There is no default shortcut: one given to every user would take a key combination away from every other app. A combination must include ⌘, ⌃ or ⌥, so it cannot take over ordinary typing. The shortcut works only while the app runs, and after a login nothing starts the app until a Chrome button or the user does, so the Slack pane offers a login item (`SMAppService.mainApp`). A login launch should not open the settings window; it is recognized by the open event's `keyAELaunchedAsLogInItem`, which has not been observed here because that needs a logout — without it the window opens at login and can be closed. `uninstall.sh` runs the app with `--unregister-login-item` before deleting it, because only the app can withdraw its own login item (measured: the item was gone afterwards).
 
-A Slack request still waiting on the serial execution queue can be lost without execution or a visible error if the app exits or restarts for a language change, such as while a long cmux batch is ahead of it; a socket caller instead sees failure when its relay receives no response.
+A Slack request still waiting on the serial execution queue, such as behind a long cmux batch, is lost without a visible error only when the app is quit or ends abnormally. An update waits for it, and a restart for a language change is refused while it waits. A socket caller instead sees a failure when its relay receives no response.
 
 ## The clipboard can choose a thread, not a command
 
