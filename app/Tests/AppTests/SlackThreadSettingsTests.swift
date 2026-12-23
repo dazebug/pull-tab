@@ -230,7 +230,6 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.applied, [combination])
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
         XCTAssertEqual(hotKey.calls, ["suspend", "apply", "resume"])
-        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
         XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
         XCTAssertFalse(clear.isHidden)
         XCTAssertTrue(controller.slackPaneForTesting.hotKeyStatusIsHiddenForTesting)
@@ -285,7 +284,6 @@ final class SlackThreadSettingsTests: XCTestCase {
         XCTAssertEqual(hotKey.calls, ["suspend", "resume"])
         XCTAssertEqual(hotKey.applied.count, 0)
         XCTAssertEqual(Settings.slackThreadHotKey, combination)
-        XCTAssertEqual(button.title, localized("app.slack.hotKey.change"))
         XCTAssertEqual(controller.slackPaneForTesting.shortcutBadge.stringValue, combination.displayString(keyLabel: hotKeyKeyLabel(combination.keyCode)))
     }
 

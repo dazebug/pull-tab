@@ -47,6 +47,7 @@ A terminal with no API to address a pane at all (Warp) is covered instead by a h
 | `Settings.terminal` | Auto-detection order when there is no stored value (the unknown-stored-value fallback to iTerm2 lives in `Terminal(storedValue:)` alone — nothing to touch) |
 | `PermissionChecker.isXxxInstalled` | Install detection. If AppleScript-driven: status lookup, permission request, and opening System Settings too |
 | `SetupWindowController` and General pane | Add the terminal to the popup and its install detection, preserve the selected terminal, and update [Open test tab] or [Open test workspace] feedback. Keep After pressing a button disabled with “Switch to terminal” selected on Warp without changing the stored choice |
+| `SetupGuidePresentation` | The guide's Terminal step uses the same terminal list. Decide which of the terminal's problems would make the first button fail and must show while the guide is visible, and whether the GitHub step should mention a macOS permission (today only iTerm2) |
 | `SetupWindowSharedPanel` | Add or update the problem-block text and action for the terminal's install, permission, or connection states; keep denied socket access distinct from a terminal that is not running |
 | `SetupWindowPreviewView` | Match the General and GitHub preview drawings and captions to the terminal and its list-run arrangement. Rex can split one tab into panes or open a tab per row |
 | Help popover in General | Add the terminal's status and any non-destructive control; cmux actions copy the setting and open the existing file, or check status again, without writing the file |
@@ -76,6 +77,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 **Launch and commands**
 
 - [ ] General pane [Open test tab] or [Open test workspace] → echo runs in a new tab or workspace as appropriate
+- [ ] With a repository folder chosen: Help → [Show setup guide again] → the terminal is in the [Change] menu of the first step, choosing it leaves the open step where it is, and pressing **Terminal** on GitHub finishes the guide
 - [ ] With two displays and another app focused on the other display, the setup window stays centered on its chosen display after its measured resize rather than ending at a screen edge
 - [ ] After changing the app language, the settings window stays at its original position (not verified on the device)
 - [ ] Disconnect the chosen display while a measured resize is pending → the setup window is recovered onto an available display and clamped there

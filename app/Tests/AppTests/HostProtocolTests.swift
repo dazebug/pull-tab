@@ -122,7 +122,7 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertLessThan(requestPathStart, responseEncoding)
         let requestPath = String(serve[requestPathStart..<responseEncoding])
         XCTAssertTrue(
-            requestPath.contains("handleRequest(json: json, baseDirectory: Settings.baseDirectory"),
+            requestPath.contains("handleRequest(json: json, baseDirectory: baseDirectory"),
             "the socket path no longer returns handleRequest's response directly"
         )
         XCTAssertTrue(
@@ -164,6 +164,197 @@ final class HostProtocolTests: XCTestCase {
             actualBytes, expectedBytes,
             "the socket response differs from handleRequest's complete output"
         )
+    }
+
+    func testGuideObservesOnlySuccessfulExecutionBeforeReply() throws {
+        let path = "/tmp/tc-guide-\(UUID().uuidString.prefix(8))/s"
+        let canonical = CanonicalSocketOverride(path)
+        let drain = WorkDrain()
+        let lock = NSLock()
+        var successes: [(arrivedAt: Date, baseDirectory: String)] = []
+        let directoryBeforeAdmission = "/tmp/before-admission"
+        let directoryAtExecution = "/tmp/at-execution"
+        let enteredTerminal = DispatchSemaphore(value: 0)
+        let finishTerminal = DispatchSemaphore(value: 0)
+        let drainReady = DispatchSemaphore(value: 0)
+        let defaults = UserDefaults.standard
+        let previousTerminal = defaults.object(forKey: "terminal")
+        let previousDirectory = defaults.object(forKey: "baseDirectory")
+        defer {
+            defaults.set(previousTerminal, forKey: "terminal")
+            defaults.set(previousDirectory, forKey: "baseDirectory")
+        }
+        Settings.terminal = .iterm
+        Settings.baseDirectory = directoryBeforeAdmission
+        let server = HostServer(
+            socketPath: path, drain: drain, recordsRequestEvidence: false,
+            runInTerminal: { command, _, _, _ in
+                Settings.baseDirectory = directoryBeforeAdmission
+                if command.contains("fail") { throw CommandError.badRequest("test failure") }
+                if command.contains("disconnected") {
+                    enteredTerminal.signal()
+                    guard finishTerminal.wait(timeout: .now() + 5) == .success else {
+                        throw CommandError.badRequest("test did not release terminal")
+                    }
+                }
+                return .none
+            },
+            beforeExecQueueAdmission: { Settings.baseDirectory = directoryAtExecution },
+            openSettings: { _ in },
+            prepareCommandSuccess: { arrivedAt, baseDirectory in
+                return {
+                    lock.lock()
+                    successes.append((arrivedAt, baseDirectory))
+                    lock.unlock()
+                }
+            }
+        )
+        defer {
+            server.stop()
+            _ = canonical
+            try? FileManager.default.removeItem(atPath: (path as NSString).deletingLastPathComponent)
+        }
+        try server.start()
+
+        func observations() -> [(arrivedAt: Date, baseDirectory: String)] {
+            lock.lock()
+            defer { lock.unlock() }
+            return successes
+        }
+
+        let cases: [(Data, Int)] = try [
+            (Data("{".utf8), 0),
+            (JSONSerialization.data(withJSONObject: ["action": "hello", "extension_version": "1"]), 0),
+            (JSONSerialization.data(withJSONObject: ["action": "open_settings", "failure_code": FailureCode.itermAutomationDenied.rawValue]), 0),
+            (JSONSerialization.data(withJSONObject: ["command_template": "echo fail", "variables": [:]]), 0),
+            (JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]]), 1),
+            (JSONSerialization.data(withJSONObject: [
+                "command": "echo {repo}", "items": [["variables": ["repo": "fail"]], ["variables": ["repo": "success"]]]
+            ]), 2),
+            (JSONSerialization.data(withJSONObject: [
+                "command": "echo {repo}", "items": [["variables": ["repo": "fail"]], ["variables": ["repo": "fail"]]]
+            ]), 2)
+        ]
+        var previousCount = 0
+        for (payload, expected) in cases {
+            let socket = try XCTUnwrap(connectToUnixSocket(path: path))
+            defer { close(socket) }
+            let sentAt = Date()
+            XCTAssertTrue(writeFramedMessage(payload, toFD: socket))
+            XCTAssertNotNil(readFramedMessage(fromFD: socket))
+            let repliedAt = Date()
+            let recorded = observations()
+            XCTAssertEqual(recorded.count, expected, String(decoding: payload, as: UTF8.self))
+            if expected > previousCount, let latest = recorded.last {
+                XCTAssertGreaterThanOrEqual(latest.arrivedAt, sentAt)
+                XCTAssertLessThan(latest.arrivedAt, repliedAt)
+            }
+            previousCount = expected
+            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryAtExecution })
+        }
+
+        let success = try JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]])
+        let disconnected = try XCTUnwrap(connectToUnixSocket(path: path))
+        let payload = try JSONSerialization.data(withJSONObject: ["command_template": "echo disconnected"])
+        XCTAssertTrue(writeFramedMessage(payload, toFD: disconnected))
+        let entered = enteredTerminal.wait(timeout: .now() + 5)
+        close(disconnected)
+        drain.close { drainReady.signal() }
+        finishTerminal.signal()
+        XCTAssertEqual(entered, .success)
+        XCTAssertEqual(drainReady.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(observations().count, 3)
+        let closing = try XCTUnwrap(connectToUnixSocket(path: path))
+        defer { close(closing) }
+        XCTAssertTrue(writeFramedMessage(success, toFD: closing))
+        XCTAssertNotNil(readFramedMessage(fromFD: closing))
+        XCTAssertEqual(observations().count, 3)
+    }
+
+    func testQueuedCommandsRequireAFolderAnswerAtArrivalLaunchAndSuccess() throws {
+        enum FolderChange { case keep, choose, skip, clear, unplug }
+        let cases: [(answered: Bool, waiting: FolderChange, opening: FolderChange, finishes: Bool)] = [
+            (false, .choose, .keep, false),
+            (false, .skip, .keep, false),
+            (true, .choose, .keep, true),
+            (true, .clear, .keep, false),
+            (true, .unplug, .keep, false),
+            (true, .clear, .choose, false),
+            (true, .keep, .clear, false),
+        ]
+        for row in cases {
+            let restore = SetupWindowTestSupport.seedGuide(.folder)
+            defer { restore() }
+            let directory = "/tmp/tc-guide-\(UUID().uuidString.prefix(8))"
+            let path = directory + "/s"
+            let canonical = CanonicalSocketOverride(path)
+            let firstEntered = DispatchSemaphore(value: 0)
+            let releaseFirst = DispatchSemaphore(value: 0)
+            let admitted = DispatchSemaphore(value: 0)
+            let initialFolder = directory + "/initial"
+            let otherFolder = directory + "/other"
+            func apply(_ change: FolderChange) throws {
+                switch change {
+                case .keep: break
+                case .choose: Settings.baseDirectory = otherFolder
+                case .skip: Settings.setupGuideWithoutFolder = true
+                case .clear: Settings.baseDirectory = ""
+                case .unplug: try FileManager.default.removeItem(atPath: initialFolder)
+                }
+            }
+            let server = HostServer(
+                socketPath: path, drain: WorkDrain(), recordsRequestEvidence: false,
+                runInTerminal: { command, _, _, _ in
+                    if command.contains("hold-first") {
+                        firstEntered.signal()
+                        _ = releaseFirst.wait(timeout: .now() + 10)
+                        throw CommandError.badRequest("The queue holder must not finish setup")
+                    }
+                    if command.contains("queued") { try apply(row.opening) }
+                    return .none
+                },
+                beforeExecQueueAdmission: { admitted.signal() },
+                prepareCommandSuccess: Settings.prepareSetupGuideCommandSuccess
+            )
+            defer {
+                releaseFirst.signal()
+                server.stop()
+                _ = canonical
+                try? FileManager.default.removeItem(atPath: directory)
+            }
+            try server.start()
+            for folder in [initialFolder, otherFolder] {
+                try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+            }
+            if row.answered { Settings.baseDirectory = initialFolder }
+
+            func send(_ command: String) throws -> Int32 {
+                let socket = try XCTUnwrap(connectToUnixSocket(path: path))
+                let payload = try JSONSerialization.data(withJSONObject: ["command_template": command])
+                XCTAssertTrue(writeFramedMessage(payload, toFD: socket))
+                XCTAssertEqual(admitted.wait(timeout: .now() + 2), .success)
+                return socket
+            }
+
+            let first = try send("echo hold-first")
+            defer { close(first) }
+            XCTAssertEqual(firstEntered.wait(timeout: .now() + 2), .success)
+            let second = try send("echo queued")
+            defer { close(second) }
+
+            try apply(row.waiting)
+            releaseFirst.signal()
+            XCTAssertNotNil(readFramedMessage(fromFD: first))
+            XCTAssertNotNil(readFramedMessage(fromFD: second))
+            XCTAssertEqual(Settings.setupGuideFinished, row.finishes, "\(row)")
+            if row.finishes { continue }
+            try apply(.choose)
+
+            let third = try send("echo after-answer")
+            defer { close(third) }
+            XCTAssertNotNil(readFramedMessage(fromFD: third))
+            XCTAssertTrue(Settings.setupGuideFinished)
+        }
     }
 
     /// A legacy request snapshots the settings terminal only after it reaches the serial launch queue.

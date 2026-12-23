@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import XCTest
 @testable import App
 
@@ -60,6 +61,8 @@ enum SetupWindowTestSupport {
     /// problem block appears only when a test asks for one — a CI runner has no terminals, no app
     /// socket and no permissions. Returns the restore to call from `tearDown`.
     static func installHealthyMachine() -> () -> Void {
+        let guideFlag = UserDefaults.standard.object(forKey: "setupGuideFinished")
+        Settings.setupGuideFinished = true
         let installation = PermissionChecker.terminalInstallationStatusProvider
         let automation = PermissionChecker.iTermAutomationStatusProvider
         let cmux = PermissionChecker.cmuxSocketStatusProvider
@@ -71,11 +74,39 @@ enum SetupWindowTestSupport {
         PermissionChecker.accessibilityStatusProvider = { true }
         PermissionChecker.appSocketStatusProvider = { .listening }
         return {
+            UserDefaults.standard.set(guideFlag, forKey: "setupGuideFinished")
             PermissionChecker.terminalInstallationStatusProvider = installation
             PermissionChecker.iTermAutomationStatusProvider = automation
             PermissionChecker.cmuxSocketStatusProvider = cmux
             PermissionChecker.accessibilityStatusProvider = accessibility
             PermissionChecker.appSocketStatusProvider = appSocket
+        }
+    }
+
+    /// Sets the state that opens one guide step; call it before making a controller. The returned
+    /// closure puts the previous state back.
+    static func seedGuide(_ step: SetupGuideStep) -> () -> Void {
+        let keys = ["setupGuideFinished", "terminal", "baseDirectory", "setupGuideWithoutFolder",
+                    Settings.extensionVersionEvidenceKey]
+        let defaults = UserDefaults.standard
+        let stored = keys.map { defaults.object(forKey: $0) }
+        let reopen = Settings.setupGuideReopenedAt
+        Settings.setupGuideReopenedAt = nil
+        let installation = PermissionChecker.terminalInstallationStatusProvider
+        PermissionChecker.terminalInstallationStatusProvider = { _ in step != .terminal }
+        Settings.setupGuideFinished = false
+        Settings.terminal = .iterm
+        Settings.baseDirectory = step == .chrome || step == .github ? FileManager.default.currentDirectoryPath : ""
+        Settings.setupGuideWithoutFolder = false
+        if step == .github {
+            Settings.recordExtensionVersion("test", at: Date())
+        } else {
+            defaults.removeObject(forKey: Settings.extensionVersionEvidenceKey)
+        }
+        return {
+            Settings.setupGuideReopenedAt = reopen
+            for (key, value) in zip(keys, stored) { defaults.set(value, forKey: key) }
+            PermissionChecker.terminalInstallationStatusProvider = installation
         }
     }
 

@@ -105,7 +105,7 @@ final class SetupWindowSlackPaneTests: XCTestCase {
         XCTAssertTrue(fixture.pane.clearHotKeyButton.isHidden)
 
         fixture.pane.update(makeState(hotKeyDisplayString: "⌃⌘C"))
-        XCTAssertEqual(fixture.pane.hotKeyButton.title, localized("app.slack.hotKey.change"))
+        XCTAssertEqual(fixture.pane.hotKeyButton.title, localized("app.button.change"))
         XCTAssertEqual(fixture.pane.shortcutBadge.stringValue, "⌃⌘C")
         XCTAssertFalse(fixture.pane.clearHotKeyButton.isHidden)
     }

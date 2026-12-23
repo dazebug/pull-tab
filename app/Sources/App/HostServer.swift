@@ -78,6 +78,8 @@ final class HostServer {
     /// Test-only pause before serial admission; production leaves it nil.
     private let beforeExecQueueAdmission: (() -> Void)?
 
+    private let prepareCommandSuccess: ((Date, String) -> (() -> Void)?)?
+
     /// A test-only pause lets the ownership suite hold startup between binding and arming the
     /// accept loop. Production leaves it nil; the lifecycle lock remains the real guarantee.
     var beforeAccepting: (() -> Void)?
@@ -122,12 +124,14 @@ final class HostServer {
         },
         loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
         claudeExecutableProvider: @escaping () -> Bool = { Settings.claudeIsExecutable },
-        openSettings: ((FailureCode) -> Void)? = nil
+        openSettings: ((FailureCode) -> Void)? = nil,
+        prepareCommandSuccess: ((Date, String) -> (() -> Void)?)? = nil
     ) {
         self.drain = drain
         self.recordsRequestEvidence = recordsRequestEvidence
         self.socketPath = socketPath
         self.openSettings = openSettings
+        self.prepareCommandSuccess = prepareCommandSuccess
         self.runInTerminalFactory = runInTerminal
         self.runCmuxBatchFactory = runCmuxBatch
         self.runRexPaneBatchFactory = runRexPaneBatch
@@ -321,10 +325,13 @@ final class HostServer {
             // Date remains the display anchor; uptime keeps clock adjustments from reopening the response budget.
             let requestArrivalMonotonic = monotonicNow()
             var hasLoggedBatchWarpWarning = false
+            let guideEligibleAtArrival = prepareCommandSuccess?(observedAt, Settings.baseDirectory) != nil
             beforeExecQueueAdmission?()
             let (response, terminalName) = execQueue.sync {
                 // The terminal choice has the app's settings as its single source — the request's `terminal` field is ignored.
                 let terminal = Settings.terminal
+                let baseDirectory = Settings.baseDirectory
+                let commandSucceeded = guideEligibleAtArrival ? prepareCommandSuccess?(observedAt, baseDirectory) : nil
                 // Same single source for whether its tab comes to the front
                 let activation = Settings.tabActivation
                 // Like the terminal choice, the base directory has the app's settings as its
@@ -363,7 +370,7 @@ final class HostServer {
                         )
                     }
                 }
-                let response = handleRequest(json: json, baseDirectory: Settings.baseDirectory, terminalName: terminal.displayName, run: {
+                let response = handleRequest(json: json, baseDirectory: baseDirectory, terminalName: terminal.displayName, run: {
                     resolved, position in
                     let timelineLabel = position.map { "item \($0.index)/\($0.total)" }
                     let timeline = self.timelineFactory(requestArrival, timelineLabel)
@@ -416,6 +423,16 @@ final class HostServer {
                     runBatch: runBatch,
                     message: localizedErrorMessage
                 )
+                if let commandSucceeded {
+                    let succeeded: Bool
+                    if json["items"] != nil {
+                        let items = response["items"] as? [[String: Any]]
+                        succeeded = items?.contains { $0["success"] as? Bool == true } == true
+                    } else {
+                        succeeded = response["success"] as? Bool == true
+                    }
+                    if succeeded { commandSucceeded() }
+                }
                 return (response, terminal.displayName)
             }
             let payload = (try? JSONSerialization.data(withJSONObject: response))

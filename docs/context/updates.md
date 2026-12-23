@@ -26,9 +26,9 @@ An app from before this change has no such handling, so the update away from it 
 **Source:** `app/extension-version.sh`, `app/Sources/App/ExtensionVersionEvidence.swift`, and `extension/background.js`.
 **Revisit when:** the extension ships through the Chrome Web Store, or Chrome offers another way to read the version of a loaded unpacked extension.
 
-Installing the app replaces the extension's files, but Chrome keeps running the copy it loaded until someone clicks ↻. `version` stays the same across builds, so the build adds a `version_name` that contains a hash of the extension's files. The worker sends it with every run, and in a `hello` when Chrome installs or updates it. The settings window warns when the last version it saw differs from the one it ships. A copy loaded from the repository has no `version_name` and reports `unknown`, which never warns, because its files change without a build.
+Installing the app replaces the extension's files, but Chrome keeps running the copy it loaded until someone clicks ↻. `version` stays the same across builds, so the build adds a `version_name` that contains a hash of the extension's files. The worker sends it with every run, and in a `hello` when Chrome installs or updates it. The settings window warns when the last version it saw differs from the one it ships. The setup guide leaves that warning out while it shows. A copy loaded from the repository has no `version_name` and reports `unknown`, which never warns, because its files change without a build.
 
-`hello` does not count as the first request. The install guide waits for a button press, and a loaded extension proves less than that. The app records it even while it is finishing its work, so a ↻ during an update counts. An app from before this change still takes `hello` for the first request.
+`hello` is contact, not a request. It ends the Chrome step of the setup guide. The GitHub step still waits for a command that opened in the terminal, because a loaded extension proves less than that. The app records `hello` even while it is finishing its work, so a ↻ clicked then counts. An app from before this change still takes `hello` for the first request.
 
 **Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
 

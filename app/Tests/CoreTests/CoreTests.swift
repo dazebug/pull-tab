@@ -3494,6 +3494,21 @@ final class ScreenReflectionTests: XCTestCase {
 // MARK: - Tool checking (whether z/gh/claude can actually be called in the user's shell)
 
 final class ToolCheckTests: XCTestCase {
+    func testLoginZshFindsToolsWithoutCallingDirectoryHooks() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let hookLog = home.appendingPathComponent("chpwd.log")
+        try "chpwd() { : >> '\(hookLog.path)'; }"
+            .write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        let result = try XCTUnwrap(checkTools(
+            ["ls"], shell: "/bin/zsh", environment: ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin"]
+        ))
+        XCTAssertEqual(result.available, ["ls": true])
+        XCTAssertEqual(result.executable, ["ls": true])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hookLog.path), "Tool checking must not call chpwd")
+    }
+
     func testScriptAsksEachToolAndMarksCompletion() {
         let script = toolCheckScript(["z", "gh"])
         XCTAssertTrue(script.contains("command -v z 2>/dev/null) && echo TC_OK:z"))

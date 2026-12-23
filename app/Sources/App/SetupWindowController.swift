@@ -4,6 +4,7 @@ import Core
 
 enum SetupWindowGeometry {
     static let inset: CGFloat = 25
+    static let paneTopInset: CGFloat = 16
     static let controlsWidth: CGFloat = 390
     static let columnGap: CGFloat = 28
     static let previewWidth: CGFloat = 292
@@ -308,9 +309,19 @@ enum SetupWindowPane: String, CaseIterable {
 
 private struct SetupWindowEnvironment {
     let manifest: SetupWindowManifestStatus
-    let extensionFolder: SetupWindowExtensionFolderStatus
     let snapshot: SetupWindowSnapshot
     let presentation: SetupWindowPresentation
+}
+
+func makeSetupFolderPanel(message: String?, allowsCreation: Bool) -> NSOpenPanel {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = allowsCreation
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.prompt = localized("app.panel.choosePrompt")
+    if let message { panel.message = message }
+    return panel
 }
 
 struct SetupWindowControllerEffects {
@@ -322,7 +333,31 @@ struct SetupWindowControllerEffects {
     let relaunch: () throws -> Void
     let terminate: () -> Void
     let installExtensionCopyIfNeeded: () throws -> Void
-    let openInChrome: (String) -> Void
+    let openInChrome: (String, @escaping (Bool) -> Void) -> Void
+    var chooseFolder: (NSWindow?, String?, Bool, @escaping (String) -> Void) -> Void = { window, message, allowsCreation, completion in
+        let panel = makeSetupFolderPanel(message: message, allowsCreation: allowsCreation)
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            if response == .OK, let url = panel.url { completion(url.path) }
+        }
+        if let window { panel.beginSheetModal(for: window, completionHandler: finish) }
+        else { finish(panel.runModal()) }
+    }
+    var announceGuideStep: (NSApplication, String) -> Void = { application, message in
+        NSAccessibility.post(element: application, notification: .announcementRequested, userInfo: [
+            .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+    var beep: () -> Void = { NSSound.beep() }
+    var showWarning: (NSWindow?, String, String) -> Void = { window, title, message in
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+    }
+    var showTerminalMenu: (NSMenu, NSView) -> Void = { menu, source in
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: source.bounds.maxY), in: source)
+    }
 
     static let live = SetupWindowControllerEffects(
         writeClipboard: { value in
@@ -350,10 +385,13 @@ struct SetupWindowControllerEffects {
         installExtensionCopyIfNeeded: {
             if Installer.extensionCopyNeedsUpdate() { try Installer.installExtensionCopy() }
         },
-        openInChrome: { urlString in
+        openInChrome: { urlString, completion in
             guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"),
-                  let url = URL(string: urlString) else { NSSound.beep(); return }
-            NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration())
+                  let url = URL(string: urlString) else { completion(false); return }
+            NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: NSWorkspace.OpenConfiguration()) {
+                application, error in
+                DispatchQueue.main.async { completion(application != nil && error == nil) }
+            }
         }
     )
 }
@@ -374,9 +412,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var languageChange = SetupWindowGeneralLanguageChange.unchanged
     private var terminalTestResult = SetupWindowGeneralTerminalTestResult.notRun
     private var terminalTestAttempt = 0
-    private var guideWasReopened = false
-    private var guideStepsExpanded = false
-    private var installFeedbackShown = false
+    private var chromeCompletions: [String: [(Bool) -> Void]] = [:]
+    private var guideChromeOpened = false
+    var setupGuideCandidate: SetupGuidePresentation.Candidate?
+    private(set) var guidePane: SetupGuidePane!
     private var appSocketRestartFeedback: SetupWindowActionFeedback?
     private var feedbackTerminal = Settings.terminal
     private var cmuxFeedback: SetupWindowCmuxActionResult?
@@ -390,6 +429,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var languageObserver: NSObjectProtocol?
     private var screenParametersObserver: NSObjectProtocol?
     private var requestObserver: NSObjectProtocol?
+    private var guideSuccessObserver: NSObjectProtocol?
     private var toolsObserver: NSObjectProtocol?
     private var toolbar: NSToolbar!
     private var slackToolbarItem: NSToolbarItem?
@@ -430,7 +470,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
         effects: SetupWindowControllerEffects = .live,
         workDrain: WorkDrain = .app,
-        loginShellPathProvider: @escaping () -> String = Core.loginShellPath
+        loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
+        setupGuideCandidate: SetupGuidePresentation.Candidate? = nil
     ) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 620),
@@ -445,6 +486,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         self.init(window: window)
+        self.setupGuideCandidate = setupGuideCandidate
         self.slackHotKey = slackHotKey
         self.slackLoginItem = loginItem
         self.manifestStatusProvider = manifestStatusProvider
@@ -484,6 +526,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         toolsObserver = NotificationCenter.default.addObserver(
             forName: .terminalCheckoutToolsChecked, object: nil, queue: .main
         ) { [weak self] _ in self?.refresh() }
+        guideSuccessObserver = NotificationCenter.default.addObserver(
+            forName: .terminalCheckoutGuideCommandSucceeded, object: nil, queue: .main
+        ) { [weak self] _ in self?.refresh() }
         languageObserver = NotificationCenter.default.addObserver(
             forName: .terminalCheckoutLanguageChanged, object: nil, queue: .main
         ) { [weak self] _ in self?.rebuildForLanguageChange() }
@@ -491,7 +536,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     deinit {
         stopObservingScreenParameters()
-        for observer in [requestObserver, toolsObserver, languageObserver].compactMap({ $0 }) {
+        for observer in [requestObserver, toolsObserver, languageObserver, guideSuccessObserver].compactMap({ $0 }) {
             NotificationCenter.default.removeObserver(observer)
         }
         if let hotKeyRecordingMonitor { NSEvent.removeMonitor(hotKeyRecordingMonitor) }
@@ -555,7 +600,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         selectedPane = pane
         toolbar?.selectedItemIdentifier = pane.toolbarIdentifier
         applyPaneVisibility()
-        if endedRecording { refresh() }
+        refresh()
     }
 
     private func slackToolbarImage(hasFailure: Bool) -> NSImage? {
@@ -622,9 +667,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         windowHasClosed = true
         stopObservingScreenParameters()
         rootStack?.suspendDeferredWindowUpdates()
-        guideWasReopened = false
-        guideStepsExpanded = false
-        installFeedbackShown = false
+        if Settings.setupGuideReopenedAt != nil { guideChromeOpened = false }
+        Settings.setupGuideReopenedAt = nil
+        window?.level = .normal
         openingReasons.removeAll {
             if case .claudeInputRejected = $0 { return true }
             return false
@@ -645,19 +690,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         let stableSocket = terminal == .cmux ? PermissionChecker.cmuxSocketStatus(channel: .stable) : nil
         let nightlySocket = terminal == .cmuxNightly ? PermissionChecker.cmuxSocketStatus(channel: .nightly) : nil
         let rexConnection = terminal == .rex ? PermissionChecker.rexConnectionStatus() : nil
-        let rawBaseDirectory = Settings.baseDirectory
-        let baseDirectory: SetupWindowBaseDirectoryStatus
-        do {
-            if let normalized = try normalizedBaseDirectory(rawBaseDirectory) {
-                var isDirectory: ObjCBool = false
-                let exists = FileManager.default.fileExists(atPath: normalized, isDirectory: &isDirectory)
-                baseDirectory = .normalized(normalized, directoryExists: exists && isDirectory.boolValue)
-            } else {
-                baseDirectory = .unconfigured
-            }
-        } catch {
-            baseDirectory = .invalidStoredValue
-        }
+        let baseDirectory = Settings.baseDirectoryStatus
         let tools = Settings.toolAvailability.map {
             SetupWindowToolResults(available: $0, executable: Settings.toolExecutables ?? [:])
         }
@@ -673,6 +706,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             manifest: manifest,
             extensionFolder: folder,
             lastRequestAt: Settings.lastRequestAt,
+            hasExtensionContact: Settings.extensionVersionEvidence != nil,
             warnsAboutExtensionVersion: shouldWarnAboutExtensionVersion(
                 expected: Installer.bundledExtensionVersion, evidence: Settings.extensionVersionEvidence,
                 lastRequestAt: Settings.lastRequestAt
@@ -693,12 +727,10 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             cmuxIdentityMode: Settings.cmuxPlacementIdentityMode,
             cmuxFixedName: Settings.cmuxPlacementFixedName,
             cmuxArrangement: Settings.cmuxPlacementArrangement,
-            rexArrangement: Settings.rexPlacementArrangement,
-            guideWasReopened: guideWasReopened
+            rexArrangement: Settings.rexPlacementArrangement
         )
         return SetupWindowEnvironment(
             manifest: manifest,
-            extensionFolder: folder,
             snapshot: snapshot,
             presentation: SetupWindowPresentationModel.make(from: snapshot)
         )
@@ -723,19 +755,24 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             feedbackTerminal = terminal
         }
         let presentation = environment.presentation
+        let guide = setupGuide(environment.snapshot)
+        let previousStep = guidePane.model?.expanded
         slackRecoveryByOrder = slackRequestFailuresByOrder.compactMapValues(slackRecovery(for:))
         sharedPanel.update(
             presentation,
             manifest: environment.manifest,
-            extensionFolder: environment.extensionFolder,
-            installStepsExpanded: guideStepsExpanded,
-            installFeedback: installFeedbackShown ? localized("app.setup.install.chrome.feedback") : nil,
             cmuxActionResult: cmuxFeedback,
+            guideProblems: guide.isVisible ? guide.problems : nil,
             appSocketRestart: appSocketRestartFeedback,
             slackRecovery: slackRecoveryByOrder
         )
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
+        guidePane.update(guide, general: generalState, terminalMenu: makeGuideTerminalPopup(), help: guideFolderHelp)
+        if let previousStep, let next = guide.expanded, previousStep != next,
+           let label = guidePane.expandedLabel, !isRebuildingForLanguageChange, !windowHasClosed {
+            effects.announceGuideStep(NSApp, label)
+        }
         githubPane.update(makeGitHubState(environment))
         var slackState = makeSlackState()
         if isRecordingHotKey, !slackState.canRecordHotKey {
@@ -909,13 +946,16 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         sharedPanel = SetupWindowSharedPanel(
             presentation: environment.presentation,
             manifest: environment.manifest,
-            extensionFolder: environment.extensionFolder,
             cmuxActionResult: cmuxFeedback,
             target: self,
             selectors: sharedPanelSelectors
         )
         generalPane = SetupWindowGeneralPane(
             state: makeGeneralState(environment), target: self, selectors: generalPaneSelectors
+        )
+        guidePane = SetupGuidePane(
+            target: self, languageChange: #selector(languageChanged), restart: #selector(restartForLanguage),
+            selectors: guideSelectors
         )
         githubPane = SetupWindowGitHubPane(
             state: makeGitHubState(environment), target: self, selectors: githubPaneSelectors
@@ -927,6 +967,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         for (identifier, view) in [
             ("panel.shared", sharedPanel as NSView),
             ("pane.general", generalPane as NSView),
+            ("pane.guide", guidePane as NSView),
             ("pane.github", githubPane as NSView),
             ("pane.slack", slackPane as NSView),
         ] {
@@ -976,6 +1017,19 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         ]
     }
 
+    var guideSelectors: [SetupGuideAction: Selector] {
+        [
+            .changeTerminal: #selector(changeGuideTerminal),
+            .changeFolder: #selector(changeGuideFolder),
+            .chooseFolder: #selector(chooseGuideFolder),
+            .skipFolder: #selector(skipGuideFolder),
+            .useFolder: #selector(useGuideFolder),
+            .openChrome: #selector(openGuideChrome),
+            .openGitHub: #selector(openGuideGitHub),
+            .dismiss: #selector(dismissSetupGuide),
+        ]
+    }
+
     private var generalPaneSelectors: [SetupWindowGeneralAction: Selector] {
         [
             .terminalChanged: #selector(terminalChanged(_:)),
@@ -1012,7 +1066,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private func applyPaneVisibility() {
         guard rootStack != nil else { return }
-        generalPane?.isHidden = selectedPane != .general
+        let guideVisible = guidePane?.model?.isVisible == true && selectedPane == .general
+        guidePane?.isHidden = !guideVisible
+        guidePane?.updateProblemSpacing(sharedPanel?.isHidden == false)
+        generalPane?.isHidden = selectedPane != .general || guideVisible
+        sharedPanel?.guidePrimaryAction = guideVisible ? guidePane.primaryAction : nil
+        window?.level = guideVisible && !windowHasClosed && guidePane.model?.floatsWindow == true ? .floating : .normal
         githubPane?.isHidden = selectedPane != .github
         slackPane?.isHidden = selectedPane != .slack
         sharedPanel?.panePrimaryAction = switch selectedPane {
@@ -1190,7 +1249,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         rootStack.afterNextWindowUpdate { [weak self, weak window] in
             guard let self, let window, self.window === window else { return }
             self.restore(place, in: window)
-            if reopenHelp, self.selectedPane == .general {
+            if reopenHelp, self.selectedPane == .general, !self.generalPane.isHidden {
                 self.generalPane.showHelp()
             }
         }
@@ -1259,47 +1318,209 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         refresh()
     }
 
-    @objc private func openExtensionsPage() { effects.openInChrome("chrome://extensions") }
+    private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
+        SetupGuidePresentation(
+            snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
+            contact: Settings.extensionVersionEvidence?.observedAt,
+            finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
+            chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
+        )
+    }
 
-    @objc private func installInChrome() {
-        do { try effects.installExtensionCopyIfNeeded() }
-        catch {
-            showError(localized("app.alert.extensionFolderFailed"), error)
-            return
+    private var guideFolderHelp: String {
+        Settings.toolAvailability?["zoxide"] == true
+            ? localized("app.setup.github.baseDirectory.help") : localized("app.setup.guide.folder.help")
+    }
+
+    private func makeGuideTerminalPopup() -> NSPopUpButton {
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.autoenablesItems = false
+        popup.target = self
+        popup.action = #selector(terminalChanged)
+        popup.identifier = setupWindowControlRole(#selector(terminalChanged), "guide")
+        for item in generalPane.terminalPopup.itemArray {
+            let copy = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+            copy.representedObject = item.representedObject
+            copy.isEnabled = item.isEnabled
+            popup.menu?.addItem(copy)
         }
-        _ = effects.writeClipboard(Installer.extensionDirectory)
-        openExtensionsPage()
-        // The recovery block for a vanished folder offers this action to a user who already has a
-        // recorded request, for whom the checklist is otherwise hidden; reopen it to show the steps.
-        if Settings.lastRequestAt != nil { guideWasReopened = true }
-        guideStepsExpanded = true
-        installFeedbackShown = true
+        popup.selectItem(at: generalPane.terminalPopup.indexOfSelectedItem)
+        return popup
+    }
+
+    @objc private func changeGuideTerminal(_ sender: NSButton) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for item in generalPane.terminalPopup.itemArray {
+            let choice = NSMenuItem(title: item.title, action: #selector(selectGuideTerminal), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = item.representedObject
+            choice.state = item == generalPane.terminalPopup.selectedItem ? .on : .off
+            choice.isEnabled = item.isEnabled
+            menu.addItem(choice)
+        }
+        effects.showTerminalMenu(menu, sender)
+    }
+
+    @objc private func selectGuideTerminal(_ sender: NSMenuItem) {
+        guard sender.isEnabled, let value = sender.representedObject as? String else { return }
+        Settings.terminal = Terminal(storedValue: value)
         refresh()
     }
 
+    @objc private func openExtensionsPage() { openChromeWithAudibleFailure("chrome://extensions") }
+
+    private func openChromeWithAudibleFailure(_ url: String) {
+        openChrome(url) { [beep = effects.beep] opened in
+            if !opened { beep() }
+        }
+    }
+
+    private func openChrome(_ url: String, completion: @escaping (Bool) -> Void) {
+        chromeCompletions[url, default: []].append(completion)
+        guard chromeCompletions[url]?.count == 1 else { return }
+        effects.openInChrome(url) { [weak self] opened in
+            let completions = self?.chromeCompletions.removeValue(forKey: url) ?? []
+            completions.forEach { $0(opened) }
+        }
+    }
+
+    @objc private func installInChrome() {
+        guard prepareExtensionFolder() else { return }
+        Settings.setupGuideWithoutFolder = true
+        Settings.setupGuideReopenedAt = Date()
+        guideChromeOpened = false
+        guidePane.clearFeedback()
+        selectPane(.general)
+        openExtensionsWithCopiedPath()
+    }
+
+    @objc private func openGuideChrome() {
+        guard prepareExtensionFolder() else { return }
+        openExtensionsWithCopiedPath()
+    }
+
+    private func prepareExtensionFolder() -> Bool {
+        do {
+            try effects.installExtensionCopyIfNeeded()
+            return true
+        } catch {
+            showError(localized("app.alert.extensionFolderFailed"), error)
+            return false
+        }
+    }
+
+    private func openExtensionsWithCopiedPath() {
+        let reportFailure = chromeFailure(for: .chrome)
+        guard effects.writeClipboard(Installer.extensionDirectory) else {
+            reportFailure()
+            return
+        }
+        openChrome("chrome://extensions") { [weak self] opened in
+            guard opened else { reportFailure(); return }
+            guard let self, !self.windowHasClosed else { return }
+            self.guidePane.clearFeedback()
+            self.guideChromeOpened = true
+            self.refresh()
+        }
+    }
+
     @objc private func dismissSetupGuide() {
-        guideWasReopened = false
-        guideStepsExpanded = false
-        installFeedbackShown = false
+        Settings.setupGuideFinished = true
+        Settings.setupGuideReopenedAt = nil
+        guideChromeOpened = false
+        guidePane.clearFeedback()
         refresh()
     }
 
     @objc private func reshowInstall() {
         generalPane.generalHelpPopover.close()
-        guideWasReopened = true
-        guideStepsExpanded = false
+        Settings.setupGuideWithoutFolder = false
+        Settings.setupGuideReopenedAt = Date()
+        guideChromeOpened = false
+        guidePane.clearFeedback()
+        selectPane(.general)
+    }
+
+    @objc private func openOptionsPage() { openChromeWithAudibleFailure(Installer.optionsPageURL) }
+
+    private func chromeFailure(for step: SetupGuideStep) -> () -> Void {
+        { [weak self, beep = effects.beep] in
+            guard let self, !self.windowHasClosed else { beep(); return }
+            self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: step)
+            self.refresh()
+            if self.guidePane.isHidden || self.guidePane.model?.expanded != step { beep() }
+        }
+    }
+
+    @objc private func openGuideGitHub() {
+        openChrome("https://github.com/") { [weak self, reportFailure = chromeFailure(for: .github)] opened in
+            guard opened else { reportFailure(); return }
+            self?.guidePane.setFeedback(nil, for: .github)
+            self?.refresh()
+        }
+    }
+
+    @objc private func useGuideFolder() {
+        guard case .candidate(let candidate)? = guidePane.model?.folderCard else { return }
+        if case .normalized(_, directoryExists: false) = Settings.directoryStatus(candidate.path) {
+            setupGuideCandidate = nil
+            guidePane.setFeedback(localized("app.baseDir.notSaved", localized("app.baseDir.reason.missing")), for: .folder)
+            refresh()
+            return
+        }
+        saveGuideFolder(candidate.path, opensChrome: true)
+    }
+
+    @objc private func skipGuideFolder() {
+        Settings.setupGuideWithoutFolder = true
+        advanceAfterGuideFolder()
         refresh()
     }
 
-    @objc private func openOptionsPage() { effects.openInChrome(Installer.optionsPageURL) }
+    private func advanceAfterGuideFolder() {
+        guidePane.clearFeedback()
+        if !guideChromeOpened, setupGuide(currentEnvironment().snapshot).expanded == .chrome { openGuideChrome() }
+    }
+
+    @objc private func chooseGuideFolder() { chooseGuideDirectory(opensChrome: true) }
+    @objc private func changeGuideFolder() { chooseGuideDirectory(opensChrome: false) }
+
+    private func chooseGuideDirectory(opensChrome: Bool) {
+        effects.chooseFolder(window, guideFolderHelp, true) { [weak self] path in
+            self?.saveGuideFolder(path, opensChrome: opensChrome)
+        }
+    }
+
+    private func saveGuideFolder(_ path: String, opensChrome: Bool) {
+        do {
+            try saveBaseDirectory(path)
+            Settings.setupGuideWithoutFolder = false
+            if opensChrome { advanceAfterGuideFolder() } else { guidePane.clearFeedback() }
+        } catch CommandError.invalidBaseDirectory(let problem, _) {
+            let message = localized("app.baseDir.notSaved", setupWindowBaseDirectoryReason(problem))
+            if guidePane.model?.expanded == .folder {
+                guidePane.setFeedback(message, for: .folder)
+            } else {
+                effects.showWarning(window, localized("app.setup.github.baseDirectory.title"), message)
+            }
+        } catch {
+            showError(localized("app.setup.github.baseDirectory.title"), error)
+        }
+        refresh()
+    }
+
+    private func saveBaseDirectory(_ path: String) throws {
+        let normalized = try normalizedBaseDirectory(path) ?? ""
+        Settings.baseDirectory = normalized
+        githubPane.baseDirectoryField.stringValue = normalized
+    }
 
     @objc private func baseDirectoryEdited() {
         guard !isRebuildingForLanguageChange else { return }
         let typed = githubPane.baseDirectoryField.stringValue
         do {
-            let normalized = try normalizedBaseDirectory(typed)
-            Settings.baseDirectory = normalized ?? ""
-            githubPane.baseDirectoryField.stringValue = normalized ?? ""
+            try saveBaseDirectory(typed)
         } catch {
             refresh()
             return
@@ -1325,17 +1546,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func chooseDirectory(_ completion: @escaping (String) -> Void) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = localized("app.panel.choosePrompt")
-        let finish: (NSApplication.ModalResponse) -> Void = { response in
-            guard response == .OK, let url = panel.url else { return }
-            completion(url.path)
-        }
-        if let window { panel.beginSheetModal(for: window, completionHandler: finish) }
-        else { finish(panel.runModal()) }
+        effects.chooseFolder(window, nil, false, completion)
     }
 
     @objc private func placementArrangementChanged(_ sender: NSSegmentedControl) {
@@ -1525,7 +1736,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openTerminalSettings() {
-        revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
+        selectPane(.general)
+        if !guidePane.isHidden, let control = guidePane.terminalControl {
+            revealSetting(control, in: guidePane, pane: .general)
+        } else if guidePane.isHidden {
+            revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
+        }
     }
 
     private func slackRecovery(for error: Error) -> SetupWindowSlackRecovery? {
@@ -1631,17 +1847,13 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func showError(_ title: String, _ error: Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = localizedErrorMessage(error)
-        if let window { alert.beginSheetModal(for: window) } else { alert.runModal() }
+        effects.showWarning(window, title, localizedErrorMessage(error))
     }
 }
 
-private extension NSView {
+extension NSView {
     func firstDescendant(withRole role: NSUserInterfaceItemIdentifier) -> NSView? {
-        for view in subviews {
+        for view in subviews where !view.isHidden {
             if view.identifier == role { return view }
             if let found = view.firstDescendant(withRole: role) { return found }
         }

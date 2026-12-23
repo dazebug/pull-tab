@@ -69,6 +69,7 @@ struct SetupWindowSnapshot {
     let manifest: SetupWindowManifestStatus
     let extensionFolder: SetupWindowExtensionFolderStatus
     let lastRequestAt: Date?
+    let hasExtensionContact: Bool
     let warnsAboutExtensionVersion: Bool
     let appSocket: SetupWindowAppSocketStatus
     let selectedTerminal: Terminal
@@ -87,12 +88,12 @@ struct SetupWindowSnapshot {
     let cmuxFixedName: String?
     let cmuxArrangement: String?
     let rexArrangement: String?
-    let guideWasReopened: Bool
 
     init(
         manifest: SetupWindowManifestStatus = .registered,
         extensionFolder: SetupWindowExtensionFolderStatus = .present,
         lastRequestAt: Date? = nil,
+        hasExtensionContact: Bool = false,
         warnsAboutExtensionVersion: Bool = false,
         appSocket: SetupWindowAppSocketStatus = .listening,
         selectedTerminal: Terminal = .iterm,
@@ -110,12 +111,12 @@ struct SetupWindowSnapshot {
         cmuxIdentityMode: String? = nil,
         cmuxFixedName: String? = nil,
         cmuxArrangement: String? = nil,
-        rexArrangement: String? = nil,
-        guideWasReopened: Bool = false
+        rexArrangement: String? = nil
     ) {
         self.manifest = manifest
         self.extensionFolder = extensionFolder
         self.lastRequestAt = lastRequestAt
+        self.hasExtensionContact = hasExtensionContact
         self.warnsAboutExtensionVersion = warnsAboutExtensionVersion
         self.appSocket = appSocket
         self.selectedTerminal = selectedTerminal
@@ -134,7 +135,6 @@ struct SetupWindowSnapshot {
         self.cmuxFixedName = cmuxFixedName
         self.cmuxArrangement = cmuxArrangement
         self.rexArrangement = rexArrangement
-        self.guideWasReopened = guideWasReopened
     }
 
     func isInstalled(_ terminal: Terminal) -> Bool? {
@@ -322,7 +322,6 @@ struct SetupWindowPreviewModels: Equatable {
 
 struct SetupWindowPresentation {
     let problems: [SetupWindowProblem]
-    let showsFirstInstallChecklist: Bool
     let connectionSentence: SetupWindowConnectionSentence
     let baseDirectoryNotice: SetupWindowBaseDirectoryNotice?
     let slackToolbarHasFailureDot: Bool
@@ -344,7 +343,6 @@ enum SetupWindowPresentationModel {
 
         return SetupWindowPresentation(
             problems: problems(from: snapshot),
-            showsFirstInstallChecklist: snapshot.lastRequestAt == nil || snapshot.guideWasReopened,
             connectionSentence: snapshot.lastRequestAt.map {
                 .requestRecorded(at: $0)
             } ?? .waitingForFirstRequest,
@@ -399,7 +397,7 @@ enum SetupWindowPresentationModel {
         if snapshot.warnsAboutExtensionVersion {
             current.append(.init(severity: .warning, copy: .extensionOutdated))
         }
-        if snapshot.lastRequestAt != nil, snapshot.extensionFolder == .missing {
+        if snapshot.lastRequestAt != nil || snapshot.hasExtensionContact, snapshot.extensionFolder == .missing {
             current.append(.init(severity: .error, copy: .extensionFolderMissingAfterRequest))
         }
         if snapshot.appSocket == .unavailable {

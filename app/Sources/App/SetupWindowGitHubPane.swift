@@ -45,7 +45,7 @@ func setupWindowGitHubEffectSentence(_ sentence: SetupWindowEffectSentence) -> S
     }
 }
 
-private func setupWindowBaseDirectoryReason(_ problem: BaseDirectoryProblem) -> String {
+func setupWindowBaseDirectoryReason(_ problem: BaseDirectoryProblem) -> String {
     switch problem {
     case .notAbsolute:
         return localized("app.baseDir.reason.notAbsolute")
@@ -314,7 +314,7 @@ final class SetupWindowGitHubPane: NSView {
         NSLayoutConstraint.activate([
             contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SetupWindowGeometry.inset),
             contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SetupWindowGeometry.inset),
-            contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            contentStack.topAnchor.constraint(equalTo: topAnchor, constant: SetupWindowGeometry.paneTopInset),
             contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
         ])
     }

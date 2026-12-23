@@ -140,6 +140,69 @@ enum Settings {
         return stored as? String ?? String(describing: stored)
     }
 
+    static var baseDirectoryStatus: SetupWindowBaseDirectoryStatus { directoryStatus(baseDirectory) }
+
+    static func directoryStatus(_ baseDirectory: String) -> SetupWindowBaseDirectoryStatus {
+        do {
+            guard let path = try normalizedBaseDirectory(baseDirectory) else { return .unconfigured }
+            var directory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: path, isDirectory: &directory)
+            return .normalized(path, directoryExists: exists && directory.boolValue)
+        } catch {
+            return .invalidStoredValue
+        }
+    }
+
+    /// True after completion or dismissal. An absent value needs migration from the last request.
+    static var setupGuideFinished: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupGuideFinished") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupGuideFinished") }
+    }
+
+    private static let guideReopenLock = NSLock()
+    private static var reopenedAt: Date?
+
+    static var setupGuideReopenedAt: Date? {
+        get { guideReopenLock.withLock { reopenedAt } }
+        set { guideReopenLock.withLock { reopenedAt = newValue } }
+    }
+
+    /// Asked when a command arrives and again when it starts; the returned closure asks once more after
+    /// the terminal has opened. The folder can change in between, so none of the three is redundant.
+    static func prepareSetupGuideCommandSuccess(arrivedAt: Date, baseDirectory: String) -> (() -> Void)? {
+        if let reopened = setupGuideReopenedAt {
+            guard arrivedAt > reopened else { return nil }
+        } else if setupGuideFinished { return nil }
+        func folderStepAnswered(_ path: String) -> Bool {
+            SetupGuidePresentation.folderValue(directoryStatus(path), withoutFolder: setupGuideWithoutFolder) != nil
+        }
+        guard folderStepAnswered(baseDirectory) else { return nil }
+        return {
+            guard folderStepAnswered(Settings.baseDirectory) else { return }
+            guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
+        }
+    }
+
+    // Called with guideReopenLock held.
+    private static func finishSetupGuide(arrivedAt: Date) {
+        setupGuideFinished = true
+        if let reopenedAt, arrivedAt > reopenedAt { Self.reopenedAt = nil }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: arrivedAt)
+        }
+    }
+
+    static func initializeSetupGuide() {
+        if UserDefaults.standard.object(forKey: "setupGuideFinished") == nil {
+            setupGuideFinished = lastRequestAt != nil
+        }
+    }
+
+    static var setupGuideWithoutFolder: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupGuideWithoutFolder") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupGuideWithoutFolder") }
+    }
+
     /// When the last request arrived on the socket — the only evidence that the extension really is
     /// loaded in Chrome and connected. A prepared folder cannot tell you whether Chrome loaded it.
     static var lastRequestAt: Date? {
@@ -213,6 +276,8 @@ enum Settings {
 extension Notification.Name {
     /// Posted when a socket request is handled — the setup window, if open, updates its state live
     static let terminalCheckoutRequestHandled = Notification.Name("TerminalCheckoutRequestHandled")
+    /// Posted when a command has ended the setup guide; the object is the time that command arrived
+    static let terminalCheckoutGuideCommandSucceeded = Notification.Name("TerminalCheckoutGuideCommandSucceeded")
     /// Posted when the tool check finishes — it runs in the background, so the window can be up first
     static let terminalCheckoutToolsChecked = Notification.Name("TerminalCheckoutToolsChecked")
     /// Posted after the language choice changes — our own strings redraw immediately, with no restart

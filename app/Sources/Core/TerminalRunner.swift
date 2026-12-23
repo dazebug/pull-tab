@@ -72,9 +72,9 @@ public enum ClaudeInputBlocker: Equatable, CaseIterable {
     /// pane cannot be addressed — `send-text` and `get-text` both need a mux pane id
     case wezTermSessionUnavailable
 
-    /// Is the setup window the place to fix this? It has shared problem blocks and the first-install
-    /// checklist, so it answers the two Warp reasons. It has no WezTerm control — bringing it
-    /// forward for "start WezTerm first" takes focus away from Chrome and shows nothing to do.
+    /// Is the setup window the place to fix this? Its problem blocks answer the two Warp reasons.
+    /// It has no WezTerm control — bringing it forward for "start WezTerm first" takes focus away
+    /// from Chrome and shows nothing to do.
     public var setupWindowCanHelp: Bool {
         switch self {
         case .warpAccessibility, .warpHelperUnavailable: return true
