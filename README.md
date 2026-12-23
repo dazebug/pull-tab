@@ -1,4 +1,3 @@
-
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <a href="README.zh-Hant.md">🇹🇼 繁體中文</a> · <b>🇺🇸 English</b> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -92,7 +91,7 @@ git pull --ff-only
 
 `install.sh` lets the app finish the work it has already accepted, for up to five minutes, and then replaces it. Buttons you press in the meantime run nothing and say that Pull Tab is shutting down. If the work takes longer, the script stops and tells you what to do next. An app without this wait (added in December 2026) stops at once, so let its commands finish before you update it.
 
-Then click ↻ on the Pull Tab card at `chrome://extensions`. Open GitHub tabs switch to the new buttons without a reload. If one still shows the old buttons, copy any note you have not sent, then reload it. A button that was still waiting for its result says that it could not confirm whether the command ran, so check the terminal before you press it again.
+Then click ↻ on the Pull Tab card at `chrome://extensions`. Open GitHub tabs switch to the new buttons without a reload. A tab opened with a version from before December 2026 keeps its old buttons, so copy any note you have not sent there, then reload it. A button that was still waiting for its result says that it could not confirm whether the command ran, so check the terminal before you press it again.
 
 A rebuild whose code changed also changes the app's ad-hoc signing identity, so iTerm2 users allow the Automation prompt once more, and Warp users of typed claude input grant Accessibility again ([Troubleshooting](#troubleshooting)). Rex needs no macOS permission, so a rebuild changes nothing for it.
 

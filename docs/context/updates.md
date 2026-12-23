@@ -16,6 +16,8 @@ An app from before this change has no such handling, so the update away from it 
 
 **Rejected alternatives:** a quit request over the socket, because older apps record any request as the extension's first contact and would hide the install guide; the quit Apple event, because it could hold up a logout and whether it raises an Automation prompt was not measured; and a lock shared with the relay, which has to stay a forwarder.
 
+**Cost, accepted:** a Slack run that fails as the app's last piece of work is only recorded in the log, because the window that would explain it closes with the app.
+
 ## The app compares the extension Chrome runs with the one it ships
 
 **Type:** decision
@@ -34,15 +36,15 @@ Installing the app replaces the extension's files, but Chrome keeps running the 
 
 **Type:** decision
 **Status:** active
-**Evidence:** measured in Chrome 159 on 2026-12-23 with signed-out GitHub, on PR and issue-list tabs: three earlier versions to this one, this one to itself twice in a row, soft navigation afterwards, and 30 tabs including a frozen and two discarded ones. Each updated tab had one set of buttons and sent one request per press.
+**Evidence:** measured in Chrome 159 on 2026-12-23 with signed-out GitHub. This version was reloaded twice in a row under PR and issue-list tabs, which then followed a soft navigation. It was installed under PR, issue and issue-list tabs that were already open. It was reloaded under 30 tabs, one of them frozen and two discarded. Every tab it drew had one set of buttons, and each press sent one request. PR tabs drawn by three earlier versions kept their buttons until the tab was reloaded. In 104 randomized runs of 50 actions on GitHub-like pages, with shortened timers, no command ran twice and no unknown outcome disappeared unseen.
 **Source:** `injectOpenTabs` in `extension/background.js`, the handover at the end of `extension/content.js`, and `tests/failure-notice.test.js`.
 **Revisit when:** Chrome runs a reloaded extension's content scripts in open tabs itself, or the page gains state that text cannot carry.
 
-Chrome does not run a reloaded extension's content scripts in tabs that are already open. Their buttons stayed on the page and could only ask for a reload. The worker now injects the files the manifest declares. The new copy fires a DOM event. The old copy answers only when its extension context is gone: it stops its listeners and timers, removes what it drew, and leaves its unsent notes, notices and list results, and the rows selected with Pull Tab's own checkboxes as JSON on the document element. Nothing is sent again. A run still waiting for its answer becomes an unknown outcome because the old copy can no longer receive it.
+Chrome does not run a reloaded extension's content scripts in tabs that are already open. Their buttons stayed on the page and could only ask for a reload. The worker now injects the files the manifest declares. The new copy fires a DOM event. The old copy answers only when its extension context is gone: it stops its listeners and timers, removes what it drew, and leaves its unsent notes, the unconfirmed outcomes nobody has seen, its list results, and the rows selected with Pull Tab's own checkboxes as JSON on the document element. A notice counts as seen after one uninterrupted second with at least half of it in a visible tab’s window, or when the user closes it. Notices that were seen and failures that certainly ran nothing are dropped, as they are when the page changes. Nothing is sent again. A run still waiting for its answer becomes an unknown outcome because the old copy can no longer receive it.
 
 The page can read and forge that JSON. Notes only fill the note box. Notices and list results use Pull Tab’s own wording, with any diagnostic shown as plain text.
 
-Versions from before the handover leave no mark on the page. The new copy removes their buttons, except in a tab where such a version still holds a note with text or waits for an answer: that tab is left alone until it reloads, because nothing else keeps them.
+Versions from before the handover leave no mark on the page, so an update skips their tabs, and a press there asks for a reload as it always has. Replacing them in place was tried. Such a copy cannot report a run that waits on another page or a note that is closed, so the same command could go out twice without a warning, and its own navigation listener later removed the new buttons and the selection. A first install has no earlier copy to meet, so tabs without the mark get the files too, unless Pull Tab's buttons are already there.
 
 **Cost, accepted:** a tab that is navigating during the reload can receive the files twice. The second copy stops at its first declaration, so the page keeps one set of buttons and the extension card lists "Identifier … has already been declared".
 
