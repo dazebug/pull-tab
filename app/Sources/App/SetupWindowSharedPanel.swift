@@ -75,32 +75,21 @@ enum SetupWindowSlackRecovery {
 }
 
 final class SetupWindowSharedPanel: NSView {
-    private(set) var presentation: SetupWindowPresentation
-    private var manifest: SetupWindowManifestStatus
-    private var extensionFolder: SetupWindowExtensionFolderStatus
     private weak var actionTarget: AnyObject?
     private let selectors: [SetupWindowSharedPanelAction: Selector]
     private let contentStack = NSStackView()
     private var blocksByRole: [String: SetupWindowProblemBlockView] = [:]
 
     private(set) var problemBlockViews: [SetupWindowProblemBlockView] = []
-    private(set) var installChecklistView: SetupWindowInstallChecklistView?
     var wrappingStatusLabelsForTesting: [NSTextField] {
-        let problemLabels = blocksByRole.values.flatMap {
+        blocksByRole.values.flatMap {
             $0.paragraphLabels + $0.effectLabels + [$0.actionFeedbackLabelForTesting]
         }
-        let checklistLabels = installChecklistView.map { checklist in
-            checklist.steps.map(\.statusLabel) + checklist.guideStepLabels + [checklist.feedbackLabel]
-        } ?? []
-        return problemLabels + checklistLabels
     }
 
     init(
         presentation: SetupWindowPresentation,
         manifest: SetupWindowManifestStatus,
-        extensionFolder: SetupWindowExtensionFolderStatus,
-        installStepsExpanded: Bool = false,
-        installFeedback: String? = nil,
         cmuxActionResult: SetupWindowCmuxActionResult? = nil,
         target: AnyObject?,
         selectors: [SetupWindowSharedPanelAction: Selector]
@@ -109,9 +98,6 @@ final class SetupWindowSharedPanel: NSView {
             SetupWindowSharedPanelAction.allCases.allSatisfy { selectors[$0] != nil },
             "the shared panel needs a selector for every action it can present"
         )
-        self.presentation = presentation
-        self.manifest = manifest
-        self.extensionFolder = extensionFolder
         self.actionTarget = target
         self.selectors = selectors
         super.init(frame: .zero)
@@ -147,41 +133,22 @@ final class SetupWindowSharedPanel: NSView {
             contentStack.addArrangedSubview(block)
             block.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         }
-        let checklist = SetupWindowInstallChecklistView(
-            manifest: manifest,
-            extensionFolder: extensionFolder,
-            requestRecorded: Self.hasRequestRecord(presentation),
-            guideStepsExpanded: installStepsExpanded,
-            installFeedback: installFeedback,
-            target: target,
-            selectors: selectors
-        )
-        installChecklistView = checklist
-        contentStack.addArrangedSubview(checklist)
-        checklist.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        update(presentation, manifest: manifest, extensionFolder: extensionFolder,
-               installStepsExpanded: installStepsExpanded,
-               installFeedback: installFeedback,
+        update(presentation, manifest: manifest,
                cmuxActionResult: cmuxActionResult)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Expands the Chrome steps in the retained checklist. The install action reaches the same
-    /// state through `update(_:…installStepsExpanded:…)`; only tests call this directly.
-    func showChromeInstallationSteps() {
-        installChecklistView?.showChromeInstallationSteps()
-    }
-
     private weak var previousPrimary: SetupPrimaryButton?
+
+    weak var guidePrimaryAction: SetupPrimaryButton? { didSet { updatePrimaryAction() } }
 
     weak var panePrimaryAction: SetupPrimaryButton? {
         didSet { updatePrimaryAction() }
     }
 
     private func updatePrimaryAction() {
-        let installButtons = installChecklistView?.steps.compactMap(\.actionButton) ?? []
-        let guide = presentation.showsFirstInstallChecklist ? installButtons.first(where: { !$0.isHidden }) : nil
+        let guide = guidePrimaryAction
         func actions(for severity: SetupWindowProblemSeverity) -> [SetupPrimaryButton] {
             problemBlockViews.filter { $0.problem.severity == severity }
                 .compactMap { $0.actionButtons.first(where: { !$0.isHidden }) }
@@ -194,41 +161,19 @@ final class SetupWindowSharedPanel: NSView {
             warnings: actions(for: .warning), paneAction: eligiblePaneAction
         )
         previousPrimary?.setPrimary(false)
-        primary?.setPrimary(true, acceptsReturn: primary === guide)
+        primary?.setPrimary(true, acceptsReturn: guide != nil && primary === guide)
         previousPrimary = primary
     }
 
     func update(
         _ presentation: SetupWindowPresentation,
         manifest: SetupWindowManifestStatus,
-        extensionFolder: SetupWindowExtensionFolderStatus,
-        installStepsExpanded: Bool,
-        installFeedback: String?,
         cmuxActionResult: SetupWindowCmuxActionResult? = nil,
+        guideProblems: [SetupWindowProblem]? = nil,
         appSocketRestart: SetupWindowActionFeedback? = nil,
         slackRecovery: [Int: SetupWindowSlackRecovery] = [:]
     ) {
-        self.presentation = presentation
-        self.manifest = manifest
-        self.extensionFolder = extensionFolder
-        installChecklistView?.update(
-            manifest: manifest,
-            extensionFolder: extensionFolder,
-            requestRecorded: Self.hasRequestRecord(presentation),
-            visible: presentation.showsFirstInstallChecklist,
-            guideStepsExpanded: installStepsExpanded,
-            installFeedback: installFeedback
-        )
-
-        let visibleProblems = presentation.problems.filter { problem in
-            guard presentation.showsFirstInstallChecklist else { return true }
-            switch problem.copy {
-            case .manifestNotRegistered, .manifestWrongRelayPath, .manifestWrongExtensionID:
-                return false
-            default:
-                return true
-            }
-        }
+        let visibleProblems = guideProblems ?? presentation.problems
         var ordered: [SetupWindowProblemBlockView] = []
         for problem in visibleProblems {
             let role = Self.blockRoleQualifier(for: problem)
@@ -272,9 +217,7 @@ final class SetupWindowSharedPanel: NSView {
         updatePrimaryAction()
         let opening = ordered.filter { $0.problem.isOpeningReason }
         let remaining = ordered.filter { !$0.problem.isOpeningReason }
-        var arranged: [NSView] = opening
-        if presentation.showsFirstInstallChecklist, let installChecklistView { arranged.append(installChecklistView) }
-        arranged += remaining
+        let arranged: [NSView] = opening + remaining
         let current = contentStack.arrangedSubviews
         if current.count != arranged.count || zip(current, arranged).contains(where: { $0 !== $1 }) {
             for view in current { contentStack.removeArrangedSubview(view) }
@@ -333,11 +276,6 @@ final class SetupWindowSharedPanel: NSView {
         default:
             return roleQualifier(for: problem.copy)
         }
-    }
-
-    private static func hasRequestRecord(_ presentation: SetupWindowPresentation) -> Bool {
-        if case .requestRecorded = presentation.connectionSentence { return true }
-        return false
     }
 
     private static func copy(
@@ -787,363 +725,6 @@ final class SetupWindowProblemBlockView: NSView {
             copy.title
         )
         setAccessibilityLabel(accessibilityLabelText)
-    }
-}
-
-final class SetupWindowInstallStepView: NSView {
-    let titleLabel: NSTextField
-    let statusLabel: NSTextField
-    let actionButton: SetupPrimaryButton?
-    private(set) var isComplete: Bool
-
-    private let marker: NSTextField
-    private let markerGlyph = SetupStatusGlyph(frame: .zero)
-    private let number: Int
-    private let textStack = NSStackView()
-
-    init(
-        number: Int,
-        title: String,
-        status: String,
-        isComplete: Bool,
-        isProblem: Bool = false,
-        button: (String, SetupWindowSharedPanelAction, String)? = nil,
-        target: AnyObject?,
-        selectors: [SetupWindowSharedPanelAction: Selector]
-    ) {
-        self.number = number
-        self.isComplete = isComplete
-        marker = makeSetupPanelLabel(
-            "",
-            font: Theme.ui(12, .semibold),
-            color: Theme.dim
-        )
-        titleLabel = makeSetupPanelLabel(title, font: Theme.ui(12, .semibold), color: Theme.text)
-        statusLabel = makeSetupPanelLabel(status, font: Theme.ui(11), color: Theme.dim)
-        if let button {
-            actionButton = makeSetupPanelButton(
-                title: button.0,
-                action: button.1,
-                qualifier: button.2,
-                target: target,
-                selectors: selectors
-            )
-        } else {
-            actionButton = nil
-        }
-        super.init(frame: .zero)
-
-        translatesAutoresizingMaskIntoConstraints = false
-        marker.alignment = .center
-        markerGlyph.size = 14
-        marker.addSubview(markerGlyph)
-        NSLayoutConstraint.activate([
-            markerGlyph.centerXAnchor.constraint(equalTo: marker.centerXAnchor),
-            markerGlyph.centerYAnchor.constraint(equalTo: marker.centerYAnchor),
-        ])
-        updateMarker(isComplete: isComplete, isProblem: isProblem)
-        marker.wantsLayer = true
-        marker.layer?.cornerRadius = 10
-        marker.layer?.backgroundColor = Theme.border.withAlphaComponent(0.17).cgColor
-        marker.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        marker.heightAnchor.constraint(equalToConstant: 22).isActive = true
-
-        textStack.addArrangedSubview(titleLabel)
-        textStack.addArrangedSubview(statusLabel)
-        textStack.orientation = .vertical
-        textStack.alignment = .leading
-        textStack.spacing = 3
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-        let rowViews: [NSView] = [marker, textStack] + [actionButton].compactMap { $0 }
-        let row = NSStackView(views: rowViews)
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 10
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-        textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let reservedWidth: CGFloat = 22
-            + CGFloat(rowViews.count - 1) * row.spacing
-            + (actionButton?.fittingSize.width ?? 0)
-        NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor),
-            textStack.widthAnchor.constraint(equalTo: widthAnchor, constant: -reservedWidth),
-            titleLabel.widthAnchor.constraint(equalTo: textStack.widthAnchor),
-            statusLabel.widthAnchor.constraint(equalTo: textStack.widthAnchor),
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func appendDetailViews(_ views: [NSView]) {
-        for view in views {
-            textStack.addArrangedSubview(view)
-            view.widthAnchor.constraint(equalTo: textStack.widthAnchor).isActive = true
-        }
-    }
-
-    func update(
-        title: String, status: String, isComplete: Bool, isProblem: Bool,
-        buttonTitle: String? = nil, buttonVisible: Bool = false
-    ) {
-        self.isComplete = isComplete
-        titleLabel.stringValue = title
-        statusLabel.stringValue = status
-        updateMarker(isComplete: isComplete, isProblem: isProblem)
-        actionButton?.title = buttonTitle ?? ""
-        actionButton?.isHidden = !buttonVisible
-    }
-
-    private func updateMarker(isComplete: Bool, isProblem: Bool) {
-        marker.stringValue = isComplete || isProblem ? "" : String(number)
-        markerGlyph.tone = isProblem ? .error : (isComplete ? .success : .neutral)
-        marker.setAccessibilityElement(!isProblem)
-        marker.setAccessibilityRole(isComplete ? .image : .staticText)
-        marker.setAccessibilityLabel(isComplete ? localized("app.setup.install.step.done") : nil)
-    }
-}
-
-final class SetupWindowInstallChecklistView: NSView {
-    let steps: [SetupWindowInstallStepView]
-    let guideStepsContainer: NSStackView
-    let guideStepLabels: [NSTextField]
-    let feedbackLabel: NSTextField
-    let closeGuideButton: NSButton
-
-    private let contentStack = NSStackView()
-    private let chromeInstallButton: NSButton
-
-    init(
-        manifest: SetupWindowManifestStatus,
-        extensionFolder: SetupWindowExtensionFolderStatus,
-        requestRecorded: Bool,
-        guideStepsExpanded: Bool,
-        installFeedback: String?,
-        target: AnyObject?,
-        selectors: [SetupWindowSharedPanelAction: Selector]
-    ) {
-        let registered: Bool
-        let nativeHostStatus: String
-        let manifestProblem: Bool
-        switch manifest {
-        case .registered:
-            registered = true
-            manifestProblem = false
-            nativeHostStatus = localized("app.setup.install.nativeHost.complete")
-        case .notRegistered, .wrongRelayPath, .wrongExtensionID:
-            registered = false
-            manifestProblem = true
-            let nativeHostProblem: String
-            switch manifest {
-            case .registered, .notRegistered:
-                nativeHostProblem = localized("app.setup.install.nativeHost.problem.notRegistered")
-            case .wrongRelayPath:
-                nativeHostProblem = localized("app.setup.install.nativeHost.problem.wrongPath")
-            case .wrongExtensionID:
-                nativeHostProblem = localized("app.setup.install.nativeHost.problem.wrongExtensionID")
-            }
-            nativeHostStatus = nativeHostProblem
-        }
-
-        let folderIsMissing: Bool
-        switch extensionFolder {
-        case .present: folderIsMissing = false
-        case .missing: folderIsMissing = true
-        }
-        let chromeStatus: String
-        if folderIsMissing {
-            chromeStatus = localized("app.setup.install.chrome.folderMissing")
-        } else if requestRecorded {
-            chromeStatus = localized("app.setup.install.chrome.complete")
-        } else {
-            chromeStatus = localized("app.setup.install.chrome.folderReady")
-        }
-
-        let step0 = SetupWindowInstallStepView(
-            number: 1,
-            title: localized("app.setup.install.nativeHost.title"),
-            status: nativeHostStatus,
-            isComplete: registered,
-            isProblem: manifestProblem,
-            button: (localized("app.setup.action.registerManifest"), .registerManifest, "guide.native-host"),
-            target: target,
-            selectors: selectors
-        )
-        let step1 = SetupWindowInstallStepView(
-            number: 2,
-            title: localized("app.setup.install.chrome.title"),
-            status: chromeStatus,
-            isComplete: requestRecorded && !folderIsMissing,
-            button: (
-                localized("app.button.installInChrome"), .installInChrome, "guide.chrome-install"
-            ),
-            target: target,
-            selectors: selectors
-        )
-        let step2 = SetupWindowInstallStepView(
-            number: 3,
-            title: localized(requestRecorded
-                ? "app.setup.install.github.completeTitle"
-                : "app.setup.install.github.pendingTitle"),
-            status: localized(requestRecorded
-                ? "app.setup.install.github.complete"
-                : "app.setup.install.github.pending"),
-            isComplete: requestRecorded,
-            target: target,
-            selectors: selectors
-        )
-        steps = [step0, step1, step2]
-        chromeInstallButton = step1.actionButton!
-        let guideStepNumberLabels = (1...4).map {
-            let label = makeSetupPanelLabel("\($0).", font: Theme.ui(11, .medium), color: Theme.dim)
-            label.alignment = .right
-            return label
-        }
-        guideStepLabels = [
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.developerMode"), font: Theme.ui(11), color: Theme.dim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.loadUnpacked"), font: Theme.ui(11), color: Theme.dim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.filePicker"), font: Theme.ui(11), color: Theme.dim),
-            makeSetupPanelLabel(localized("app.setup.install.chrome.step.keepMode"), font: Theme.ui(11), color: Theme.dim),
-        ]
-        guideStepsContainer = NSStackView()
-        feedbackLabel = makeSetupPanelLabel(
-            installFeedback ?? (guideStepsExpanded ? localized("app.setup.install.chrome.feedback") : ""),
-            font: Theme.ui(11),
-            color: Theme.dim
-        )
-        closeGuideButton = makeSetupPanelButton(
-            title: localized("app.setup.action.dismissSetupGuide"),
-            action: .dismissSetupGuide,
-            qualifier: "guide.close",
-            target: target,
-            selectors: selectors
-        )
-        super.init(frame: .zero)
-
-        translatesAutoresizingMaskIntoConstraints = false
-        wantsLayer = true
-        layer?.backgroundColor = Theme.panel.cgColor
-        layer?.borderColor = Theme.border.cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = 9
-        setAccessibilityElement(true)
-        setAccessibilityRole(.group)
-        setAccessibilityLabel(localized("app.setup.install.accessibilityLabel"))
-
-        step1.appendDetailViews([feedbackLabel, guideStepsContainer])
-
-        contentStack.orientation = .vertical
-        contentStack.alignment = .leading
-        contentStack.distribution = .fill
-        contentStack.spacing = 9
-        contentStack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(contentStack)
-        NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            contentStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            contentStack.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            contentStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
-        ])
-
-        for step in steps {
-            contentStack.addArrangedSubview(step)
-            step.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        }
-
-        guideStepsContainer.orientation = .vertical
-        guideStepsContainer.alignment = .leading
-        guideStepsContainer.spacing = 5
-        guideStepsContainer.translatesAutoresizingMaskIntoConstraints = false
-        guideStepsContainer.setAccessibilityElement(true)
-        guideStepsContainer.setAccessibilityRole(.list)
-        guideStepsContainer.setAccessibilityLabel(localized("app.setup.install.chrome.steps.accessibilityLabel"))
-        for (index, label) in guideStepLabels.enumerated() {
-            let numberLabel = guideStepNumberLabels[index]
-            let row = NSStackView(views: [numberLabel, label])
-            row.orientation = .horizontal
-            row.alignment = .top
-            row.spacing = 6
-            row.translatesAutoresizingMaskIntoConstraints = false
-            guideStepsContainer.addArrangedSubview(row)
-            NSLayoutConstraint.activate([
-                row.widthAnchor.constraint(equalTo: guideStepsContainer.widthAnchor),
-                numberLabel.widthAnchor.constraint(equalToConstant: 18),
-                label.widthAnchor.constraint(equalTo: row.widthAnchor, constant: -24),
-            ])
-        }
-        guideStepsContainer.isHidden = !guideStepsExpanded
-
-        feedbackLabel.isHidden = !guideStepsExpanded
-
-        let closeRow = NSStackView(views: [closeGuideButton])
-        closeRow.orientation = .horizontal
-        closeRow.alignment = .centerY
-        closeRow.translatesAutoresizingMaskIntoConstraints = false
-        closeRow.setAccessibilityElement(true)
-        closeRow.setAccessibilityRole(.group)
-        closeRow.setAccessibilityLabel(localized(
-            "app.setup.install.closeGuide.accessibilityLabel", closeGuideButton.title
-        ))
-        contentStack.addArrangedSubview(closeRow)
-        closeRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-
-        update(manifest: manifest, extensionFolder: extensionFolder,
-               requestRecorded: requestRecorded, visible: true,
-               guideStepsExpanded: guideStepsExpanded, installFeedback: installFeedback)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func showChromeInstallationSteps() {
-        guideStepsContainer.isHidden = false
-        feedbackLabel.stringValue = localized("app.setup.install.chrome.feedback")
-        feedbackLabel.isHidden = false
-    }
-
-    func update(
-        manifest: SetupWindowManifestStatus,
-        extensionFolder: SetupWindowExtensionFolderStatus,
-        requestRecorded: Bool,
-        visible: Bool,
-        guideStepsExpanded: Bool,
-        installFeedback: String?
-    ) {
-        isHidden = !visible
-        let registered = manifest == .registered
-        let manifestStatus: String
-        switch manifest {
-        case .registered: manifestStatus = localized("app.setup.install.nativeHost.complete")
-        case .notRegistered: manifestStatus = localized("app.setup.install.nativeHost.problem.notRegistered")
-        case .wrongRelayPath: manifestStatus = localized("app.setup.install.nativeHost.problem.wrongPath")
-        case .wrongExtensionID: manifestStatus = localized("app.setup.install.nativeHost.problem.wrongExtensionID")
-        }
-        steps[0].update(
-            title: localized("app.setup.install.nativeHost.title"), status: manifestStatus,
-            isComplete: registered, isProblem: !registered,
-            buttonTitle: localized("app.setup.action.registerManifest"), buttonVisible: !registered
-        )
-        let folderMissing = extensionFolder == .missing
-        let chromeStatus = folderMissing
-            ? localized("app.setup.install.chrome.folderMissing")
-            : (requestRecorded ? localized("app.setup.install.chrome.complete") : localized("app.setup.install.chrome.folderReady"))
-        steps[1].update(
-            title: localized("app.setup.install.chrome.title"), status: chromeStatus,
-            isComplete: requestRecorded && !folderMissing, isProblem: folderMissing,
-            buttonTitle: localized("app.button.installInChrome"),
-            buttonVisible: !requestRecorded || folderMissing
-        )
-        steps[2].update(
-            title: localized(requestRecorded ? "app.setup.install.github.completeTitle" : "app.setup.install.github.pendingTitle"),
-            status: localized(requestRecorded ? "app.setup.install.github.complete" : "app.setup.install.github.pending"),
-            isComplete: requestRecorded, isProblem: false
-        )
-        guideStepsContainer.isHidden = !guideStepsExpanded
-        feedbackLabel.stringValue = installFeedback ?? (guideStepsExpanded ? localized("app.setup.install.chrome.feedback") : "")
-        feedbackLabel.isHidden = !guideStepsExpanded
-        closeGuideButton.isHidden = !requestRecorded
     }
 }
 

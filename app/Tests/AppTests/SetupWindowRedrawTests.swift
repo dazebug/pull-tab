@@ -52,10 +52,10 @@ final class SetupWindowRedrawTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeController() -> SetupWindowController {
+    private func makeController(manifest: @escaping () -> SetupWindowManifestStatus = { .registered }) -> SetupWindowController {
         SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
             slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { .registered },
+            manifestStatusProvider: manifest,
             extensionFolderStatusProvider: { .present }
         ))
     }
@@ -65,8 +65,10 @@ final class SetupWindowRedrawTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
-    private func makeScrollingController() throws -> (SetupWindowController, NSWindow, NSScrollView) {
-        let controller = makeController()
+    private func makeScrollingController(
+        manifest: @escaping () -> SetupWindowManifestStatus = { .registered }
+    ) throws -> (SetupWindowController, NSWindow, NSScrollView) {
+        let controller = makeController(manifest: manifest)
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         let halfHeight = controller.rootStack.fittingSize.height / 2
@@ -198,8 +200,8 @@ final class SetupWindowRedrawTests: XCTestCase {
     }
 
     func testAHiddenSharedPanelAnchorFallsForwardToTheSelectedPane() throws {
-        Settings.lastRequestAt = nil
-        let (controller, window, scroll) = try makeScrollingController()
+        var manifest: SetupWindowManifestStatus = .notRegistered
+        let (controller, window, scroll) = try makeScrollingController { manifest }
         let document = try XCTUnwrap(scroll.documentView)
         let panel = controller.sharedPanelForTesting
         let clipHeight = scroll.contentView.bounds.height
@@ -207,7 +209,7 @@ final class SetupWindowRedrawTests: XCTestCase {
         scroll.reflectScrolledClipView(scroll.contentView)
         XCTAssertEqual(panel.frame.maxY + 12, scroll.documentVisibleRect.maxY, accuracy: 0.5)
 
-        Settings.lastRequestAt = Date()
+        manifest = .registered
         try postLanguageChange(in: window)
 
         let after = try XCTUnwrap(window.contentView as? NSScrollView)

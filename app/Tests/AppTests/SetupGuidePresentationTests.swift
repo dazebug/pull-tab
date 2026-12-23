@@ -4,7 +4,7 @@ import XCTest
 @testable import App
 
 final class SetupGuidePresentationTests: XCTestCase {
-    func testGuideUsesCurrentFactsAndPinsEdits() {
+    func testGuideUsesCurrentFacts() {
         let time = Date(timeIntervalSince1970: 10)
         let terminal = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)
         let ready = SetupWindowSnapshot(
@@ -15,8 +15,6 @@ final class SetupGuidePresentationTests: XCTestCase {
         XCTAssertEqual(fresh.expanded, .chrome)
         let reopened = SetupGuidePresentation(snapshot: ready, contact: time, success: time, reopenedAt: time)
         XCTAssertEqual(reopened.expanded, .chrome)
-        let editing = SetupGuidePresentation(snapshot: ready, contact: time, finished: true, editing: .folder)
-        XCTAssertEqual(editing.expanded, .folder)
         let waiting = SetupGuidePresentation(snapshot: .init(terminalInstallations: [terminal]))
         XCTAssertEqual(waiting.expanded, .folder)
         XCTAssertEqual(waiting.folderCard, .checking)
@@ -103,7 +101,7 @@ final class SetupGuidePresentationTests: XCTestCase {
             ("checking", .init(snapshot: missing, candidate: candidate), .checking),
             ("candidate", .init(snapshot: missing, zoxideHasHistory: false, firstToolCheckFinished: true, candidate: candidate),
              .candidate(candidate)),
-            ("configured", .init(snapshot: ready, editing: .folder, candidate: candidate), .picker),
+            ("configured", .init(snapshot: ready, candidate: candidate), .picker),
             ("no answer", .init(snapshot: missing, firstToolCheckFinished: true, candidate: candidate), .picker)
         ]
         for (label, model, expected) in folders {
@@ -113,8 +111,7 @@ final class SetupGuidePresentationTests: XCTestCase {
         let chrome: [(String, SetupGuidePresentation, SetupGuidePresentation.ChromeCard, Bool)] = [
             ("before opening", .init(snapshot: ready), .beforeOpening, false),
             ("opened", .init(snapshot: ready, chromeOpened: true), .opened, true),
-            ("contact", .init(snapshot: ready, contact: Date(), chromeOpened: true), .opened, false),
-            ("editing", .init(snapshot: ready, editing: .folder, chromeOpened: true), .opened, false)
+            ("contact", .init(snapshot: ready, contact: Date(), chromeOpened: true), .opened, false)
         ]
         for (label, model, expected, floats) in chrome {
             XCTAssertEqual(model.chromeCard, expected, label)

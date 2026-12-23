@@ -189,7 +189,7 @@ final class CatalogueOwnershipTests: XCTestCase {
             appKey: "app.menu.close", extensionKey: "ext_failure_close"
         ): .allowed(reason: "A menu command and a notice dismiss button can share a short label."),
         CrossStorePair(
-            appKey: "app.slack.hotKey.change", extensionKey: "ext_d_editor_replace"
+            appKey: "app.button.change", extensionKey: "ext_d_editor_replace"
         ): .allowed(reason: "Korean uses one verb for changing a shortcut and for replacing a button."),
         CrossStorePair(
             appKey: "app.setup.general.terminal.title", extensionKey: "ext_preset_terminal"
@@ -201,6 +201,15 @@ final class CatalogueOwnershipTests: XCTestCase {
             appKey: "app.setup.general.status.iterm.cannotCheck", extensionKey: "ext_list_result_unconfirmed"
         ): .allowed(reason: "The settings status means permission could not be checked; the row label means command execution could not be confirmed."),
     ]
+
+    func testGuideNamesTheRepositoryButtonInEveryLocale() throws {
+        for locale in supportedLocales {
+            let tag = try XCTUnwrap(chromeLocaleDirectories[locale])
+            let terminal = try XCTUnwrap(try chromeMessageValues(tag)["ext_preset_terminal"])
+            let press = try XCTUnwrap(try appCatalogue(locale)["app.setup.guide.github.press"])
+            XCTAssertTrue(press.contains(terminal), "\(locale): \(press) must name \(terminal)")
+        }
+    }
 
     func testNoValueHasTwoHomes() throws {
         var seen: Set<CrossStorePair> = []

@@ -157,12 +157,15 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "setupGuideFinished") }
     }
 
+    private(set) static var setupGuideSuccessAt: Date?
+
     static func recordSetupGuideCommandSuccess(at timestamp: Date) {
         guard PermissionChecker.terminalInstallationStatusProvider(terminal),
               SetupGuidePresentation.folderValue(baseDirectoryStatus, zoxideHasHistory: zoxideHasHistory) != nil
         else { return }
         setupGuideFinished = true
         DispatchQueue.main.async {
+            setupGuideSuccessAt = timestamp
             NotificationCenter.default.post(name: .terminalCheckoutGuideCommandSucceeded, object: timestamp)
         }
     }

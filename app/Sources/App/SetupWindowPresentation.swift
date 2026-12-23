@@ -87,7 +87,6 @@ struct SetupWindowSnapshot {
     let cmuxFixedName: String?
     let cmuxArrangement: String?
     let rexArrangement: String?
-    let guideWasReopened: Bool
 
     init(
         manifest: SetupWindowManifestStatus = .registered,
@@ -110,8 +109,7 @@ struct SetupWindowSnapshot {
         cmuxIdentityMode: String? = nil,
         cmuxFixedName: String? = nil,
         cmuxArrangement: String? = nil,
-        rexArrangement: String? = nil,
-        guideWasReopened: Bool = false
+        rexArrangement: String? = nil
     ) {
         self.manifest = manifest
         self.extensionFolder = extensionFolder
@@ -134,7 +132,6 @@ struct SetupWindowSnapshot {
         self.cmuxFixedName = cmuxFixedName
         self.cmuxArrangement = cmuxArrangement
         self.rexArrangement = rexArrangement
-        self.guideWasReopened = guideWasReopened
     }
 
     func isInstalled(_ terminal: Terminal) -> Bool? {
@@ -322,7 +319,6 @@ struct SetupWindowPreviewModels: Equatable {
 
 struct SetupWindowPresentation {
     let problems: [SetupWindowProblem]
-    let showsFirstInstallChecklist: Bool
     let connectionSentence: SetupWindowConnectionSentence
     let baseDirectoryNotice: SetupWindowBaseDirectoryNotice?
     let slackToolbarHasFailureDot: Bool
@@ -344,7 +340,6 @@ enum SetupWindowPresentationModel {
 
         return SetupWindowPresentation(
             problems: problems(from: snapshot),
-            showsFirstInstallChecklist: snapshot.lastRequestAt == nil || snapshot.guideWasReopened,
             connectionSentence: snapshot.lastRequestAt.map {
                 .requestRecorded(at: $0)
             } ?? .waitingForFirstRequest,

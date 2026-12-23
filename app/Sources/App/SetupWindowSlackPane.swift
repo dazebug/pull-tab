@@ -209,7 +209,7 @@ final class SetupWindowSlackPane: NSView {
         let hasShortcut = state.hotKeyDisplayString != nil
 
         hotKeyButton.title = state.isRecordingHotKey ? localized("app.slack.hotKey.recording")
-            : hasShortcut ? localized("app.slack.hotKey.change") : localized("app.slack.hotKey.set")
+            : hasShortcut ? localized("app.button.change") : localized("app.slack.hotKey.set")
         hotKeyButton.isEnabled = state.isRecordingHotKey || state.canRecordHotKey
         shortcutDisabledHint.isHidden = hotKeyButton.isEnabled
         hotKeyButton.setAccessibilityHelp(shortcutDisabledHint.isHidden ? nil : shortcutDisabledHint.stringValue)

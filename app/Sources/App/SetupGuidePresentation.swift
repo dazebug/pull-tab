@@ -5,7 +5,7 @@ enum SetupGuideStep: CaseIterable, Equatable {
     case terminal, folder, chrome, github
 }
 
-struct SetupGuidePresentation {
+struct SetupGuidePresentation: Equatable {
     enum Value: Equatable {
         case terminal(Terminal)
         case path(String)
@@ -54,7 +54,6 @@ struct SetupGuidePresentation {
         success: Date? = nil,
         finished: Bool = false,
         reopenedAt: Date? = nil,
-        editing: SetupGuideStep? = nil,
         chromeOpened: Bool = false,
         candidate: Candidate? = nil
     ) {
@@ -72,7 +71,7 @@ struct SetupGuidePresentation {
         let steps = SetupGuideStep.allCases
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
         let completed = reopenedAt == nil ? finished : counts(success)
-        let card = pane == .general ? editing ?? (completed ? nil : firstUnfinished) : nil
+        let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
         expanded = card
         states = zip(steps, values).map { step, value in
             if step == card { return .current }

@@ -120,14 +120,13 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     let terminalPopup: NSPopUpButton
     let activationSegment: NSSegmentedControl
     let terminalTestButton: NSButton
-    let languagePopup: NSPopUpButton
-    let languageRestartButton: NSButton
+    var languagePopup: NSPopUpButton { languageSection.languagePopup }
+    var languageRestartButton: NSButton { languageSection.languageRestartButton }
     let guideButton: NSButton
     let previewView: SetupWindowPreviewView
     let generalHelpPopover: NSPopover
     let requestStatusLabel = makeSetupWindowWrappingLabel()
-    private let languageStatusRow = SetupStatusRow()
-    var languageNoteLabel: NSTextField { languageStatusRow.label }
+    var languageNoteLabel: NSTextField { languageSection.languageNoteLabel }
     private(set) var savedTabActivationForTesting: TabActivation = .foreground
 
     private weak var actionTarget: AnyObject?
@@ -149,7 +148,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     )
     private let mainContentStack = NSStackView()
     private let leftColumn = NSStackView()
-    private let languageSection = NSStackView()
+    private let languageSection: SetupWindowLanguageControls
     private let versionLabel = NSTextField(labelWithString: "")
 
     var requestStatusTextForTesting: String { requestStatusLabel.stringValue }
@@ -206,8 +205,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         terminalPopup = terminalControl
         activationSegment = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: target, action: selectors[.tabActivationChanged]!)
         terminalTestButton = NSButton(title: "", target: target, action: selectors[.testTerminal]!)
-        languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
-        languageRestartButton = NSButton(title: "", target: target, action: selectors[.restartForLanguage]!)
+        languageSection = SetupWindowLanguageControls(target: target, change: selectors[.languageChanged]!, restart: selectors[.restartForLanguage]!)
         guideButton = NSButton(title: "", target: target, action: selectors[.reshowInstall]!)
         previewView = SetupWindowPreviewView(model: state.presentation.previews.general)
         generalHelpPopover = NSPopover()
@@ -375,41 +373,9 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     }
 
     private func buildLanguageAndActions() {
-        languagePopup.addItem(withTitle: localized("app.language.followSystem"))
-        languagePopup.lastItem?.representedObject = automaticLocalePreference
-        for tag in supportedLocales {
-            languagePopup.addItem(withTitle: Self.languageMenuTitles[tag] ?? tag)
-            languagePopup.lastItem?.representedObject = tag
-        }
-        languagePopup.target = actionTarget
-        languagePopup.action = selectors[.languageChanged]
-        languagePopup.identifier = setupWindowControlRole(selectors[.languageChanged]!)
-        languagePopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 185).isActive = true
-        languageRestartButton.title = localized("app.button.restartNow")
-        languageRestartButton.bezelStyle = .rounded
-        languageRestartButton.identifier = setupWindowControlRole(selectors[.restartForLanguage]!)
-        languageNoteLabel.font = Theme.ui(11)
-        languageNoteLabel.textColor = Theme.dim
-
         guideButton.title = localized("app.button.showSetupGuide")
         guideButton.bezelStyle = .rounded
         guideButton.identifier = setupWindowControlRole(selectors[.reshowInstall]!)
-
-        let languageTitle = setupControlTitle(localized("app.card.language.title"))
-        let restartRow = NSStackView(views: [languageStatusRow, languageRestartButton])
-        restartRow.orientation = .horizontal
-        restartRow.alignment = .centerY
-        restartRow.spacing = 8
-        restartRow.distribution = .fill
-        languageRestartButton.setContentHuggingPriority(.required, for: .horizontal)
-        languageRestartButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        languageSection.orientation = .vertical
-        languageSection.alignment = .leading
-        languageSection.spacing = 7
-        languageSection.addArrangedSubview(languageTitle)
-        languageSection.addArrangedSubview(languagePopup)
-        languageSection.addArrangedSubview(restartRow)
-        restartRow.widthAnchor.constraint(equalToConstant: SetupWindowGeometry.controlsWidth).isActive = true
     }
 
     private func buildConnectionPopover() {
@@ -548,24 +514,7 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
     }
 
     private func updateLanguageControls(_ state: SetupWindowGeneralPaneState) {
-        let entries = languagePopup.itemArray.map { $0.representedObject as? String }
-        languagePopup.selectItem(at: languagePickerIndex(
-            stored: state.storedLanguage,
-            drawn: state.resolvedLanguage,
-            entries: entries
-        ))
-        languageNoteLabel.stringValue = state.languageChange.message ?? ""
-        let showRestart = state.languageChange != .unchanged
-        let tone: SetupWindowGeneralStatusTone = switch state.languageChange {
-        case .changed, .restartBlocked: .warning
-        case .restartFailed: .error
-        default: .neutral
-        }
-        languageStatusRow.showStatus(tone)
-        languageNoteLabel.textColor = tone == .neutral ? Theme.dim : tone.color
-        languageStatusRow.isHidden = !showRestart
-        languageNoteLabel.isHidden = !showRestart
-        languageRestartButton.isHidden = !showRestart
+        languageSection.update(state)
     }
 
     private func updateConnectionPopover(_ state: SetupWindowGeneralPaneState) {
@@ -600,7 +549,6 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
             }
             toolDetailRows[name]?.update(status)
         }
-        guideButton.isHidden = state.presentation.showsFirstInstallChecklist
         cmuxActionsRow.isHidden = state.terminal.cmuxChannel == nil
         rexRefreshButton.isHidden = state.terminal != .rex
     }
@@ -661,13 +609,6 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         if !isHidden { window?.makeFirstResponder(helpButton) }
     }
 
-    private static let languageMenuTitles = [
-        "en": "English",
-        "ko": "한국어",
-        "ja": "日本語",
-        "zh-Hans": "简体中文",
-        "zh-Hant": "繁體中文",
-    ]
 }
 
 private final class SetupWindowGeneralPopoverRow: NSStackView {
@@ -702,4 +643,85 @@ private final class SetupWindowGeneralPopoverRow: NSStackView {
         dot.update(tone: indicator.tone)
         valueLabel.stringValue = indicator.text
     }
+}
+
+final class SetupWindowLanguageControls: NSStackView {
+    let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let languageRestartButton: NSButton
+    private let languageStatusRow = SetupStatusRow()
+    var languageNoteLabel: NSTextField { languageStatusRow.label }
+
+    init(target: AnyObject?, change: Selector, restart: Selector, trailing: NSView? = nil) {
+        languageRestartButton = NSButton(title: "", target: target, action: restart)
+        super.init(frame: .zero)
+        languagePopup.addItem(withTitle: localized("app.language.followSystem"))
+        languagePopup.lastItem?.representedObject = automaticLocalePreference
+        for tag in supportedLocales {
+            languagePopup.addItem(withTitle: Self.languageMenuTitles[tag] ?? tag)
+            languagePopup.lastItem?.representedObject = tag
+        }
+        languagePopup.target = target
+        languagePopup.action = change
+        languagePopup.identifier = setupWindowControlRole(change)
+        languagePopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 185).isActive = true
+        languageRestartButton.title = localized("app.button.restartNow")
+        languageRestartButton.bezelStyle = .rounded
+        languageRestartButton.identifier = setupWindowControlRole(restart)
+        languageNoteLabel.font = Theme.ui(11)
+        languageNoteLabel.textColor = Theme.dim
+
+        let languageTitle = setupControlTitle(localized("app.card.language.title"))
+        let restartRow = NSStackView(views: [languageStatusRow, languageRestartButton])
+        restartRow.orientation = .horizontal
+        restartRow.alignment = .centerY
+        restartRow.spacing = 8
+        restartRow.distribution = .fill
+        languageRestartButton.setContentHuggingPriority(.required, for: .horizontal)
+        languageRestartButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.orientation = .vertical
+        self.alignment = .leading
+        self.spacing = 7
+        if let trailing {
+            let line = NSStackView(views: [languageTitle, languagePopup, NSView(), trailing])
+            line.alignment = .centerY
+            addArrangedSubview(line)
+            line.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+        } else {
+            addArrangedSubview(languageTitle)
+            addArrangedSubview(languagePopup)
+        }
+        self.addArrangedSubview(restartRow)
+        restartRow.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func update(_ state: SetupWindowGeneralPaneState) {
+        let entries = languagePopup.itemArray.map { $0.representedObject as? String }
+        languagePopup.selectItem(at: languagePickerIndex(
+            stored: state.storedLanguage,
+            drawn: state.resolvedLanguage,
+            entries: entries
+        ))
+        languageNoteLabel.stringValue = state.languageChange.message ?? ""
+        let showRestart = state.languageChange != .unchanged
+        let tone: SetupWindowGeneralStatusTone = switch state.languageChange {
+        case .changed, .restartBlocked: .warning
+        case .restartFailed: .error
+        default: .neutral
+        }
+        languageStatusRow.showStatus(tone)
+        languageNoteLabel.textColor = tone == .neutral ? Theme.dim : tone.color
+        languageStatusRow.isHidden = !showRestart
+        languageNoteLabel.isHidden = !showRestart
+        languageRestartButton.isHidden = !showRestart
+    }
+
+    private static let languageMenuTitles = [
+        "en": "English",
+        "ko": "한국어",
+        "ja": "日本語",
+        "zh-Hans": "简体中文",
+        "zh-Hant": "繁體中文",
+    ]
 }

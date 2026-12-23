@@ -43,7 +43,7 @@ final class SetupWindowGeneralCompressionTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let keys = ["terminal", "tabActivation", "lastRequestAt", "toolAvailability", "toolExecutables"]
+        let keys = ["setupGuideFinished", "terminal", "tabActivation", "lastRequestAt", "toolAvailability", "toolExecutables"]
         savedDefaults = Dictionary(uniqueKeysWithValues: keys.map { ($0, UserDefaults.standard.object(forKey: $0)) })
         savedResources = AppLocalization.resourcesPath
         savedTagOverride = AppLocalization.tagOverrideForTesting
@@ -52,6 +52,7 @@ final class SetupWindowGeneralCompressionTests: XCTestCase {
         savedCmuxProvider = PermissionChecker.cmuxSocketStatusProvider
         savedAccessibilityProvider = PermissionChecker.accessibilityStatusProvider
         AppLocalization.resourcesPath = SetupWindowLayoutTests.sourceResources
+        Settings.setupGuideFinished = true
         Settings.lastRequestAt = Date(timeIntervalSince1970: 1_791_000_000)
         Settings.toolAvailability = ["zoxide": true, "gh": true, "claude": true]
         Settings.toolExecutables = ["zoxide": true, "gh": true, "claude": true]

@@ -64,7 +64,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
         XCTAssertEqual(waiting.pane.requestStatusTextForTesting, waiting.pane.helpRequestTextForTesting)
         XCTAssertEqual(waiting.pane.helpVersionForTesting, "Pull Tab v1.2.3")
-        XCTAssertTrue(waiting.pane.guideButton.isHidden)
+        XCTAssertFalse(waiting.pane.guideButton.isHidden)
 
         let recorded = makePane(state: makeState(requestRecorded: true))
         let recordedWindow = makeWindow(for: recorded.pane)
@@ -459,7 +459,7 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
             appVersion: "v1.2.3",
             requestRelativeTime: requestRecorded ? requestRelativeTime : nil,
             terminalInstallations: installations,
-            nativeHostStatus: .init(text: localized("app.setup.install.nativeHost.complete"), tone: .success),
+            nativeHostStatus: .init(text: localized("app.status.manifest.registered"), tone: .success),
             appSocketStatus: .init(text: "Listening", tone: .success),
             terminalStatus: terminalStatus,
             tools: SetupWindowToolResults(

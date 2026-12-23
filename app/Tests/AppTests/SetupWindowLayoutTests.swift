@@ -169,7 +169,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(contentHeight(window), controller.rootStack.fittingSize.height, accuracy: 0.5)
         XCTAssertEqual(controller.rootStack.arrangedSubviews.map { $0.identifier?.rawValue }, [
-            "panel.shared", "pane.general", "pane.github", "pane.slack",
+            "panel.shared", "pane.general", "pane.guide", "pane.github", "pane.slack",
         ])
         XCTAssertEqual(window.toolbar?.items.map(\.label), [
             localized("app.setup.toolbar.general"), localized("app.setup.toolbar.github"),
@@ -179,14 +179,15 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(toolbarItems[0].image === NSApp.applicationIconImage)
         XCTAssertNotNil(toolbarItems[1].image)
         XCTAssertEqual(toolbarItems[2].image?.accessibilityDescription, localized("app.setup.toolbar.slack"))
-        XCTAssertTrue(controller.sharedPanelForTesting.isHidden == false)
+        XCTAssertTrue(controller.sharedPanelForTesting.isHidden)
+        XCTAssertTrue(controller.guidePane.isHidden)
         XCTAssertFalse(controller.generalPaneForTesting.isHidden)
         XCTAssertTrue(controller.githubPaneForTesting.isHidden)
         XCTAssertTrue(controller.slackPaneForTesting.isHidden)
     }
 
     func testSelectingAToolbarPaneFitsOnlyThatPaneBelowTheSharedPanel() throws {
-        let controller = makeController()
+        let controller = makeController(manifest: .notRegistered)
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
@@ -336,17 +337,9 @@ final class SetupWindowLayoutTests: XCTestCase {
             AppLocalization.tagOverrideForTesting = tag
             controller.rebuildForLanguageChange()
             _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-            let checklist = try XCTUnwrap(controller.sharedPanelForTesting.installChecklistView)
-            XCTAssertFalse(checklist.isHidden)
             XCTAssertTrue(controller.sharedPanelForTesting.problemBlockViews.contains {
                 $0.problem.copy == .slackThreadRequestFailed
             })
-            if tag == "ko" {
-                XCTAssertEqual(
-                    checklist.steps[0].statusLabel.stringValue,
-                    "Native Host가 다른 위치의 앱을 가리킵니다. 앱은 실행될 때마다 확인하고 고치지만, 이번에는 고치지 못했습니다."
-                )
-            }
 
             for pane in ["general", "github", "slack"] {
                 try select(pane, in: window)
@@ -364,6 +357,134 @@ final class SetupWindowLayoutTests: XCTestCase {
                     )
                 }
             }
+        }
+    }
+
+    func testGuideTitleAddsPaneInsetOnlyBelowVisibleProblems() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.chrome)
+        defer { restore() }
+        var manifest: SetupWindowManifestStatus = .registered
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+            manifestStatusProvider: { manifest }, extensionFolderStatusProvider: { .present }
+        ))
+        let window = try XCTUnwrap(controller.window)
+        let cases: [(SetupWindowManifestStatus, CGFloat)] = [
+            (.registered, 0), (.notRegistered, SetupWindowGeometry.paneTopInset)
+        ]
+        for (status, topInset) in cases {
+            manifest = status
+            NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
+            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            let guide = controller.guidePane!
+            XCTAssertEqual(controller.sharedPanel.isHidden, topInset == 0)
+            let title = try XCTUnwrap(guide.arrangedSubviews.first)
+            let frame = title.convert(title.bounds, to: guide)
+            let gap = guide.isFlipped ? frame.minY - guide.bounds.minY : guide.bounds.maxY - frame.maxY
+            XCTAssertEqual(gap, topInset, accuracy: 1)
+        }
+    }
+
+    func testGuideFitsFourStepsInEveryLocaleAndScrollsOnAShortScreen() throws {
+        for step in SetupGuideStep.allCases {
+            let restore = SetupWindowTestSupport.seedGuide(step)
+            defer { restore() }
+            let automation = PermissionChecker.iTermAutomationStatusProvider
+            defer { PermissionChecker.iTermAutomationStatusProvider = automation }
+            if step == .github { PermissionChecker.iTermAutomationStatusProvider = { .notDetermined } }
+            let effects = SetupWindowControllerEffectsStub()
+            let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+                effects: effects.dependencies
+            ))
+            let window = try XCTUnwrap(controller.window)
+            if step == .folder {
+                controller.setupGuideCandidate = .init(path: "/repos/" + String(repeating: "long/", count: 60), repositoryCount: 14)
+            }
+            if step == .chrome {
+                let open = try XCTUnwrap(controller.guidePane.primaryAction)
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(open.action), to: open.target, from: open))
+                XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
+            }
+            for tag in Self.populatedLocales {
+                AppLocalization.tagOverrideForTesting = tag
+                controller.rebuildForLanguageChange()
+                let layout = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                XCTAssertEqual(controller.guidePane.model?.expanded, step, tag)
+                XCTAssertFalse(controller.guidePane.isHidden, tag)
+                XCTAssertTrue(controller.generalPane.isHidden, tag)
+                let rows = try XCTUnwrap(controller.guidePane.arrangedSubviews[1] as? NSStackView)
+                XCTAssertEqual(rows.arrangedSubviews.count, 4)
+                XCTAssertEqual(rows.arrangedSubviews.filter {
+                    $0.accessibilityValue() as? String == localized("app.setup.guide.state.current")
+                }.count, 1, tag)
+                XCTAssertTrue(rows.arrangedSubviews.allSatisfy {
+                    $0.accessibilityRole() == .group && !($0.accessibilityLabel() ?? "").isEmpty
+                }, tag)
+                XCTAssertEqual(layout.contentSize.height, layout.fittingSize.height, accuracy: 0.5, tag)
+                for (index, row) in rows.arrangedSubviews.enumerated() {
+                    let column = try XCTUnwrap(row.subviews.first { !($0 is NSStackView) })
+                    let circle = try XCTUnwrap(column.subviews.first)
+                    let body = try XCTUnwrap(row.subviews.compactMap { $0 as? NSStackView }.first)
+                    let header = try XCTUnwrap(body.arrangedSubviews.first as? NSStackView)
+                    let title = try XCTUnwrap(header.arrangedSubviews.first)
+                    let context = "\(tag)/\(step)/row \(index + 1)"
+                    XCTAssertEqual(circle.frame.width, 24, accuracy: 0.5, context)
+                    XCTAssertEqual(circle.frame.height, 24, accuracy: 0.5, context)
+                    XCTAssertEqual(body.frame.width, row.bounds.width - 64, accuracy: 0.5, context)
+                    XCTAssertEqual(circle.convert(circle.bounds, to: row).midY,
+                                   title.convert(title.bounds, to: row).midY, accuracy: 1, context)
+                    if index == SetupGuideStep.allCases.firstIndex(of: step) {
+                        let last = try XCTUnwrap(body.arrangedSubviews.last)
+                        let frame = last.convert(last.bounds, to: row)
+                        let bottom = row.isFlipped ? row.bounds.maxY - frame.maxY : frame.minY - row.bounds.minY
+                        XCTAssertEqual(bottom, 16, accuracy: 0.5, context)
+                    }
+                }
+                let fields = visibleWrappingLabels(in: controller.guidePane)
+                let texts = fields.map(\.stringValue)
+                XCTAssertFalse(texts.contains { $0.contains("。 ") }, tag)
+                switch step {
+                case .terminal:
+                    XCTAssertTrue(texts.contains(localized("app.setup.problem.terminalNotInstalled.cause")), tag)
+                    XCTAssertTrue(controller.guidePane.firstCardControl is NSPopUpButton, tag)
+                case .folder:
+                    XCTAssertTrue(texts.contains(localized("app.setup.guide.folder.help")), tag)
+                    XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.folder.use"), tag)
+                case .chrome:
+                    let developerMode = localized("app.setup.install.chrome.step.developerMode")
+                    let keepMode = localized("app.setup.install.chrome.step.keepMode")
+                    let steps = [
+                        developerMode + (developerMode.hasSuffix("。") ? "" : " ") + keepMode,
+                        localized("app.setup.install.chrome.step.loadUnpacked"),
+                        localized("app.setup.install.chrome.step.filePicker"),
+                    ]
+                    for (index, text) in steps.enumerated() {
+                        let instruction = try XCTUnwrap(fields.first { $0.stringValue == text })
+                        let line = try XCTUnwrap(instruction.superview)
+                        XCTAssertEqual(line.accessibilityValue() as? String, "\(index + 1). \(text)", tag)
+                        XCTAssertFalse(instruction.isAccessibilityElement(), tag)
+                    }
+                    XCTAssertNil(controller.guidePane.primaryAction, tag)
+                case .github:
+                    XCTAssertTrue(texts.contains { $0.hasPrefix(localized("app.setup.guide.github.press")) &&
+                        $0.hasSuffix(localized("app.setup.guide.github.iterm")) }, tag)
+                    XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.github.open"), tag)
+                }
+                for field in fields {
+                    try SetupWindowTestSupport.assertFullWrappingHeight(field, context: tag)
+                }
+            }
+            controller.rootStack.visibleFrameOverride = NSRect(x: 0, y: 0, width: 1600, height: 210)
+            let short = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+            XCTAssertGreaterThan(short.fittingSize.height, short.documentVisibleRect.height)
+            try select("github", in: window)
+            XCTAssertTrue(controller.guidePane.isHidden)
+            XCTAssertFalse(controller.githubPane.isHidden)
+            try select("slack", in: window)
+            XCTAssertTrue(controller.guidePane.isHidden)
+            XCTAssertFalse(controller.slackPane.isHidden)
         }
     }
 
@@ -841,7 +962,7 @@ final class SetupWindowLayoutTests: XCTestCase {
         let controller = makeController(.warp)
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        let visible = NSRect(x: 0, y: 0, width: 1600, height: 500)
+        let visible = NSRect(x: 0, y: 0, width: 1600, height: 260)
         controller.rootStack.visibleFrameOverride = visible
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
@@ -958,9 +1079,26 @@ final class WarpAccessibilityHelpTextTests: XCTestCase {
         }
     }
 
+    func testButtonLabelMatchingSkipsASCIIPrefixesButRetainsCJKMatches() {
+        XCTAssertFalse(containsButtonLabel("Open the Extensions page", in: "Reopen the Extensions page"))
+        XCTAssertTrue(containsButtonLabel("选择仓库文件夹", in: "请选择仓库文件夹"))
+    }
+
+    private func containsButtonLabel(_ label: String, in value: String) -> Bool {
+        guard let first = label.first else { return false }
+        var start = value.startIndex
+        while let match = value.range(of: label, options: .caseInsensitive, range: start..<value.endIndex) {
+            if match.lowerBound == value.startIndex { return true }
+            let previous = value[value.index(before: match.lowerBound)]
+            if !(first.isASCII && first.isLetter && previous.isASCII && previous.isLetter) { return true }
+            start = value.index(after: match.lowerBound)
+        }
+        return false
+    }
+
     func testNoValueSpellsOutAButtonLabelInsteadOfReceivingIt() throws {
         let labelKeys = [
-            "app.button.chooseFolder", "app.button.installInChrome", "app.button.requestAccessibility",
+            "app.button.chooseFolder", "app.setup.action.openExtensionsPage", "app.button.requestAccessibility",
             "app.button.requestItermPermission", "app.button.restartNow", "app.button.showSetupGuide",
             "app.setup.action.chromeInstall", "app.setup.action.dismissSetupGuide",
             "app.setup.action.openAccessibilitySettings", "app.setup.action.openAutomationSettings",
@@ -976,7 +1114,7 @@ final class WarpAccessibilityHelpTextTests: XCTestCase {
                 let label = try XCTUnwrap(values[labelKey], "\(tag) \(labelKey)")
                 for (key, value) in values where key != labelKey {
                     XCTAssertFalse(
-                        value.localizedCaseInsensitiveContains(label),
+                        containsButtonLabel(label, in: value),
                         "\(tag) \(key) spells out \(labelKey) instead of taking it as %@"
                     )
                 }

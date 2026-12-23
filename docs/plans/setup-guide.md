@@ -9,7 +9,7 @@
 
 ## 배경 — 확인한 원천
 
-- [Settings panes source](../../app/Sources/App/) · General owns terminal controls, GitHub owns folder editing, and the shared panel owns the checklist and primary-action arbitration.
+- [Settings panes source](../../app/Sources/App/) · General hosts the guide and terminal controls. GitHub owns the repository folder field, and the shared panel owns problem blocks and primary-action arbitration.
 
 - [Project conventions](../../CLAUDE.md) · [Context index](../context/index.md) · [Test evidence](../context/testing.md) · [Product identifiers](../context/product-name.md).
 - [English install](../../README.md#installation) · [Korean install](../../README.ko.md#설치) · [Japanese install](../../README.ja.md#インストール) · [Traditional Chinese install](../../README.zh-Hant.md#安裝) · [Installer](../../install.sh).
@@ -45,7 +45,7 @@
 | Upgrade with preexisting lastRequestAt and absent flag | Current | Current | Historical | Setup treated as done | Closed | Ordinary diagnostics |
 | Closed mid-setup, reopened days later | Current | Current | Pending fresh contact | Pending fresh success | First unfinished: 1 if terminal unavailable, 2 if folder route unavailable, otherwise 3 | Visible-guide filter |
 | Existing user reopens for reinstall | Current | Current | Pending fresh contact | Pending fresh success | First unfinished: 1 if terminal unavailable, 2 if folder route unavailable, otherwise 3 | Visible-guide filter |
-| Change terminal or folder | Edit 1 or 2 | Current facts | Current | Current | Edited card pinned during edits and folder picker, then earliest unfinished | Visible-guide filter |
+| Change terminal or folder | Current facts | Current facts | Current | Current | Menu or picker opens outside the guide; the earliest unfinished card remains visible | Visible-guide filter |
 | Language change, keyboard or VoiceOver | Same | Same | Same | Same | Same, stable focus or new card announcement | Same issues, localized |
 | Native Host unavailable, socket unavailable, active Slack failure or Claude rejection | Current | Current | Current | Current | Unchanged | Relevant error or active opening reason |
 
@@ -74,12 +74,12 @@
 - Guide visibility is scoped to General. Apply the guide filter to the shared slot only while the guide is visible. GitHub and Slack retain ordinary problems and their local field diagnostics. Preserve opening-reason order and active checks, including Claude rejection currently styled as a warning.
 - In General, remove duplicate terminal-missing variants including cmux, repository-route failures, extension-folder missing and unasked iTerm2 consent from the shared slot. Defer warnings except those that make the first button fail under the current settings. See the warning inventory. Show Native Host registration failures, including incorrect manifest path or extension ID, as errors while guiding. Retain socket errors, explicit permission denial and other non-card errors. GitHub reports request failures. Show only independently diagnosed window problems and existing opening reasons. The first error action, eligible card action, first warning action and visible pane action keep their order. Return follows the winning eligible guide button; the neutral reopen button has no default key.
 - Reuse the existing terminal priority iTerm2, WezTerm, Warp, cmux, cmux NIGHTLY, Rex. A saved terminal always wins, even if unavailable. Use the existing unstored fallback as the initial effective choice. Only explicit selection writes the terminal setting. With no installed terminals, put the existing missing-terminal title and reason in card 1.
-- Folder completion uses normalized existing directory or a successful, nonempty zoxide listing through the login-shell executable check. Pending/failed probes never count as an entry. Keep repository entry itself unchanged. Suppress candidate when a folder is already set. Use the same validated save path for the picker and suggestion. Card 2 waits for initial tool discovery if no answer is cached. With no answer after discovery, offer the picker. With no usable zoxide, show the new folder explanation. When a usable zoxide route exists and the user opens Change, use `app.setup.github.baseDirectory.help`.
+- Folder completion uses normalized existing directory or a successful, nonempty zoxide listing through the login-shell executable check. Pending/failed probes never count as an entry. Keep repository entry itself unchanged. Suppress candidate when a folder is already set. Use the same validated save path for the picker and suggestion. The picker supports creating a folder. Report a rejected path with the GitHub field’s localized reason in card 2 when expanded and in a warning sheet otherwise. Card 2 waits for initial tool discovery if no answer is cached. With no answer after discovery, offer the picker. With no usable zoxide, show the new folder explanation. When a usable zoxide route exists and the user opens Change, use `app.setup.github.baseDirectory.help`.
 - Installer computes the physical checkout parent from its own script location and counts direct child Git working trees in the terminal. Reject physical home and root. Use `open "$INSTALL_DIR/$APP_NAME" --args -setupFolderCandidate "$candidate" -setupFolderRepositoryCount "$count"`. Read and validate the pair from `UserDefaults.argumentDomain`, which is volatile. If discovery fails, the arguments are invalid, or a running app receives no launch arguments, offer the picker. Use this single transport. Display the path as text without listing, resolving symlinks or probing existence in the app until confirmation. Driver verifies launch timing against the merged update path.
-- One guide boolean. Initialize it once before the server can record a new request: missing becomes true for preexisting `lastRequestAt`, otherwise false. Completion or explicit dismissal sets true. Window closure alone ends elevation and clears the edit override, and does not mark completion. Keep expansion, Chrome opening, and reopen boundary in memory across language rebuilds.
+- One guide boolean. Initialize it once before the server can record a new request: missing becomes true for preexisting `lastRequestAt`, otherwise false. Completion or explicit dismissal sets true. Window closure ends elevation and the reopened session without marking completion. Preserve Chrome opening for first-time setup and keep the reopen boundary and Chrome opening across language rebuilds.
 - Use valid hello or a parsed execution envelope for contact, including legacy clients and rejected commands with valid envelopes. Every reopen waits for new step 3 contact and step 4 success, with steps 1 and 2 recomputed and the first unfinished step expanded. Contact compares actual admission time to reopen, across profiles. Step 4 compares successful execution time to reopen. Use the live-update observation where it covers this and feed valid legacy contact through the same app-local path. Record stage 4 at the execution response boundary, independent of hello, settings requests, terminal test and Slack. Any successful batch row counts. A later Claude delivery failure leaves a successful command successful.
 - Chrome opening uses existing copy/open flow and reports preparation, clipboard or open failure before claiming the page opened. After a successful open, float only while step 3 is expanded in General and unfinished. Restore ordinary level on leaving that state, changing pane, hiding the guide or closing the window. Never raise or activate the app to apply the level.
-- Later rows show only their number and muted title. Change on completed terminal/folder is a temporary edit override. Pin the card while Change or a folder picker is active, even if tools or requests complete. Restore the first unfinished step when the edit or picker ends. Auto-open Chrome on step 2 confirmation when step 3 is next and needs opening. Preserve current card and stable action roles across locale rebuilds. Use localized accessibility status and announce a settled step change once.
+- Later rows show only their number and muted title. Change opens a terminal menu or folder panel outside the card. The guide continues to show the first unfinished step. Auto-open Chrome on step 2 confirmation when step 3 is next and needs opening. Preserve current card and stable action roles across locale rebuilds. Use localized accessibility status and announce a settled step change once.
 - Documentation and commit messages in English except translated catalogues and READMEs. Keep paragraphs on logical lines. No amend, worktree rollback commands or GUI launch in the agent session. Driver runs full gates. Agent Swift compile, if needed during implementation, uses the supplied `swift build --package-path app --build-tests --disable-sandbox` command with all configured paths below the worktree's `.git/`. Keep scratch files there. Keep loop identifiers out of durable changes.
 
 ## 배치 점검 (0라운드)
@@ -102,39 +102,48 @@
 | # | 항목 | 부류 | 확정 결함 | 파일 집합 | 의존 | 상태 | 근거 | 승격 |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Add pure guide state, source facts and protocol tests. Leave the current UI usable. | State and evidence | Contact and first success share a signal | `app/Sources/App/{SetupGuidePresentation,Settings,AppDelegate,HostServer,SetupWindowPresentation,SetupWindowController}.swift` · `app/Sources/Core/ToolChecker.swift` · `app/Tests/AppTests/{SetupGuidePresentationTests,HostProtocolTests}.swift` · corresponding Core tool tests | Merged live-update | wip | | |
-| 2 | Replace the checklist with General cards. Retain settings when closed and recovery from other panes. | App UI | All steps compete for attention and choices live elsewhere | `app/Sources/App/{SetupGuidePane,SetupWindowController,SetupWindowPresentation,SetupWindowSharedPanel,SetupWindowGeneralPane,SetupWindowGitHubPane,Installer}.swift` · `app/Sources/App/Resources/*.lproj/Localizable.strings` · `app/Tests/AppTests/SetupWindow*Tests.swift` · `app/Tests/AppTests/{SetupWindowTestSupport,CatalogueOwnershipTests,LocalizationCatalogTests}.swift` | 1 snapshot and evidence | todo | | |
+| 2 | Replace the checklist with General cards. Retain settings when closed and recovery from other panes. | App UI | All steps compete for attention and choices live elsewhere | `app/Sources/App/{SetupGuidePane,SetupWindowController,SetupWindowPresentation,SetupWindowSharedPanel,SetupWindowGeneralPane,SetupWindowSlackPane,SetupGuidePresentation,Settings}.swift` · `app/Sources/App/Resources/*.lproj/Localizable.strings` · `app/Tests/AppTests/SetupWindow*Tests.swift` · `app/Tests/AppTests/{SetupWindowTestSupport,CatalogueOwnershipTests,LocalizationCatalogTests}.swift` | 1 snapshot and evidence | verified | swift test 0: CoreTests 614, AppTests 328 | |
 | 3 | Provide optional installer candidate. Keep picker-only launches usable. | Installer handoff | Choosing safely requires a supplied path and count | `install.sh` · `app/Sources/App/{AppDelegate,SetupWindowController}.swift` · `app/Tests/AppTests/SetupWindowControllerActionTests.swift` · installer shell fixture | 2 folder card and effects | todo | | |
 | 4 | Describe the shipped guide, update completion message and record rationale. | Documentation | Old instructions describe a checklist and first contact | `README.md` · `README.ko.md` · `README.ja.md` · `README.zh-Hant.md` · `install.sh` final message · `CLAUDE.md` · `docs/context/index.md` and setup evidence entry | 2–3 | todo | | |
 
-Commit in table order. Keep new pure state unused by the old checklist until the UI commit. Keep picker-only coverage before introducing installer transport. Keep the old settings panes available after the guide closes. For catalogue ownership, check literal and parameterized production keys, remove orphaned keys, and cover placeholders in each language. Reuse `app.setup.github.baseDirectory.help`, `app.setup.install.chrome.step.{developerMode,keepMode,loadUnpacked,filePicker}` (the first two share numbered step 1), and existing terminal, language, list accessibility, and installer error labels. Keep existing close/choose/reopen keys with the copy below where their scope matches. Verify all consumers before deleting any shared string. In `CatalogueOwnershipTests`, declare the exact app and extension key pair for the repository button name, reusing the existing key-pair convention and checking equality in all five locales. Allow only that pair in the cross-catalogue duplicate check. Match `ext_preset_repo_open` (the accessible name, with 📂 as the current face). Omit terminal permission copy unless iTerm2 is selected and permission is neither granted nor denied. Completed row values have no final period.
+Commit in table order. Keep new pure state unused by the old checklist until the UI commit. Keep picker-only coverage before introducing installer transport. Keep the existing settings panes available after the guide closes. For catalogue ownership, check literal and parameterized production keys, remove orphaned keys, and cover placeholders in each language. Reuse `app.setup.github.baseDirectory.help`, `app.setup.install.chrome.step.{developerMode,keepMode,loadUnpacked,filePicker}` (the first two share numbered step 1), and existing terminal, language, list accessibility, and installer error labels. Keep existing close/choose/reopen keys with the copy below where their scope matches. Verify all consumers before deleting any shared string. In `CatalogueOwnershipTests`, check that the guide sentence contains the extension catalogue name `ext_preset_terminal` in every locale. Omit terminal permission copy unless iTerm2 is selected and permission is neither granted nor denied. Completed row values have no final period.
 
-| Guide copy or key suffix | en | ko | ja | zh-Hans | zh-Hant |
+| Key | en | ko | ja | zh-Hans | zh-Hant |
 |---|---|---|---|---|---|
 | title | First-time setup | 처음 설정 | 初回セットアップ | 首次设置 | 首次設定 |
-| terminal (reuse existing label) | Terminal | 터미널 | ターミナル | 终端 | 終端機 |
-| folder | Repository folder | 저장소 폴더 | リポジトリのフォルダ | 仓库文件夹 | 儲存庫資料夾 |
-| folderHelpWithoutZoxide | Pull Tab looks for repositories in this folder and clones missing ones here. | 이 폴더에서 저장소를 찾고, 없으면 여기에 clone합니다. | このフォルダでリポジトリを探し、なければここに clone します。 | 在此文件夹中查找仓库，找不到时会克隆到这里。 | 在此資料夾中尋找儲存庫，找不到時會複製到這裡。 |
-| change | Change | 바꾸기 | 変更 | 更改 | 變更 |
-| count, plural-aware | %d repository / %d repositories | 저장소 %d개 | リポジトリ %d 件 | %d 个仓库 | %d 個儲存庫 |
-| zoxide summary | Using zoxide | zoxide 사용 | zoxide を使用 | 使用 zoxide | 使用 zoxide |
-| useFolder | Use this folder | 이 폴더 사용 | このフォルダを使う | 使用此文件夹 | 使用此資料夾 |
-| otherFolder | Choose another folder… | 다른 폴더… | 別のフォルダ… | 选择其他文件夹… | 選擇其他資料夾… |
-| chooseFolder | Choose folder… | 폴더 고르기… | フォルダを選択… | 选择文件夹… | 選擇資料夾… |
-| chromeTitle | Add the extension to Chrome | Chrome에 확장 추가 | Chrome に拡張機能を追加 | 在 Chrome 中添加扩展程序 | 在 Chrome 中新增擴充功能 |
-| chromeIntro | Open the extensions page to add Pull Tab. | 확장 프로그램 페이지를 열어 Pull Tab을 추가하세요. | 拡張機能ページを開いて Pull Tab を追加します。 | 打开扩展程序页面以添加 Pull Tab。 | 開啟擴充功能頁面以新增 Pull Tab。 |
-| chromeOpen | Open the extensions page | 확장 프로그램 페이지 열기 | 拡張機能ページを開く | 打开扩展程序页面 | 開啟擴充功能頁面 |
-| chromeOpened | The folder path is copied and the extensions page is open in Chrome. | 폴더 경로를 복사하고 Chrome에서 확장 프로그램 페이지를 열었습니다. | フォルダのパスをコピーし、Chrome で拡張機能ページを開きました。 | 已复制文件夹路径并在 Chrome 中打开扩展程序页面。 | 已複製資料夾路徑並在 Chrome 中開啟擴充功能頁面。 |
-| chromeReopen | Reopen the extensions page | 확장 프로그램 페이지 다시 열기 | 拡張機能ページを開き直す | 重新打开扩展程序页面 | 重新開啟擴充功能頁面 |
-| chromeReceived | Received a request from the extension | 확장에서 요청을 받았습니다 | 拡張機能からリクエストを受け取りました | 已收到扩展程序的请求 | 已收到擴充功能的要求 |
-| githubTitle | Press the button on GitHub | GitHub에서 버튼 누르기 | GitHub でボタンを押す | 在 GitHub 上点击按钮 | 在 GitHub 上按下按鈕 |
-| githubRepositoryButtonName | Open in Terminal | 터미널에서 열기 | ターミナルで開く | 在终端中打开 | 在終端機中開啟 |
-| githubPress | Click [%@] next to the repository name. | 저장소 이름 옆의 [%@]을 누르세요. | リポジトリ名の横にある「%@」を押します。 | 点击仓库名称旁的「%@」。 | 按下儲存庫名稱旁的「%@」。 |
-| githubITerm | The first time, macOS asks whether Pull Tab can control iTerm2. Click Allow to open it. | 처음 한 번은 macOS가 iTerm2를 제어해도 되는지 묻습니다. [허용]을 누르면 그대로 열립니다. | 初回は macOS が iTerm2 の操作を許可するか尋ねます。「許可」を押すと開きます。 | 首次使用时，macOS 会询问是否允许控制 iTerm2。点击「允许」即可打开。 | 第一次使用時，macOS 會詢問是否允許控制 iTerm2。按下「允許」即可開啟。 |
-| githubOpen | Open GitHub | GitHub 열기 | GitHub を開く | 打开 GitHub | 開啟 GitHub |
-| githubSignIn | If you don't see the button, sign in to GitHub. | 버튼이 보이지 않으면 GitHub에 로그인하세요. | ボタンが表示されない場合は GitHub にログインしてください。 | 如果看不到按钮，请登录 GitHub。 | 如果看不到按鈕，請登入 GitHub。 |
-| dismissSetupGuide | Close guide | 안내 닫기 | セットアップ案内を閉じる | 关闭设置指南 | 關閉設定指南 |
-| showSetupGuide | Setup guide | 설치 안내 | セットアップ案内 | 设置指南 | 設定指南 |
-| accessibility state, localized row format with optional value | Step %1$d: %2$@, %3$@. Complete / Current / Pending | %1$d단계 %2$@, %3$@. 완료 / 진행 중 / 대기 | ステップ %1$d、%2$@、%3$@。完了 / 現在 / 未完了 | 第 %1$d 步，%2$@，%3$@。已完成 / 当前 / 待完成 | 第 %1$d 步，%2$@，%3$@。已完成 / 目前 / 待完成 |
+| folder.help | Pull Tab looks for repositories in this folder and clones missing ones here. | 이 폴더에서 저장소를 찾고, 없으면 여기에 clone합니다. | このフォルダでリポジトリを探し、なければここに clone します。 | 在此文件夹中查找仓库，找不到时会 clone 到这里。 | 在此資料夾中尋找儲存庫，找不到時會 clone 到這裡。 |
+| folder.count | Repositories: %d | 저장소 %d개 | リポジトリ %d 件 | %d 个仓库 | %d 個儲存庫 |
+| folder.zoxide | Using zoxide | zoxide 사용 | zoxide を使用 | 使用 zoxide | 使用 zoxide |
+| folder.use | Use this folder | 이 폴더 사용 | このフォルダを使う | 使用此文件夹 | 使用此資料夾 |
+| folder.other | Choose another folder… | 다른 폴더… | 別のフォルダ… | 选择其他文件夹… | 選擇其他資料夾… |
+| chrome.title | Add the extension to Chrome | Chrome에 확장 추가 | Chrome に拡張機能を追加 | 将扩展程序添加到 Chrome | 將擴充功能加到 Chrome |
+| chrome.intro | Open Chrome's Extensions page, then add Pull Tab there. | Chrome의 확장 프로그램 페이지를 열고, 거기에 Pull Tab을 추가합니다. | Chrome の拡張機能ページを開き、そこに Pull Tab を追加します。 | 打开 Chrome 的扩展程序页面，然后在那里添加 Pull Tab。 | 開啟 Chrome 的擴充功能頁面，然後在那裡加入 Pull Tab。 |
+| chrome.opened | The extension folder path is copied, and the Extensions page is open in Chrome. | 확장 폴더 경로를 복사하고, Chrome에서 확장 프로그램 페이지를 열었습니다. | 拡張機能フォルダのパスをコピーし、Chrome で拡張機能ページを開きました。 | 已复制扩展程序文件夹的路径，并在 Chrome 中打开了扩展程序页面。 | 已複製擴充功能資料夾的路徑，並在 Chrome 中開啟了擴充功能頁面。 |
+| chrome.reopen | Reopen the Extensions page | 확장 프로그램 페이지 다시 열기 | 拡張機能ページを開き直す | 再打开一次扩展程序页面 | 再開啟一次擴充功能頁面 |
+| chrome.openFailed | Could not open Chrome. Check that Google Chrome is installed. | Chrome을 열지 못했습니다. Google Chrome이 설치되어 있는지 확인하세요. | Chrome を開けませんでした。Google Chrome がインストールされているか確認してください。 | 无法打开 Chrome。请确认已安装 Google Chrome。 | 無法開啟 Chrome。請確認已安裝 Google Chrome。 |
+| chrome.received | Request received from the extension | 확장에서 요청을 받았습니다 | 拡張機能からリクエストを受信しました | 已收到扩展程序的请求 | 已收到擴充功能的請求 |
+| github.title | Press the button on GitHub | GitHub에서 버튼 누르기 | GitHub でボタンを押す | 在 GitHub 上按下按钮 | 在 GitHub 上按下按鈕 |
+| github.press | Press [Terminal] next to the repository name. | 저장소 이름 옆의 [터미널]을 누르세요. | リポジトリ名の横にある「ターミナル」を押してください。 | 按下仓库名称旁的“终端”。 | 按下儲存庫名稱旁的「終端機」。 |
+| github.iterm | The first time, macOS asks whether to allow control of iTerm2. Press Allow and the tab opens. | 처음 한 번은 macOS가 iTerm2를 제어해도 되는지 묻습니다. [허용]을 누르면 그대로 열립니다. | 初回のみ、macOS が iTerm2 の制御を許可するか尋ねます。「許可」を押すとそのまま開きます。 | 首次使用时，macOS 会询问是否允许控制 iTerm2。按下“允许”后会直接打开。 | 第一次使用時，macOS 會詢問是否允許控制 iTerm2。按下「允許」後會直接開啟。 |
+| github.open | Open GitHub | GitHub 열기 | GitHub を開く | 打开 GitHub | 開啟 GitHub |
+| github.signIn | If you don't see the button, sign in to GitHub. | 버튼이 보이지 않으면 GitHub에 로그인하세요. | ボタンが見えない場合は、GitHub にログインしてください。 | 如果看不到按钮，请登录 GitHub。 | 如果看不到按鈕，請登入 GitHub。 |
+| step.label | Step %1$d: %2$@ | %1$d단계: %2$@ | ステップ %1$d: %2$@ | 第 %1$d 步：%2$@ | 第 %1$d 步：%2$@ |
+| state.current | Current step | 진행 중 | 現在のステップ | 当前步骤 | 目前步驟 |
+| state.pending | Not started | 시작 전 | 未着手 | 未开始 | 尚未開始 |
+
+- Reuse the existing terminal, folder, picker, Chrome opener, done and language keys. Use `app.button.change` in both the guide and Slack shortcut controls.
+- Existing key updates follow.
+
+| Key | en | ko | ja | zh-Hans | zh-Hant |
+|---|---|---|---|---|---|
+| app.setup.action.dismissSetupGuide | Close guide | 안내 닫기 | 案内を閉じる | 关闭指南 | 關閉指南 |
+| app.setup.action.openBaseDirectorySettings | Choose a repository folder | 저장소 폴더 정하기 | リポジトリフォルダを選ぶ | 选择仓库文件夹 | 選擇儲存庫資料夾 |
+| app.setup.problem.noEntry.title | (unchanged) | (그대로) | (unchanged) | 没有可进入仓库的方式 | (unchanged) |
+| app.setup.problem.noEntry.cause | zoxide is unavailable and no repository folder is set, so the default command cannot enter a repository. Set a repository folder or install zoxide. | zoxide가 없고 저장소 폴더도 정하지 않아 기본 명령이 저장소로 이동하지 못합니다. 저장소 폴더를 정하거나 zoxide를 설치하세요. | zoxide がなく、リポジトリフォルダも未設定のため、既定のコマンドでリポジトリに移動できません。リポジトリフォルダを設定するか zoxide をインストールしてください。 | zoxide 不可用，且未设置仓库文件夹，因此默认命令无法进入仓库。请设置仓库文件夹或安装 zoxide。 | zoxide 無法使用，且未設定儲存庫資料夾，因此預設命令無法進入儲存庫。請設定儲存庫資料夾或安裝 zoxide。 |
+| app.setup.problem.zoxide.cause | Commands still work because they enter repositories through the repository folder you set. | 버튼은 정해 둔 저장소 폴더로 이동하므로 계속 동작합니다. | 設定済みのリポジトリフォルダを使って移動できるため、ボタンは動作します。 | 按钮仍可通过已设置的仓库文件夹进入仓库，因此可以正常工作。 | 按鈕仍可透過已設定的儲存庫資料夾進入儲存庫，因此可以正常運作。 |
+| app.setup.problem.zoxide.effect | Install zoxide with brew install zoxide to jump to repositories outside the repository folder. | 저장소 폴더 밖의 저장소로도 이동하려면 zoxide를 설치하세요(brew install zoxide). | リポジトリフォルダの外にあるリポジトリにも移動するには、brew install zoxide で zoxide をインストールしてください。 | 使用 brew install zoxide 安装 zoxide 后，也可以跳转到仓库文件夹之外的仓库。 | 使用 brew install zoxide 安裝 zoxide 後，也可以跳轉到儲存庫資料夾以外的儲存庫。 |
+| app.setup.github.baseDirectory.noZoxide | No repository folder is set and zoxide is unavailable, so buttons have no repository location. | 저장소 폴더를 정하지 않았고 zoxide도 없어, 버튼이 저장소 위치를 찾을 수 없습니다. | リポジトリフォルダが設定されておらず zoxide もないため、ボタンの移動先がありません。 | 尚未设置仓库文件夹，且 zoxide 不可用，按钮没有可进入仓库的位置。 | 尚未設定儲存庫資料夾，且 zoxide 無法使用，按鈕沒有可進入儲存庫的位置。 |
+
 
 | Keys to retire (prefix `app.setup.install.`) |
 |---|
@@ -150,10 +159,9 @@ Commit in table order. Keep new pure state unused by the old checklist until the
 | `github.pending` |
 | `github.pendingTitle` |
 | `nativeHost.complete` |
-| `nativeHost.problem.notRegistered` |
-| `nativeHost.problem.wrongExtensionID` |
-| `nativeHost.problem.wrongPath` |
 | `nativeHost.title` |
+
+Remove `app.button.installInChrome` once the checklist is removed.
 
 ## 결정 원장
 
@@ -165,10 +173,11 @@ Commit in table order. Keep new pure state unused by the old checklist until the
 | D4 | 사용자 | Launch arguments unavailable | Use volatile defaults arguments when delivered. Use picker otherwise | Local Foundation probe, two invocations | LaunchServices delivery stays a driver check |
 | D5 | 사용자 | Warnings during guide | Show warnings that block the first button. Retain existing opening reasons | Warning inventory below | |
 | D6 | 사용자 | Card copy, names and permissions | Use route-specific folder help, clipboard confirmation, no final periods on completed values, matched repository name and conditional iTerm2 text. Reuse missing-terminal copy | Assignment 1 | |
-| D7 | 사용자 | Asynchronous refresh during edits | Pin edited card and open picker. Wait in card 2 for first tool check | Assignment 1 | |
+| D7 | 사용자 | Asynchronous refresh during edits | Open the chooser outside the card. Wait in card 2 for first tool check | Assignment 1 | |
 | D8 | 드라이버 | Observe success before replying | Mark setup finished and notify only if the selected terminal is installed and a repository route is ready at success | Assignment: facts and pure model | |
 | D9 | 드라이버 | Tool discovery and contact | Reuse observed extension evidence. Cache zoxide history and notify even when the tool check gives no answer | Assignment: facts and pure model | |
 | D10 | 사용자 | Configured folder is missing | Step 2 stays incomplete without zoxide history | Follow-up assignment | |
+| D11 | 사용자 | Change and recovery | Change opens a menu or picker without changing the card. Chrome recovery uses the first unfinished step and remembers the opened page. GitHub and Slack keep their problem conditions with updated copy | Guide UI assignment | |
 
 ## 전수 소탕 표
 

@@ -304,21 +304,6 @@ final class SetupWindowPresentationTests: XCTestCase {
         )
     }
 
-    func testFirstInstallChecklistDependsOnRequestEvidenceOrReopenAction() {
-        let firstInstall = snapshot()
-        let requestRecorded = snapshot {
-            $0.lastRequestAt = Date(timeIntervalSince1970: 20)
-        }
-        let reopened = snapshot {
-            $0.lastRequestAt = Date(timeIntervalSince1970: 20)
-            $0.guideWasReopened = true
-        }
-
-        XCTAssertTrue(SetupWindowPresentationModel.make(from: firstInstall).showsFirstInstallChecklist)
-        XCTAssertFalse(SetupWindowPresentationModel.make(from: requestRecorded).showsFirstInstallChecklist)
-        XCTAssertTrue(SetupWindowPresentationModel.make(from: reopened).showsFirstInstallChecklist)
-    }
-
     func testZoxideIsCriticalOnlyWithoutConfiguredBaseDirectory() {
         let noBaseDirectory = snapshot {
             $0.tools = .init(available: ["zoxide": false], executable: ["zoxide": false])
@@ -538,7 +523,6 @@ private struct SetupWindowSnapshotValues {
     var cmuxIdentityMode: String?
     var cmuxFixedName: String?
     var cmuxArrangement: String?
-    var guideWasReopened = false
 
     init(selectedTerminal: Terminal) {
         self.selectedTerminal = selectedTerminal
@@ -563,8 +547,7 @@ private struct SetupWindowSnapshotValues {
             tabActivation: tabActivation,
             cmuxIdentityMode: cmuxIdentityMode,
             cmuxFixedName: cmuxFixedName,
-            cmuxArrangement: cmuxArrangement,
-            guideWasReopened: guideWasReopened
+            cmuxArrangement: cmuxArrangement
         )
     }
 }
