@@ -13,6 +13,7 @@ final class SetupGuidePane: NSStackView {
     private weak var target: AnyObject?
     private(set) var model: SetupGuidePresentation?
     private(set) var primaryAction: SetupPrimaryButton?
+    private(set) var terminalControl: NSControl?
     private(set) var firstCardControl: NSControl?
     private(set) var expandedLabel: String?
     private weak var currentRow: NSView?
@@ -79,6 +80,7 @@ final class SetupGuidePane: NSStackView {
         drawnError = nextError
         folderHelp = help
         primaryAction = nil
+        terminalControl = nil
         firstCardControl = nil
         expandedLabel = nil
         for row in rows.arrangedSubviews { rows.removeArrangedSubview(row); row.removeFromSuperview() }
@@ -204,6 +206,7 @@ final class SetupGuidePane: NSStackView {
                 let action = selectors[step == .terminal ? .changeTerminal : .changeFolder]!
                 let change = Self.link(localized("app.button.change"), target, action)
                 change.setAccessibilityLabel("\(change.title), \(title)")
+                if step == .terminal { terminalControl = change }
                 header.addArrangedSubview(change)
             }
         case .current:
@@ -251,6 +254,7 @@ final class SetupGuidePane: NSStackView {
                 label(localized("app.setup.problem.terminalNotInstalled.cause"))
             }
             body.addArrangedSubview(terminalMenu)
+            terminalControl = terminalMenu
             firstCardControl = terminalMenu
         case .folder:
             label(help)

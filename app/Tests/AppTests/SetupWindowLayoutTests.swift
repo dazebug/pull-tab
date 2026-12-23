@@ -646,6 +646,16 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(chooseTerminal.action), to: chooseTerminal.target, from: chooseTerminal))
         let popup = try XCTUnwrap(controller.guidePane.firstCardControl as? NSPopUpButton)
         XCTAssertTrue(window.firstResponder === popup)
+
+        let restoreGuide = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restoreGuide() }
+        let wezTermGuide = makeController(.wezterm, blocker: .wezTermSessionUnavailable)
+        let guideWindow = try XCTUnwrap(wezTermGuide.window)
+        let changeRole = setupWindowControlRole(try XCTUnwrap(wezTermGuide.guideSelectors[.changeTerminal]))
+        let change = try XCTUnwrap(wezTermGuide.guidePane.firstDescendant(withRole: changeRole) as? NSButton)
+        XCTAssertTrue(wezTermGuide.guidePane.model?.expanded == .folder)
+        XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(chooseTerminal.action), to: wezTermGuide, from: chooseTerminal))
+        XCTAssertTrue(guideWindow.firstResponder === change, "Choose another terminal must focus the terminal row")
     }
 
     func testClearingSlackMessageKeepsTheEditorUntilEditingEnds() throws {

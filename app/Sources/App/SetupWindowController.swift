@@ -1696,7 +1696,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func openTerminalSettings() {
         selectPane(.general)
-        if !guidePane.isHidden, let control = guidePane.firstCardControl {
+        if !guidePane.isHidden, let control = guidePane.terminalControl {
             revealSetting(control, in: guidePane, pane: .general)
         } else if guidePane.isHidden {
             revealSetting(generalPane.terminalPopup, in: generalPane.terminalRow, pane: .general)
