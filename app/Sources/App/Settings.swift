@@ -142,7 +142,7 @@ enum Settings {
 
     static var baseDirectoryStatus: SetupWindowBaseDirectoryStatus { directoryStatus(baseDirectory) }
 
-    private static func directoryStatus(_ baseDirectory: String) -> SetupWindowBaseDirectoryStatus {
+    static func directoryStatus(_ baseDirectory: String) -> SetupWindowBaseDirectoryStatus {
         do {
             guard let path = try normalizedBaseDirectory(baseDirectory) else { return .unconfigured }
             var directory: ObjCBool = false

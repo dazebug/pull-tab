@@ -69,6 +69,7 @@ struct SetupWindowSnapshot {
     let manifest: SetupWindowManifestStatus
     let extensionFolder: SetupWindowExtensionFolderStatus
     let lastRequestAt: Date?
+    let hasExtensionContact: Bool
     let warnsAboutExtensionVersion: Bool
     let appSocket: SetupWindowAppSocketStatus
     let selectedTerminal: Terminal
@@ -92,6 +93,7 @@ struct SetupWindowSnapshot {
         manifest: SetupWindowManifestStatus = .registered,
         extensionFolder: SetupWindowExtensionFolderStatus = .present,
         lastRequestAt: Date? = nil,
+        hasExtensionContact: Bool = false,
         warnsAboutExtensionVersion: Bool = false,
         appSocket: SetupWindowAppSocketStatus = .listening,
         selectedTerminal: Terminal = .iterm,
@@ -114,6 +116,7 @@ struct SetupWindowSnapshot {
         self.manifest = manifest
         self.extensionFolder = extensionFolder
         self.lastRequestAt = lastRequestAt
+        self.hasExtensionContact = hasExtensionContact
         self.warnsAboutExtensionVersion = warnsAboutExtensionVersion
         self.appSocket = appSocket
         self.selectedTerminal = selectedTerminal
@@ -394,7 +397,7 @@ enum SetupWindowPresentationModel {
         if snapshot.warnsAboutExtensionVersion {
             current.append(.init(severity: .warning, copy: .extensionOutdated))
         }
-        if snapshot.lastRequestAt != nil, snapshot.extensionFolder == .missing {
+        if snapshot.lastRequestAt != nil || snapshot.hasExtensionContact, snapshot.extensionFolder == .missing {
             current.append(.init(severity: .error, copy: .extensionFolderMissingAfterRequest))
         }
         if snapshot.appSocket == .unavailable {

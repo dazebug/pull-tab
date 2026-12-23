@@ -182,6 +182,7 @@ Remove `app.button.installInChrome` once the checklist is removed.
 | D13 | 드라이버 | Repository folder confidence | Require at least two repositories. Suppress suggestions for physical home, root, and any parent inside a Git work tree | Installer handoff assignment | |
 | D14 | 드라이버 | Chrome installation button names | Use Chrome’s translated labels and pin them in a table-driven test | Chrome 159 locale.pak, 2026-12-23 | |
 | D15 | 드라이버 | Independent review | Snapshot request readiness and arrival. Serialize Chrome opens, offer the folder picker immediately, focus guide controls and distinguish Change labels. Exclude symlink children and describe terminal opening | First independent review | Keep missing-folder zoxide status, path restrictions, Change behavior, vanished candidates, language rebuild feedback and extension-folder errors unchanged |
+| D16 | Driver | Second independent review | Check zoxide history on terminal opening, clear the satisfied reopen timestamp, reject vanished candidates, surface missing extension folders after contact on step 4, and deduplicate Chrome opens by address | Second independent review | |
 
 ## 전수 소탕 표
 

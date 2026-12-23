@@ -8,6 +8,7 @@
 "app.baseDir.notSaved" = "未儲存 — %@";
 "app.baseDir.placeholder" = "例如 ~/Codes";
 "app.baseDir.reason.invalidCharacters" = "其中包含在 shell 中不安全的字元，例如空格或非 ASCII 字母";
+"app.baseDir.reason.missing" = "找不到該資料夾";
 "app.baseDir.reason.notAbsolute" = "不是絕對路徑";
 "app.baseDir.storedInvalid" = "已儲存的值無法使用 (%@) — 請重新選擇";
 "app.button.chooseFolder" = "選擇資料夾…";

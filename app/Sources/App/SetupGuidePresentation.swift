@@ -109,7 +109,7 @@ struct SetupGuidePresentation: Equatable {
 
         let ordinaryProblems = SetupWindowPresentationModel.make(from: snapshot).problems
         problems = card == nil ? ordinaryProblems : ordinaryProblems.compactMap {
-            Self.guideProblem($0, activation: snapshot.tabActivation)
+            Self.guideProblem($0, card: card, activation: snapshot.tabActivation)
         }
     }
 
@@ -119,13 +119,15 @@ struct SetupGuidePresentation: Equatable {
     }
 
     private static func guideProblem(
-        _ problem: SetupWindowProblem, activation: TabActivation
+        _ problem: SetupWindowProblem, card: SetupGuideStep?, activation: TabActivation
     ) -> SetupWindowProblem? {
         if problem.openingReasonOrder != nil { return problem }
         switch problem.copy {
-        case .selectedTerminalNotInstalled, .cmuxNotInstalled, .extensionFolderMissingAfterRequest,
+        case .selectedTerminalNotInstalled, .cmuxNotInstalled,
              .criticalToolUnavailable(name: "zoxide"), .iTermAutomation(.notDetermined):
             return nil
+        case .extensionFolderMissingAfterRequest:
+            return card == .github ? problem : nil
         case .manifestWrongRelayPath, .manifestWrongExtensionID:
             return .init(severity: .error, copy: problem.copy, detail: problem.detail)
         case .rexNotRunning:

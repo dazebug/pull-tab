@@ -347,6 +347,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let open = try XCTUnwrap(controller.guidePane.primaryAction)
         sendAction(open)
         sendAction(open)
+        XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("openExtensionsPage"), to: controller, from: nil))
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
         XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
         effects.deferChromeCompletion = false
@@ -432,6 +433,12 @@ final class SetupWindowControllerActionTests: XCTestCase {
                        localized("app.baseDir.notSaved", setupWindowBaseDirectoryReason(.invalidCharacters)))
         XCTAssertTrue(effects.warnings.isEmpty)
         XCTAssertTrue(effects.openedInChrome.isEmpty)
+        controller.setupGuideCandidate = .init(path: "/missing-\(UUID())", repositoryCount: 2)
+        NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
+        sendAction(try XCTUnwrap(controller.guidePane.primaryAction))
+        XCTAssertEqual(Settings.baseDirectory, "")
+        XCTAssertEqual(controller.guidePane.model?.folderCard, .picker)
+        XCTAssertEqual(controller.guidePane.feedback, localized("app.baseDir.notSaved", localized("app.baseDir.reason.missing")))
         let directory = FileManager.default.currentDirectoryPath
         controller.setupGuideCandidate = .init(path: directory, repositoryCount: 1)
         NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
@@ -543,9 +550,17 @@ final class SetupWindowControllerActionTests: XCTestCase {
         Settings.setupGuideFinished = false
         Settings.recordExtensionVersion("test", at: Date())
         controller.presentCurrentProblems(in: .general)
+        Settings.lastRequestAt = nil
+        controller.presentCurrentProblems(in: .general)
+        let helloRecovery = try firstVisibleButton(in: XCTUnwrap(controller.sharedPanel.problemBlockViews.first {
+            $0.problem.copy == .extensionFolderMissingAfterRequest
+        }))
+        sendAction(helloRecovery)
+        XCTAssertNil(controller.guidePane.feedback)
+        XCTAssertEqual(effects.beeps, 5)
         sendAction(try guideControl(.openGitHub, in: controller))
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
-        XCTAssertEqual(effects.beeps, 4)
+        XCTAssertEqual(effects.beeps, 5)
     }
 
     func testGuideRestoresWindowLevelAndStaysSilentAfterClose() throws {

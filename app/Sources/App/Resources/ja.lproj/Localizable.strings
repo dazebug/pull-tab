@@ -7,6 +7,7 @@
 "app.baseDir.notSaved" = "保存されていません — %@";
 "app.baseDir.placeholder" = "例: ~/Codes";
 "app.baseDir.reason.invalidCharacters" = "スペースや非 ASCII 文字など、シェルで安全でない文字が含まれています";
+"app.baseDir.reason.missing" = "フォルダが見つかりません";
 "app.baseDir.reason.notAbsolute" = "絶対パスではありません";
 "app.baseDir.storedInvalid" = "保存されている値は使用できません (%@) — もう一度選び直してください";
 "app.button.chooseFolder" = "フォルダを選択…";

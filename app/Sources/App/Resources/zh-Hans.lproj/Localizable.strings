@@ -7,6 +7,7 @@
 "app.baseDir.notSaved" = "未保存 — %@";
 "app.baseDir.placeholder" = "例如 ~/Codes";
 "app.baseDir.reason.invalidCharacters" = "其中包含在 shell 中不安全的字符，例如空格或非 ASCII 字母";
+"app.baseDir.reason.missing" = "找不到该文件夹";
 "app.baseDir.reason.notAbsolute" = "不是绝对路径";
 "app.baseDir.storedInvalid" = "已保存的值无法使用 (%@) — 请重新选择";
 "app.button.chooseFolder" = "选择文件夹…";

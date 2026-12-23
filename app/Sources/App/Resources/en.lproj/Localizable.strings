@@ -15,6 +15,7 @@
 "app.baseDir.notSaved" = "Not saved — %@";
 "app.baseDir.placeholder" = "e.g. ~/Codes";
 "app.baseDir.reason.invalidCharacters" = "it contains characters that are unsafe in a shell, such as spaces or non-ASCII letters";
+"app.baseDir.reason.missing" = "the folder could not be found";
 "app.baseDir.reason.notAbsolute" = "it is not an absolute path";
 "app.baseDir.storedInvalid" = "The stored value is not usable (%@) — please choose it again";
 "app.button.chooseFolder" = "Choose folder…";
