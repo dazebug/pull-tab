@@ -2,17 +2,33 @@ import AppKit
 import Core
 
 enum SetupGuideAction: CaseIterable {
-    case skipFolder, changeTerminal, changeFolder, chooseFolder, useFolder, openChrome, openGitHub, dismiss
+    case skipFolder, changeTerminal, changeFolder, chooseFolder, useFolder, openChrome, copyGuideExtensionPath, openGitHub, dismiss
 }
 
 final class SetupGuidePane: NSStackView {
     private let rows = NSStackView()
     private let language: SetupWindowLanguageControls
     var languagePopup: NSPopUpButton { language.languagePopup }
+    private let prepareDrag: () -> Bool
+    private var chromeFallback = false
     private let selectors: [SetupGuideAction: Selector]
     private weak var target: AnyObject?
     private(set) var model: SetupGuidePresentation?
     private(set) var primaryAction: SetupPrimaryButton?
+    var opensOwnRepository = false {
+        didSet {
+            if oldValue != opensOwnRepository, model?.expanded == .github {
+                primaryAction?.title = githubButtonTitle
+            }
+        }
+    }
+
+    private var githubButtonTitle: String {
+        opensOwnRepository
+            ? localized("app.setup.guide.github.openRepository", SetupGuidePresentation.ownRepository)
+            : localized("app.setup.guide.github.open")
+    }
+
     private(set) var terminalControl: NSControl?
     private(set) var firstCardControl: NSControl?
     private(set) var expandedLabel: String?
@@ -29,9 +45,11 @@ final class SetupGuidePane: NSStackView {
 
     func clearFeedback() { pendingFeedback = nil }
 
-    init(target: AnyObject, languageChange: Selector, restart: Selector, selectors: [SetupGuideAction: Selector]) {
+    init(target: AnyObject, languageChange: Selector, restart: Selector,
+         selectors: [SetupGuideAction: Selector], prepareDrag: @escaping () -> Bool) {
         precondition(SetupGuideAction.allCases.allSatisfy { selectors[$0] != nil })
         self.selectors = selectors
+        self.prepareDrag = prepareDrag
         self.target = target
         let close = Self.link(localized("app.setup.action.dismissSetupGuide"), target, selectors[.dismiss]!)
         language = SetupWindowLanguageControls(target: target, change: languageChange, restart: restart, trailing: close)
@@ -63,13 +81,15 @@ final class SetupGuidePane: NSStackView {
 
     func update(
         _ model: SetupGuidePresentation, general: SetupWindowGeneralPaneState,
-        terminalMenu: NSPopUpButton, help: String
+        terminalMenu: NSPopUpButton, help: String, chromeFallback: Bool
     ) {
         language.update(general)
         let items = terminalMenu.itemArray.map { $0.title }
         let nextError = pendingFeedback.flatMap { $0.step == model.expanded ? $0.message : nil }
         guard self.model != model || drawnError != nextError || folderHelp != help || terminalItems != items
+            || self.chromeFallback != chromeFallback
         else { return }
+        self.chromeFallback = chromeFallback
         terminalItems = items
         let responder = window?.firstResponder as? NSView
         let hadFocus = responder?.isDescendant(of: rows) == true
@@ -229,14 +249,15 @@ final class SetupGuidePane: NSStackView {
         _ body: NSStackView, step: SetupGuideStep,
         model: SetupGuidePresentation, terminalMenu: NSPopUpButton, help: String
     ) {
-        func label(_ text: String, color: NSColor = Theme.dim, size: CGFloat = 13) {
+        func label(_ text: String, color: NSColor = Theme.dim, size: CGFloat = 13, accessibilityValue: String? = nil) {
             let field = makeSetupWindowWrappingLabel(text)
             field.font = Theme.ui(size)
             field.textColor = color
+            if let accessibilityValue { field.cell?.setAccessibilityValue(accessibilityValue) }
             body.addArrangedSubview(field)
             field.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
-        func actions(_ title: String, _ choice: SetupGuideAction, primary: Bool = true, other: SetupPrimaryButton? = nil) {
+        func actions(_ title: String, _ choice: SetupGuideAction, primary: Bool = true, other: NSButton? = nil) {
             let button = action(title, choice)
             if primary { primaryAction = button }
             firstCardControl = button
@@ -280,20 +301,19 @@ final class SetupGuidePane: NSStackView {
             label(localized("app.setup.guide.folder.skipHint"), color: Theme.faint, size: 12)
         case .chrome:
             if model.chromeCard == .opened {
-                label(localized("app.setup.guide.chrome.opened"))
                 let steps = [
                     joinGuideSentences(
                         localized("app.setup.install.chrome.step.developerMode"),
                         localized("app.setup.install.chrome.step.keepMode")
                     ),
-                    localized("app.setup.install.chrome.step.loadUnpacked"),
-                    localized("app.setup.install.chrome.step.filePicker")
+                    localized("app.setup.guide.chrome.drag")
                 ]
+                let numberWidth: CGFloat = 20, numberSpacing: CGFloat = 6
                 for (index, text) in steps.enumerated() {
                     let number = NSTextField(labelWithString: "\(index + 1).")
                     number.font = Theme.ui(13)
                     number.textColor = Theme.dim
-                    number.widthAnchor.constraint(equalToConstant: 20).isActive = true
+                    number.widthAnchor.constraint(equalToConstant: numberWidth).isActive = true
                     number.cell?.setAccessibilityElement(false)
                     let instruction = makeSetupWindowWrappingLabel(text)
                     instruction.font = Theme.ui(13)
@@ -301,15 +321,23 @@ final class SetupGuidePane: NSStackView {
                     instruction.cell?.setAccessibilityElement(false)
                     let line = NSStackView(views: [number, instruction])
                     line.alignment = .top
-                    line.spacing = 6
+                    line.spacing = numberSpacing
                     line.setAccessibilityElement(true)
                     line.setAccessibilityRole(.staticText)
                     line.setAccessibilityValue("\(index + 1). \(text)")
                     body.addArrangedSubview(line)
                     line.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
                 }
+                let cardRow = NSStackView(views: [SetupGuideDragCard(prepare: prepareDrag)])
+                cardRow.edgeInsets = NSEdgeInsets(top: 0, left: numberWidth + numberSpacing, bottom: 0, right: 0)
+                body.addArrangedSubview(cardRow)
                 if let feedback { label(feedback, color: Theme.err) }
-                actions(localized("app.setup.guide.chrome.reopen"), .openChrome, primary: false)
+                let fallback = action(localized("app.setup.guide.chrome.copyPath"), .copyGuideExtensionPath)
+                actions(localized("app.setup.guide.chrome.reopen"), .openChrome, primary: false, other: fallback)
+                if chromeFallback {
+                    label(localized("app.setup.install.chrome.step.loadUnpacked"))
+                    label(localized("app.setup.install.chrome.step.filePicker"))
+                }
             } else {
                 label(localized("app.setup.guide.chrome.intro"))
                 if let feedback { label(feedback, color: Theme.err) }
@@ -319,7 +347,10 @@ final class SetupGuidePane: NSStackView {
             let press = localized("app.setup.guide.github.press")
             label(model.showsITermPermissionHint ? joinGuideSentences(press, localized("app.setup.guide.github.iterm")) : press)
             if let feedback { label(feedback, color: Theme.err) }
-            actions(localized("app.setup.guide.github.open"), .openGitHub)
+            actions(githubButtonTitle, .openGitHub)
+            label(localized("app.setup.guide.github.changed", localized("app.setup.guide.github.can")),
+                  color: Theme.faint, size: 12,
+                  accessibilityValue: localized("app.setup.guide.github.changed", localized("app.setup.guide.github.canName")))
             label(localized("app.setup.guide.github.signIn"), color: Theme.faint, size: 12)
         }
     }
@@ -352,4 +383,111 @@ final class SetupGuidePane: NSStackView {
 
 private func joinGuideSentences(_ first: String, _ second: String) -> String {
     first + (first.hasSuffix("。") ? "" : " ") + second
+}
+
+// The settings window moves by its background. A drag that starts on the card must move only the folder.
+private class StationaryStack: NSStackView {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
+private final class StationaryLabel: NSTextField {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
+final class SetupGuideDragCard: NSStackView, NSDraggingSource {
+    override var mouseDownCanMoveWindow: Bool { false }
+    private var attemptedDrag = false
+    private let prepare: () -> Bool
+
+    init(prepare: @escaping () -> Bool) {
+        self.prepare = prepare
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("guide.chrome.dragCard")
+        let name = localized("app.setup.guide.chrome.dragName")
+        let help = localized("app.setup.guide.chrome.dragHelp")
+        let icon = NSImageView()
+        icon.image = NSImage(size: NSSize(width: 36, height: 32), flipped: false) { rect in
+            NSImage(systemSymbolName: "folder.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [Theme.dim]))?.draw(in: rect)
+            NSApp.applicationIconImage?.draw(in: NSRect(x: 10, y: 2, width: 16, height: 16))
+            return true
+        }
+        icon.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        let title = StationaryLabel(labelWithString: name)
+        title.font = .boldSystemFont(ofSize: 13)
+        let subtitle = StationaryLabel(labelWithString: help)
+        subtitle.textColor = Theme.dim
+        let text = StationaryStack(views: [title, subtitle])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 2
+        [icon, title, subtitle, text].forEach { $0.setAccessibilityElement(false) }
+        orientation = .horizontal
+        addArrangedSubview(icon)
+        addArrangedSubview(text)
+        alignment = .centerY
+        spacing = 10
+        edgeInsets = NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 12)
+        let verticalInsets = edgeInsets.top + edgeInsets.bottom
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualTo: icon.heightAnchor, constant: verticalInsets),
+            heightAnchor.constraint(greaterThanOrEqualTo: text.heightAnchor, constant: verticalInsets),
+        ])
+        wantsLayer = true
+        layer?.backgroundColor = Theme.chip.cgColor
+        layer?.borderColor = Theme.outline.cgColor
+        layer?.borderWidth = 1
+        layer?.cornerRadius = 10
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+        setAccessibilityValue(name)
+        setAccessibilityHelp(help)
+        setAccessibilityChildren([])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) { attemptedDrag = false }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+
+    func dragPayload() -> NSPasteboardItem? {
+        guard prepare() else { return nil }
+        let item = NSPasteboardItem()
+        let folder = URL(fileURLWithPath: Installer.extensionDirectory, isDirectory: true)
+        item.setString(folder.absoluteString, forType: .fileURL)
+        return item
+    }
+
+    func makeDraggingItem() -> NSDraggingItem? {
+        guard let payload = dragPayload(), let bitmap = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: bitmap)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(bitmap)
+        let item = NSDraggingItem(pasteboardWriter: payload)
+        item.setDraggingFrame(bounds, contents: image)
+        return item
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard !attemptedDrag else { return }
+        attemptedDrag = true
+        guard let item = makeDraggingItem() else { return }
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    static func operations(in context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : []
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        Self.operations(in: context)
+    }
 }

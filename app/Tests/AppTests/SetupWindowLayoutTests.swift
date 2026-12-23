@@ -380,6 +380,10 @@ final class SetupWindowLayoutTests: XCTestCase {
                 XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
             }
             for tag in Self.populatedLocales {
+                if step == .chrome {
+                    try select("github", in: window)
+                    try select("general", in: window)
+                }
                 AppLocalization.tagOverrideForTesting = tag
                 controller.rebuildForLanguageChange()
                 let layout = try XCTUnwrap(SetupWindowTestSupport.settle(window))
@@ -438,8 +442,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                     let keepMode = localized("app.setup.install.chrome.step.keepMode")
                     let steps = [
                         developerMode + (developerMode.hasSuffix("。") ? "" : " ") + keepMode,
-                        localized("app.setup.install.chrome.step.loadUnpacked"),
-                        localized("app.setup.install.chrome.step.filePicker"),
+                        localized("app.setup.guide.chrome.drag"),
                     ]
                     for (index, text) in steps.enumerated() {
                         let instruction = try XCTUnwrap(fields.first { $0.stringValue == text })
@@ -447,8 +450,57 @@ final class SetupWindowLayoutTests: XCTestCase {
                         XCTAssertEqual(line.accessibilityValue() as? String, "\(index + 1). \(text)", tag)
                         XCTAssertTrue(NSAccessibility.unignoredChildren(from: line.accessibilityChildren() ?? []).isEmpty, tag)
                     }
+                    let card = try XCTUnwrap(controller.guidePane.firstDescendant(
+                        withRole: NSUserInterfaceItemIdentifier("guide.chrome.dragCard")
+                    ))
+                    let dragCard = try XCTUnwrap(card as? NSStackView)
+                    let children = dragCard.arrangedSubviews
+                    XCTAssertEqual(children.count, 2, tag)
+                    for child in children {
+                        XCTAssertFalse(child.hasAmbiguousLayout, "\(tag): \(type(of: child))")
+                    }
+                    let tallest = try XCTUnwrap(children.map { $0.frame.height }.max())
+                    XCTAssertEqual(dragCard.frame.height, tallest + dragCard.edgeInsets.top + dragCard.edgeInsets.bottom,
+                                   accuracy: 0.5, tag)
+                    let dragInstruction = try XCTUnwrap(fields.first { $0.stringValue == steps.last })
+                    let instructionText = dragInstruction.alignmentRect(forFrame: dragInstruction.frame)
+                    let instructionRow = try XCTUnwrap(dragInstruction.superview)
+                    XCTAssertEqual(card.convert(card.bounds, to: nil).minX,
+                                   instructionRow.convert(instructionText, to: nil).minX, accuracy: 0.75, tag)
+                    let selector = try XCTUnwrap(controller.guideSelectors[.copyGuideExtensionPath])
+                    let role = setupWindowControlRole(selector)
+                    func distanceFromTop(_ view: NSView) -> CGFloat {
+                        window.frame.height - view.convert(view.bounds, to: nil).maxY
+                    }
+                    let initialLink = try XCTUnwrap(controller.guidePane.firstDescendant(withRole: role))
+                    let initialDistance = distanceFromTop(initialLink)
+                    let link = try XCTUnwrap(controller.guidePane.firstDescendant(withRole: role) as? NSButton)
+                    XCTAssertTrue(NSApp.sendAction(selector, to: link.target, from: link))
+                    let resized = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                    XCTAssertEqual(resized.contentSize.height, resized.fittingSize.height, accuracy: 0.5, tag)
+                    XCTAssertGreaterThan(resized.fittingSize.height, layout.fittingSize.height, tag)
+                    let updatedLink = try XCTUnwrap(controller.guidePane.firstDescendant(withRole: role))
+                    XCTAssertEqual(distanceFromTop(updatedLink), initialDistance, accuracy: 0.75, tag)
+                    let currentFields = visibleWrappingLabels(in: controller.guidePane)
+                    let pickerTexts = [
+                        localized("app.setup.install.chrome.step.loadUnpacked"),
+                        localized("app.setup.install.chrome.step.filePicker"),
+                    ]
+                    for text in pickerTexts {
+                        XCTAssertTrue(currentFields.contains { $0.stringValue == text }, tag)
+                    }
+                    for field in currentFields {
+                        try SetupWindowTestSupport.assertFullWrappingHeight(field, context: tag)
+                    }
                     XCTAssertNil(controller.guidePane.primaryAction, tag)
                 case .github:
+                    let can = localized("app.setup.guide.github.can")
+                    let canName = localized("app.setup.guide.github.canName")
+                    let advice = try XCTUnwrap(fields.first {
+                        $0.stringValue == localized("app.setup.guide.github.changed", can)
+                    }, tag)
+                    XCTAssertTrue(advice.stringValue.contains(can), tag)
+                    XCTAssertTrue((advice.cell?.accessibilityValue() as? String)?.contains(canName) == true, tag)
                     XCTAssertTrue(texts.contains { $0.hasPrefix(localized("app.setup.guide.github.press")) &&
                         $0.hasSuffix(localized("app.setup.guide.github.iterm")) }, tag)
                     XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.github.open"), tag)

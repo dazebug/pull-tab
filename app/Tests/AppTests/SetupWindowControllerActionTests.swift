@@ -377,8 +377,12 @@ final class SetupWindowControllerActionTests: XCTestCase {
                 complete(true)
                 XCTAssertEqual(controller.guidePane.model?.expanded, .github)
             case .opened:
+                XCTAssertTrue(effects.copiedPaths.isEmpty)
                 complete(true)
                 XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
+                XCTAssertTrue(effects.copiedPaths.isEmpty)
+                sendAction(try guideControl(.copyGuideExtensionPath, in: controller))
+                XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
             case .failedThenRetried:
                 complete(false)
                 XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
@@ -419,7 +423,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
         sendAction(open)
         sendAction(open)
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
-        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory, Installer.extensionDirectory])
+        XCTAssertEqual(effects.installCount, 2)
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
         effects.deferChromeCompletion = false
         effects.pendingChromeCompletion?(false)
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
@@ -517,7 +522,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
         XCTAssertEqual(effects.beeps, 0)
         XCTAssertEqual(Settings.baseDirectory, directory)
-        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
         XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
     }
@@ -593,7 +598,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(effects.beeps, 0)
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
-        XCTAssertTrue(effects.openedInChrome.isEmpty)
+        XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
 
         effects.clipboardWriteSucceeds = true
         let outdatedAction = NSSelectorFromString(SetupWindowSharedPanelAction.openExtensionsPage.rawValue)
@@ -603,7 +609,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         sendAction(controller.githubPane.optionsButton)
         XCTAssertEqual(effects.beeps, 2)
         XCTAssertEqual(effects.openedInChrome,
-                       ["chrome://extensions", Installer.optionsPageURL])
+                       ["chrome://extensions", "chrome://extensions", Installer.optionsPageURL])
 
         Settings.setupGuideFinished = false
         Settings.recordExtensionVersion("test", at: Date())
@@ -713,6 +719,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         XCTAssertTrue(effects.announcements.isEmpty)
         sendAction(try guideControl(.openChrome, in: controller))
+        sendAction(try guideControl(.copyGuideExtensionPath, in: controller))
         Settings.language = "en"
         let popup = controller.guidePane.languagePopup
         XCTAssertTrue(window.makeFirstResponder(popup))
@@ -723,6 +730,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
         XCTAssertTrue(window.firstResponder === controller.guidePane.languagePopup)
+        XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
         XCTAssertTrue(effects.announcements.isEmpty)
     }
 
@@ -752,10 +760,279 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertFalse(controller.generalPane.isHidden)
     }
 
-    private func guideController(_ effects: SetupWindowControllerEffectsStub) -> SetupWindowController {
+    func testGuideCopiesOnlyOnRequestAndResetsAfterContact() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.chrome)
+        defer { restore() }
+        let effects = SetupWindowControllerEffectsStub()
+        let controller = guideController(effects)
+        sendAction(try guideControl(.openChrome, in: controller))
+        sendAction(try guideControl(.openChrome, in: controller))
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
+        XCTAssertNil(controller.guidePane.primaryAction)
+
+        func fallback() throws -> NSButton {
+            try XCTUnwrap(guideControl(.copyGuideExtensionPath, in: controller) as? NSButton)
+        }
+        let window = try XCTUnwrap(controller.window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        let reopen = try guideControl(.openChrome, in: controller)
+        let link = try fallback()
+        let close = try guideControl(.dismiss, in: controller)
+        XCTAssertEqual(link.keyEquivalent, "")
+        var visited: Set<NSView> = [reopen]
+        var current = reopen.nextKeyView
+        var guideActions: [NSView] = []
+        while let view = current, visited.insert(view).inserted {
+            if view === link || view === close { guideActions.append(view) }
+            current = view.nextKeyView
+        }
+        XCTAssertEqual(guideActions, [link, close])
+        func showsPicker() -> Bool {
+            func containsPicker(_ view: NSView) -> Bool {
+                (view as? NSTextField)?.stringValue == localized("app.setup.install.chrome.step.filePicker")
+                    || view.subviews.contains(where: containsPicker)
+            }
+            return containsPicker(controller.guidePane)
+        }
+        effects.installError = CommandError.badRequest("test preparation failure")
+        sendAction(try fallback())
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
+        XCTAssertFalse(showsPicker())
+        effects.installError = nil
+        effects.clipboardWriteSucceeds = false
+        sendAction(try fallback())
+        XCTAssertEqual(effects.beeps, 1)
+        XCTAssertFalse(showsPicker())
+        effects.clipboardWriteSucceeds = true
+        sendAction(try fallback())
+        XCTAssertTrue(showsPicker())
+        controller.presentCurrentProblems(in: .general)
+        XCTAssertTrue(showsPicker())
+        sendAction(try fallback())
+        XCTAssertTrue(showsPicker())
+        XCTAssertEqual(effects.copiedPaths, Array(repeating: Installer.extensionDirectory, count: 3))
+        Settings.recordExtensionVersion("test", at: Date())
+        NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .github)
+        UserDefaults.standard.removeObject(forKey: Settings.extensionVersionEvidenceKey)
+        NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
+        XCTAssertFalse(showsPicker())
+        sendAction(try fallback())
+        sendAction(try guideControl(.dismiss, in: controller))
+        XCTAssertTrue(controller.guidePane.isHidden)
+        XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("reshowInstall"), to: controller, from: nil))
+        sendAction(try guideControl(.openChrome, in: controller))
+        XCTAssertFalse(showsPicker())
+    }
+
+    func testGuideDragCardProducesOneCopyOnlyFolderURLAndAccessibleName() throws {
+        let card = SetupGuideDragCard(prepare: { true })
+        let item = try XCTUnwrap(card.dragPayload())
+        XCTAssertEqual(item.types, [.fileURL])
+        XCTAssertEqual(item.string(forType: .fileURL),
+                       URL(fileURLWithPath: Installer.extensionDirectory, isDirectory: true).absoluteString)
+        XCTAssertEqual(SetupGuideDragCard.operations(in: .outsideApplication), .copy)
+        XCTAssertEqual(SetupGuideDragCard.operations(in: .withinApplication), [])
+        XCTAssertTrue(card.isAccessibilityElement())
+        XCTAssertEqual(card.accessibilityChildren()?.count, 0)
+        XCTAssertEqual(card.accessibilityValue() as? String, localized("app.setup.guide.chrome.dragName"))
+        XCTAssertNil(card.accessibilityLabel())
+        XCTAssertTrue(card.acceptsFirstMouse(for: nil))
+        func assertStationary(_ view: NSView) {
+            XCTAssertFalse(view.mouseDownCanMoveWindow, String(describing: type(of: view)))
+            view.subviews.forEach(assertStationary)
+        }
+        assertStationary(card)
+        XCTAssertEqual(card.accessibilityHelp(), localized("app.setup.guide.chrome.dragHelp"))
+        XCTAssertFalse(card.acceptsFirstResponder)
+        XCTAssertNil(SetupGuideDragCard(prepare: { false }).dragPayload())
+    }
+
+    func testGuideDragItemUsesAnImageMatchingCardSize() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.chrome)
+        defer { restore() }
+        let effects = SetupWindowControllerEffectsStub()
+        let controller = guideController(effects)
+        sendAction(try guideControl(.openChrome, in: controller))
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(try XCTUnwrap(controller.window)))
+        let card = try XCTUnwrap(controller.guidePane.firstDescendant(
+            withRole: NSUserInterfaceItemIdentifier("guide.chrome.dragCard")
+        ) as? SetupGuideDragCard)
+        let item = try XCTUnwrap(card.makeDraggingItem())
+        let image = try XCTUnwrap(item.imageComponents?.first?.contents as? NSImage)
+        XCTAssertGreaterThan(card.bounds.width, 0)
+        XCTAssertEqual(image.size, card.bounds.size)
+    }
+
+    func testGuideDragAttemptsPreparationOncePerMouseDown() throws {
+        var attempts = 0
+        let card = SetupGuideDragCard {
+            attempts += 1
+            return false
+        }
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: [],
+                                           timestamp: 0, windowNumber: 0, context: nil,
+                                           eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        for expected in 1...2 {
+            card.mouseDown(with: try event(.leftMouseDown))
+            card.mouseDragged(with: try event(.leftMouseDragged))
+            card.mouseDragged(with: try event(.leftMouseDragged))
+            XCTAssertEqual(attempts, expected)
+        }
+    }
+
+    func testGuideDragRepreparesMissingFolderAndAbortsOnPreparationFailure() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.chrome)
+        defer { restore() }
+        let effects = SetupWindowControllerEffectsStub()
+        var folder = SetupWindowExtensionFolderStatus.present
+        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { folder },
+            effects: effects.dependencies
+        ))
+        sendAction(try guideControl(.openChrome, in: controller))
+        let card = try XCTUnwrap(controller.guidePane.firstDescendant(
+            withRole: NSUserInterfaceItemIdentifier("guide.chrome.dragCard")
+        ) as? SetupGuideDragCard)
+        XCTAssertNotNil(card.dragPayload())
+        XCTAssertEqual(effects.installCount, 1)
+        folder = .missing
+        effects.onInstall = { folder = .present }
+        XCTAssertNotNil(card.dragPayload())
+        XCTAssertEqual(effects.installCount, 2)
+        folder = .missing
+        effects.installError = CommandError.badRequest("test preparation failure")
+        XCTAssertNil(card.dragPayload())
+        XCTAssertEqual(effects.warnings, [localized("app.alert.extensionFolderFailed")])
+        XCTAssertTrue(effects.copiedPaths.isEmpty)
+    }
+
+    func testGuideRepositoryAnswerUpdatesOnlyTheButton() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.github)
+        defer { restore() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let clone = root.appendingPathComponent("pull-tab/.git")
+        let other = root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: clone, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        Settings.baseDirectory = root.path
+        let effects = SetupWindowControllerEffectsStub()
+        var statusReads = 0
+        let controller = guideController(effects, extensionStatus: { statusReads += 1; return .present })
+        func press(_ title: String, url: String) throws {
+            let button = try XCTUnwrap(controller.guidePane.primaryAction)
+            XCTAssertEqual(button.title, title)
+            sendAction(button)
+            XCTAssertEqual(effects.openedInChrome.last, url)
+        }
+        let genericTitle = localized("app.setup.guide.github.open")
+        try press(genericTitle, url: "https://github.com/")
+        controller.presentCurrentProblems(in: .github)
+        controller.presentCurrentProblems(in: .general)
+        controller.refreshForTesting()
+        XCTAssertEqual(effects.backgroundFolderChecks.map(\.path), [clone.path])
+
+        let first = try XCTUnwrap(effects.backgroundFolderChecks.first)
+        let button = try XCTUnwrap(controller.guidePane.primaryAction)
+        let readsBeforeAnswer = statusReads
+        first.complete(true)
+        XCTAssertTrue(controller.guidePane.primaryAction === button)
+        XCTAssertEqual(statusReads, readsBeforeAnswer)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
+        try press(localized("app.setup.guide.github.openRepository", "dazebug/pull-tab"),
+                  url: "https://github.com/dazebug/pull-tab")
+
+        controller.refreshForTesting()
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 2)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+        effects.backgroundFolderChecks[1].complete(false)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+
+        controller.refreshForTesting()
+        let pending = try XCTUnwrap(effects.backgroundFolderChecks.last)
+        effects.folderChoice = other.path
+        sendAction(try guideControl(.changeFolder, in: controller))
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+        pending.complete(true)
+        try press(genericTitle, url: "https://github.com/")
+        XCTAssertEqual(effects.backgroundFolderChecks.map(\.path), [
+            clone.path, clone.path, clone.path, other.appendingPathComponent("pull-tab/.git").path,
+        ])
+        Settings.baseDirectory = ""
+        controller.presentCurrentProblems(in: .general)
+        sendAction(try guideControl(.skipFolder, in: controller))
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 4)
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, genericTitle)
+    }
+
+    func testGuideChecksOnlyAtStepFourAndDiscardsPendingAnswerOnClose() throws {
+        for step in [SetupGuideStep.terminal, .chrome] {
+            let restore = SetupWindowTestSupport.seedGuide(step)
+            defer { restore() }
+            Settings.baseDirectory = FileManager.default.currentDirectoryPath
+            let effects = SetupWindowControllerEffectsStub()
+            let controller = guideController(effects)
+            XCTAssertEqual(controller.guidePane.model?.expanded, step)
+            XCTAssertTrue(effects.backgroundFolderChecks.isEmpty)
+        }
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        Settings.recordExtensionVersion("test", at: Date())
+        let effects = SetupWindowControllerEffectsStub()
+        effects.folderChoice = FileManager.default.currentDirectoryPath
+        let controller = guideController(effects)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .folder)
+        XCTAssertTrue(effects.backgroundFolderChecks.isEmpty)
+        sendAction(try guideControl(.chooseFolder, in: controller))
+        XCTAssertEqual(controller.guidePane.model?.expanded, .github)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
+
+        let window = try XCTUnwrap(controller.window)
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
+        Settings.recordExtensionVersion("test", at: Date())
+        controller.refreshForTesting()
+        try XCTUnwrap(effects.backgroundFolderChecks.first).complete(true)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 1)
+        XCTAssertEqual(controller.guidePane.opensOwnRepository, false)
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: window))
+        XCTAssertFalse(controller.guidePane.opensOwnRepository)
+        XCTAssertEqual(effects.backgroundFolderChecks.count, 2)
+    }
+
+    func testBackgroundFolderCheckAnswersAsynchronouslyOnMain() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(".git")
+        try Data().write(to: file)
+        for (path, expected) in [
+            (directory.path, true), (file.path, false), (directory.appendingPathComponent("missing").path, false),
+        ] {
+            let reply = expectation(description: path)
+            var returned = false
+            SetupWindowControllerEffects.live.directoryExistsInBackground(path) { exists in
+                XCTAssertTrue(Thread.isMainThread)
+                XCTAssertTrue(returned)
+                XCTAssertEqual(exists, expected)
+                reply.fulfill()
+            }
+            returned = true
+            wait(for: [reply], timeout: 5)
+        }
+    }
+
+    private func guideController(
+        _ effects: SetupWindowControllerEffectsStub,
+        extensionStatus: @escaping () -> SetupWindowExtensionFolderStatus = { .present }
+    ) -> SetupWindowController {
         SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
             slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: extensionStatus,
             effects: effects.dependencies
         ))
     }
@@ -968,6 +1245,7 @@ final class SetupWindowControllerEffectsStub {
     var deferChromeCompletion = false
     var pendingChromeCompletion: ((Bool) -> Void)?
     var openedInChrome: [String] = []
+    var backgroundFolderChecks: [(path: String, complete: (Bool) -> Void)] = []
 
     var dependencies: SetupWindowControllerEffects {
         SetupWindowControllerEffects(
@@ -1007,6 +1285,9 @@ final class SetupWindowControllerEffectsStub {
                 self?.openedInChrome.append(url)
                 if self?.deferChromeCompletion == true { self?.pendingChromeCompletion = completion }
                 else { completion(self?.chromeOpens ?? false) }
+            },
+            directoryExistsInBackground: { [weak self] path, complete in
+                self?.backgroundFolderChecks.append((path, complete))
             },
             chooseFolder: { [weak self] _, message, allowsCreation, completion in
                 self?.folderRequests.append((message, allowsCreation))

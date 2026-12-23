@@ -111,7 +111,7 @@ Diagnostics mixed with settings made it hard to tell what to do first. Each pane
 
 **Type:** decision
 **Status:** active
-**Evidence:** confirmed — the user chose a guide that takes the General pane until it is finished or closed (2026-12-22)
+**Evidence:** confirmed — the user chose a guide that takes the General pane until it is finished or closed (2026-12-22), a folder step that the person answers, and a last step that recommends a page only from the chosen folder and points to the can (2026-12-23)
 **Source:** user decision (2026-12-22); `app/Sources/App/SetupGuidePresentation.swift`, `app/Sources/App/SetupGuidePane.swift` and `tools/install-app.sh`
 **Revisit when:** the extension is installed from the Chrome Web Store, or setup needs a step whose end the app cannot observe
 
@@ -122,6 +122,18 @@ The app stores two values for the guide: whether it was finished or closed, and 
 While the guide shows, the problem area leaves out what the steps already say. Other errors stay, and a warning appears only if it would make the first button fail or is the reason the window opened.
 
 The folder suggestion comes from the installer. It looks at the folder Pull Tab was cloned into and passes the path and the number of repositories as launch arguments. The app shows the path as text and does not read the folder until the person accepts it, because macOS asks for permission when an app first reads Desktop, Documents or Downloads. The installer needs at least two repositories there: Pull Tab's own clone alone does not show that repositories are kept in that folder.
+
+The extension is added by dragging its folder out of the window. The other way, **Load unpacked**, needs the path in a file picker, so [Copy the folder path instead] copies it and then shows those steps. The app writes the path to the clipboard only then. It used to do so each time it opened the Extensions page, and whatever the person had copied was gone. The drag offers a copy and nothing else, so dropping the folder in Finder leaves the app's own folder where it is.
+
+The last step needs a repository page on which the first command finds a folder. If the chosen folder contains the directory `pull-tab/.git`, the button opens `dazebug/pull-tab`. Otherwise it opens GitHub. A `.git` file does not count: a linked worktree keeps it when its clone moves, and Git then refuses the folder. The app looks for that path in the background each time it draws this step, because macOS may have to download a folder whose contents iCloud keeps elsewhere. Until that look answers, the button opens GitHub. An earlier answer is not used, because the clone may have been moved since.
+
+The step names the default button. Chrome's sync brings saved buttons along, so on a second Mac the button of that name may run something else or be missing. The app does not try to find out: the buttons live in Chrome, change with every Save and differ between profiles. It tells people who changed their buttons to press the can in front of them first. The can opens the editor in the Chrome profile that will run the command.
+
+**Rejected — send the button's name with `hello`.** It was true only when Chrome installed the extension. A Save, a second button of the same name, another Chrome profile or a restart of the app each made the guide name the wrong button.
+
+**Rejected — open the repository Pull Tab was installed from.** The installer passed the `owner/repo` of its checkout, and the app asked the login shell whether `{cd}` would enter that checkout. But a command looks for the name on the page. After a fork was renamed on GitHub, or right after another folder was chosen, the first command cloned a second copy, and another fork put in the same place was taken for the old one.
+
+**Rejected — open the button editor from the guide.** The app can open a page only in the Chrome profile that was used last. If that profile has no Pull Tab, Chrome shows an error page while the app sees a success.
 
 **Rejected — let zoxide's history end the folder step.** It saved people who use zoxide a step but no click, because answering the folder step also opens Chrome. The history changes in the person's shell while the app runs. An answer from launch was out of date, and asking again after a command could end the guide with a folder that was recorded after the command had failed. Setting a folder takes nothing away from these people: commands ask zoxide first.
 

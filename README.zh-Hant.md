@@ -1,4 +1,4 @@
-<!-- Translated from README.md at commit 986f316. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
+<!-- Translated from README.md at commit 7fe983f. Keep this file line-for-line with README.md; see CONTRIBUTING.md. -->
 <div align="center">
   <p><a href="README.ko.md">🇰🇷 한국어</a> · <b>🇹🇼 繁體中文</b> · <a href="README.md">🇺🇸 English</a> · <a href="README.ja.md">🇯🇵 日本語</a></p>
   <img src="docs/assets/icon.png" width="96" height="96" alt="">
@@ -62,8 +62,8 @@ cd pull-tab
 
 1. **終端機**：一開始會使用這台 Mac 上已安裝的其中一個[支援的終端機](#支援的終端機)。若要改用其他終端機，請按[變更]。
 2. **儲存庫資料夾**：集中存放 clone 下來的儲存庫的資料夾。若畫面上有建議的資料夾，請按[使用此資料夾]；若沒有，請按[選擇資料夾…]。命令會在此資料夾中尋找 zoxide 沒有記錄的儲存庫，找不到時會用 `gh` clone 到這裡。若 zoxide 已經能找到你的儲存庫，也可以按[不使用資料夾繼續]。
-3. **將擴充功能加到 Chrome**：在步驟 2 選擇資料夾，或選擇不使用資料夾繼續後，應用程式會複製擴充功能資料夾的路徑，並開啟 `chrome://extensions`。若擴充功能已經與應用程式連線，這個步驟會視為完成並略過。若頁面沒有開啟，請按[開啟擴充功能頁面]。請在 Chrome 開啟**開發人員模式**，點選**載入未封裝項目**，再依序按 **⇧⌘G → ⌘V → Return → 選取**。請讓開發人員模式保持開啟 — 從 Chrome 133 起，關閉它會停用未封裝的擴充功能。
-4. **在 GitHub 上按下按鈕**：開啟儲存庫的頁面，按下名稱旁的**終端機**（[按下第一個按鈕](#3-按下第一個按鈕)）。命令在終端機中開啟後，指南就會關閉。命令是否順利完成，請在終端機中確認。
+3. **將擴充功能加到 Chrome**：在步驟 2 選擇資料夾，或選擇不使用資料夾繼續後，應用程式會開啟 `chrome://extensions`。若擴充功能已經與應用程式連線，這個步驟會視為完成並略過。若頁面沒有開啟，請按[開啟擴充功能頁面]。請在 Chrome 開啟**開發人員模式**，再將設定視窗中的 **Pull Tab 擴充功能** 資料夾拖到那個頁面。若無法拖曳，請按[不拖曳，改為複製路徑]，在 Chrome 點選**載入未封裝項目**，再依序按 **⇧⌘G → ⌘V → Return → 選取**。請讓開發人員模式保持開啟 — 從 Chrome 133 起，關閉它會停用未封裝的擴充功能。
+4. **在 GitHub 上按下按鈕**：指南中的按鈕會開啟 GitHub。在所選資料夾中找到名為 `pull-tab` 的 clone 後，則會開啟 `dazebug/pull-tab`。在儲存庫的頁面上，按下名稱旁的**終端機**（[按下第一個按鈕](#3-按下第一個按鈕)）。若曾在另一台 Mac 等裝置上變更過儲存庫按鈕，請先點選按鈕前面的橘色易開罐，確認各個按鈕會執行什麼。命令在終端機中開啟後，指南就會關閉。命令是否順利完成，請在終端機中確認。
 
 完成指南後，可以在工具列的三個項目中變更設定：
 

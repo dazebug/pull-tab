@@ -182,6 +182,9 @@ final class CatalogueOwnershipTests: XCTestCase {
 
     private let declaredCrossStoreAgreement: [CrossStorePair: CrossStoreAgreement] = [
         CrossStorePair(
+            appKey: "app.setup.guide.github.canName", extensionKey: "ext_can_repo"
+        ): .required(reason: "VoiceOver reads the can by this name on GitHub."),
+        CrossStorePair(
             appKey: "app.setup.problem.iterm.denied.title",
             extensionKey: "ext_failure_iterm_automation_denied_title"
         ): .required(reason: "People coming from the page should recognize the same problem in the app."),

@@ -50,6 +50,8 @@ struct SetupGuidePresentation: Equatable {
         case beforeOpening, opened
     }
 
+    static let ownRepository = "dazebug/pull-tab"
+
     let expanded: SetupGuideStep?
     let states: [State]
     let folderCard: FolderCard
