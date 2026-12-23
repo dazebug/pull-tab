@@ -86,7 +86,8 @@ func runRexBatch(
             }
         }
         guard arrangement == .tab else { return commands.indices.map(sendRow) }
-        // The last tab is active even in a background session. Send its command first.
+        // Write to the last tab first. It is the active one, in a background session too, so the person can type there as
+        // soon as the session shows, and what they type would run in front of a command written later.
         let lastResult = sendRow(commands.count - 1)
         var results = commands.indices.dropLast().map(sendRow)
         results.append(lastResult)
