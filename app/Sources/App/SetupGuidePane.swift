@@ -385,6 +385,7 @@ private func joinGuideSentences(_ first: String, _ second: String) -> String {
     first + (first.hasSuffix("。") ? "" : " ") + second
 }
 
+// The settings window moves by its background. A drag that starts on the card must move only the folder.
 private class StationaryStack: NSStackView {
     override var mouseDownCanMoveWindow: Bool { false }
 }
