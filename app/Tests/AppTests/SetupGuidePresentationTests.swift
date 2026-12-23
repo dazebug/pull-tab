@@ -167,7 +167,7 @@ final class SetupGuidePresentationTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
         let ready = Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory)
-        Settings.baseDirectory = ""
+        Settings.baseDirectory = directory
         Settings.setupGuideReopenedAt = reopen
         XCTAssertNotNil(ready)
         ready?()
@@ -195,9 +195,17 @@ final class SetupGuidePresentationTests: XCTestCase {
         let arrived = reopened.addingTimeInterval(1)
         Settings.setupGuideReopenedAt = reopened
         XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrived, baseDirectory: ""))
+        let folder = FileManager.default.currentDirectoryPath
+        Settings.baseDirectory = folder
+        let prepared = try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrived, baseDirectory: folder))
+        Settings.baseDirectory = ""
+        prepared()
+        XCTAssertFalse(Settings.setupGuideFinished, "Clearing the folder before success keeps the guide open")
+        XCTAssertEqual(Settings.setupGuideReopenedAt, reopened)
+        Settings.setupGuideFinished = false
+        Settings.setupGuideReopenedAt = reopened
         Settings.setupGuideWithoutFolder = true
         let success = try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrived, baseDirectory: ""))
-        Settings.setupGuideWithoutFolder = false
         success()
         XCTAssertTrue(Settings.setupGuideFinished)
         XCTAssertNil(Settings.setupGuideReopenedAt)

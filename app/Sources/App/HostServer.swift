@@ -325,12 +325,13 @@ final class HostServer {
             // Date remains the display anchor; uptime keeps clock adjustments from reopening the response budget.
             let requestArrivalMonotonic = monotonicNow()
             var hasLoggedBatchWarpWarning = false
-            let commandSucceeded = prepareCommandSuccess?(observedAt, Settings.baseDirectory)
+            let guideEligibleAtArrival = prepareCommandSuccess?(observedAt, Settings.baseDirectory) != nil
             beforeExecQueueAdmission?()
             let (response, terminalName) = execQueue.sync {
                 // The terminal choice has the app's settings as its single source — the request's `terminal` field is ignored.
                 let terminal = Settings.terminal
                 let baseDirectory = Settings.baseDirectory
+                let commandSucceeded = guideEligibleAtArrival ? prepareCommandSuccess?(observedAt, baseDirectory) : nil
                 // Same single source for whether its tab comes to the front
                 let activation = Settings.tabActivation
                 // Like the terminal choice, the base directory has the app's settings as its

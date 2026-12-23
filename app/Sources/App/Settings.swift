@@ -171,10 +171,14 @@ enum Settings {
         if let reopened = setupGuideReopenedAt {
             guard arrivedAt > reopened else { return nil }
         } else if setupGuideFinished { return nil }
-        guard SetupGuidePresentation.folderValue(
-            directoryStatus(baseDirectory), withoutFolder: setupGuideWithoutFolder
-        ) != nil else { return nil }
-        return { guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) } }
+        func folderStepAnswered(_ path: String) -> Bool {
+            SetupGuidePresentation.folderValue(directoryStatus(path), withoutFolder: setupGuideWithoutFolder) != nil
+        }
+        guard folderStepAnswered(baseDirectory) else { return nil }
+        return {
+            guard folderStepAnswered(Settings.baseDirectory) else { return }
+            guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
+        }
     }
 
     // Called with guideReopenLock held.

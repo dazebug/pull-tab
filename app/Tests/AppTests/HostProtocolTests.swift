@@ -250,7 +250,7 @@ final class HostProtocolTests: XCTestCase {
                 XCTAssertLessThan(latest.arrivedAt, repliedAt)
             }
             previousCount = expected
-            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryBeforeAdmission })
+            XCTAssertTrue(recorded.allSatisfy { $0.baseDirectory == directoryAtExecution })
         }
 
         let success = try JSONSerialization.data(withJSONObject: ["command_template": "echo success", "variables": [:]])
@@ -271,8 +271,18 @@ final class HostProtocolTests: XCTestCase {
         XCTAssertEqual(observations().count, 3)
     }
 
-    func testQueuedCommandsUseTheFolderAnswerAtArrival() throws {
-        for skipFolder in [false, true] {
+    func testQueuedCommandsRequireAFolderAnswerAtArrivalLaunchAndSuccess() throws {
+        enum FolderChange { case keep, choose, skip, clear, unplug }
+        let cases: [(answered: Bool, waiting: FolderChange, opening: FolderChange, finishes: Bool)] = [
+            (false, .choose, .keep, false),
+            (false, .skip, .keep, false),
+            (true, .choose, .keep, true),
+            (true, .clear, .keep, false),
+            (true, .unplug, .keep, false),
+            (true, .clear, .choose, false),
+            (true, .keep, .clear, false),
+        ]
+        for row in cases {
             let restore = SetupWindowTestSupport.seedGuide(.folder)
             defer { restore() }
             let directory = "/tmp/tc-guide-\(UUID().uuidString.prefix(8))"
@@ -281,13 +291,26 @@ final class HostProtocolTests: XCTestCase {
             let firstEntered = DispatchSemaphore(value: 0)
             let releaseFirst = DispatchSemaphore(value: 0)
             let admitted = DispatchSemaphore(value: 0)
+            let initialFolder = directory + "/initial"
+            let otherFolder = directory + "/other"
+            func apply(_ change: FolderChange) throws {
+                switch change {
+                case .keep: break
+                case .choose: Settings.baseDirectory = otherFolder
+                case .skip: Settings.setupGuideWithoutFolder = true
+                case .clear: Settings.baseDirectory = ""
+                case .unplug: try FileManager.default.removeItem(atPath: initialFolder)
+                }
+            }
             let server = HostServer(
                 socketPath: path, drain: WorkDrain(), recordsRequestEvidence: false,
                 runInTerminal: { command, _, _, _ in
                     if command.contains("hold-first") {
                         firstEntered.signal()
                         _ = releaseFirst.wait(timeout: .now() + 10)
+                        throw CommandError.badRequest("The queue holder must not finish setup")
                     }
+                    if command.contains("queued") { try apply(row.opening) }
                     return .none
                 },
                 beforeExecQueueAdmission: { admitted.signal() },
@@ -300,6 +323,10 @@ final class HostProtocolTests: XCTestCase {
                 try? FileManager.default.removeItem(atPath: directory)
             }
             try server.start()
+            for folder in [initialFolder, otherFolder] {
+                try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+            }
+            if row.answered { Settings.baseDirectory = initialFolder }
 
             func send(_ command: String) throws -> Int32 {
                 let socket = try XCTUnwrap(connectToUnixSocket(path: path))
@@ -315,15 +342,13 @@ final class HostProtocolTests: XCTestCase {
             let second = try send("echo queued")
             defer { close(second) }
 
-            if skipFolder {
-                Settings.setupGuideWithoutFolder = true
-            } else {
-                Settings.baseDirectory = directory
-            }
+            try apply(row.waiting)
             releaseFirst.signal()
             XCTAssertNotNil(readFramedMessage(fromFD: first))
             XCTAssertNotNil(readFramedMessage(fromFD: second))
-            XCTAssertFalse(Settings.setupGuideFinished, "A queued command arrived before the folder answer")
+            XCTAssertEqual(Settings.setupGuideFinished, row.finishes, "\(row)")
+            if row.finishes { continue }
+            try apply(.choose)
 
             let third = try send("echo after-answer")
             defer { close(third) }
