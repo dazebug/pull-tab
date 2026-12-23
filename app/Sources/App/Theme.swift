@@ -116,6 +116,9 @@ private func centeredSetupTitle(_ title: NSRect, in bounds: NSRect, of view: NSV
     return centered
 }
 
+// Override no drawing method here: AppKit would stop using its own views for these buttons, and their titles would turn
+// dimmer. A button that can turn orange has SetupPrimaryButtonCell from the start, because a cell swapped in later
+// leaves AppKit's views on top of the orange (docs/context/setup-window-design.md).
 private class SetupButtonCell: NSButtonCell {
     override func titleRect(forBounds bounds: NSRect) -> NSRect {
         centeredSetupTitle(super.titleRect(forBounds: bounds), in: bounds, of: controlView)
