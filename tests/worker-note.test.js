@@ -444,18 +444,16 @@ test('reload injects manifest files independently and skips sleeping or ready ta
     assert.deepEqual(JSON.parse(JSON.stringify(query)), { url: rule.matches });
     return [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ id, discarded: id === 2 }));
   };
-  worker.get('chrome').scripting.executeScript = async ({ target, files, func }) => {
+  worker.get('chrome').scripting.executeScript = async ({ target, files, func, args = [] }) => {
     calls.push([target.tabId, files ? Array.from(files) : 'probe']);
     if (target.tabId === 3) return [{ result: true }];
     if (target.tabId === 4) throw Error('tab closed');
     if (target.tabId === 5) return new Promise(() => {});
-    if (!files && target.tabId >= 6) return [{ result: vm.runInNewContext(`(${func})()`, {
-      document: {
+    if (!files) return [{ result: vm.runInNewContext(`(${func})(...args)`, {
+      args, document: {
         documentElement: { dataset: target.tabId === 8 ? { pullTabHandover: '' } : {} },
-        querySelectorAll() { return target.tabId === 7 ? [] : [{ value: 'unsaved legacy note' }]; },
         querySelector(selector) {
-          const matches = selector.split(', ').includes('.terminal-cmd-btn:disabled');
-          return target.tabId === 7 && matches ? { className: 'terminal-cmd-btn', disabled: true } : null;
+          return target.tabId === 7 ? { className: 'terminal-cmd-btn', disabled: true } : null;
         },
       },
     }) }];
@@ -470,7 +468,7 @@ test('reload injects manifest files independently and skips sleeping or ready ta
   for (const reason of ['install', 'update']) {
     worker.install(reason);
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(calls, [[1, 'probe'], [3, 'probe'], [4, 'probe'], [5, 'probe'], [6, 'probe'], [7, 'probe'], [8, 'probe'], [1, rule.css], [8, rule.css], [1, rule.js], [8, rule.js]]);
+    assert.deepEqual(calls, [[1, 'probe'], [3, 'probe'], [4, 'probe'], [5, 'probe'], [6, 'probe'], [7, 'probe'], [8, 'probe'], ...(reason === 'install' ? [[1, rule.css], [6, rule.css]] : []), [8, rule.css], ...(reason === 'install' ? [[1, rule.js], [6, rule.js]] : []), [8, rule.js]]);
     calls.length = 0;
   }
 });

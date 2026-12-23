@@ -355,16 +355,15 @@ function loadedExtensionVersion() {
   return chrome.runtime.getManifest().version_name ?? 'unknown';
 }
 
-async function injectOpenTabs({ matches, css, js }) {
+async function injectOpenTabs({ matches, css, js }, reason) {
   for (const { id, discarded } of await chrome.tabs.query({ url: matches })) {
     if (discarded || id == null) continue;
     const target = { tabId: id };
     void (async () => {
       const [probe] = await chrome.scripting.executeScript({
-        target, func: () => (typeof contentLifetime !== 'undefined' && !contentLifetime.signal.aborted) ||
+        target, args: [reason], func: reason => (typeof contentLifetime !== 'undefined' && !contentLifetime.signal.aborted) ||
           (!Object.hasOwn(document.documentElement.dataset, 'pullTabHandover') &&
-            (Array.from(document.querySelectorAll('.terminal-note-popover input')).some(input => input.value !== '') ||
-              !!document.querySelector('.terminal-cmd-btn:disabled, .terminal-issue-btn:disabled, .terminal-list-btn:disabled, .terminal-open-btn:disabled'))),
+            (reason !== 'install' || !!document.querySelector('.terminal-cmd-btn, .terminal-issue-btn, .terminal-list-btn, .terminal-open-btn, .terminal-button-group'))),
       });
       if (probe?.result) return;
       if (css?.length) await chrome.scripting.insertCSS({ target, files: css });
@@ -378,7 +377,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   chrome.runtime.sendNativeMessage(NATIVE_HOST_NAME, {
     action: 'hello', extension_version: loadedExtensionVersion(),
   }).catch(() => {});
-  for (const rule of chrome.runtime.getManifest().content_scripts ?? []) injectOpenTabs(rule).catch(() => {});
+  for (const rule of chrome.runtime.getManifest().content_scripts ?? []) injectOpenTabs(rule, reason).catch(() => {});
 });
 
 // Hand one command to the app and interpret only the command outcome. Locale metadata may still be

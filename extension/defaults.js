@@ -1109,7 +1109,8 @@ function buildButtonMessage(action, buttonIndex, shown, target, note) {
 // and the button it draws again is the same button, which has to come back as busy as it was.
 function splitButtonIdentity(target, kind, shown) {
   return JSON.stringify([
-    target?.kind ?? null, target?.owner ?? null, target?.repo ?? null, target?.number ?? null, kind, shown,
+    kind === 'repo' ? null : target?.kind ?? null, target?.owner ?? null, target?.repo ?? null,
+    kind === 'repo' ? null : target?.number ?? null, kind, shown,
   ]);
 }
 

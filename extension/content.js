@@ -6,6 +6,7 @@ function contentTimeout(run, delay) {
     if (!contentLifetime.signal.aborted) return run();
   }, delay);
   contentTimers.add(timer);
+  return timer;
 }
 
 function listenOnPage(target, type, listener, capture = false) {
@@ -326,7 +327,7 @@ function syncListSelectionControls(kind, rows, mode) {
 
 function clearListBatchResult(search, retain = false) {
   const run = listRuns.get(search);
-  if (run?.summary) outcomeObserver.unobserve(run.summary);
+  if (run?.summary) unwatchOutcome(run.summary);
   if (listRuns.get(search)?.copy && failureAnnouncement) failureAnnouncement.replaceChildren();
   if (retain) delete run.summary;
   else listRuns.delete(search);
@@ -603,13 +604,14 @@ function paintListResults(rows) {
     }
   }
   if (firstPaint && (allBadges || run.summary?.isConnected)) {
+    if (run.copy.glyph !== 'warning') run.seen = true;
     run.summary ??= null; // An all-opened run paints rows and speaks without a summary.
     announceFailure([run.copy.title, run.copy.causeTitle, run.copy.action]);
   }
 }
 
 const unseenList = run => run?.copy?.glyph === 'warning' && !run.seen;
-const blocksListPress = run => run?.copy && (!Object.hasOwn(run, 'summary') || unseenList(run));
+const blocksListPress = run => run?.copy && !run.seen;
 
 function installListResult(run, items, refusal, repaired) {
   Object.assign(run, { items, refusal, repaired, byKey: new Map(items.map(item => [item.key, item])) });
@@ -1130,27 +1132,28 @@ function repaintSplitButtons() {
   if (notePopover) syncNoteSend(notePopover);
 }
 
+function revealListOutcome(view, target, keyboard) {
+  if (!view.list) return false;
+  const current = currentListRun();
+  if (blocksListPress(current)) {
+    paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
+    current.summary?.scrollIntoView?.({ block: 'nearest' });
+    return true;
+  }
+  const previous = [...listRuns.values()].find(run => unseenList(run) && run.listKey === listRunKey(target));
+  if (!previous) return false;
+  closeNotePopover({ restoreFocus: false, showPending: false });
+  showFailureNotice(undefined, unknownOutcome, keyboard, view.kind, view, () => { previous.seen = true; });
+  return true;
+}
+
 // Every split button run starts here — the body's click with the page read when it was pressed, a note
 // with the page its popover opened on — and it is held before the first await, under the identity of
 // the page it sends for, so the body, the caret, the send button and Enter all stop at that run.
 //
 // The list selection is captured before the run starts. The worker checks it again before sending.
 async function runSplitButton(view, { target, note, popover, typed, keyboard, bodyPress }) {
-  if (contentLifetime.signal.aborted || refuseReloadedPress(view, keyboard, popover) || listRunPending(view, target)) return;
-  const current = view.list && currentListRun();
-  const previous = view.list && (blocksListPress(current) ? current :
-    [...listRuns.values()].find(run => run.listKey === listRunKey(target) && unseenList(run)));
-  if (previous) {
-    if (previous !== current) {
-      clearListBatchResult(previous.search, true);
-      listRuns.delete(previous.search);
-      previous.search = pageURLIdentity(location.href);
-      listRuns.set(previous.search, previous);
-    }
-    paintListResults(readListSelection(document, view.kind === 'pr-list' ? 'pr' : 'issue').rows);
-    previous.summary?.scrollIntoView?.({ block: 'nearest' });
-    return;
-  }
+  if (contentLifetime.signal.aborted || listRunPending(view, target) || revealListOutcome(view, target, keyboard)) return;
   const href = location.href;
   const page = pageGeneration;
   let failed;
@@ -1164,7 +1167,7 @@ async function runSplitButton(view, { target, note, popover, typed, keyboard, bo
     return;
   }
   dismissFailureNotice();
-  if (revealUnknownOutcome(waiting, view, keyboard)) return;
+  if (revealUnknownOutcome(waiting, view, keyboard) || refuseReloadedPress(view, keyboard, popover)) return;
   const token = splitButtonRuns.start(run.identity);
   if (token === null) return;
   if (waiting) waitingNotices.delete(run.identity);
@@ -1298,11 +1301,7 @@ function createNoteCaret(view) {
   caret.setAttribute('aria-haspopup', 'dialog');
   caret.setAttribute('aria-expanded', 'false');
   caret.appendChild(noteCaretIcon());
-  onUserClick(caret, event => {
-    if (refuseReloadedPress(view, event.detail === 0) || listRunPending(view)) return;
-    dismissFailureNotice();
-    toggleNotePopover(view, event.detail === 0);
-  });
+  onUserClick(caret, event => toggleNotePopover(view, event.detail === 0));
   return caret;
 }
 
@@ -1322,10 +1321,13 @@ function noteCaretIcon() {
 }
 
 function toggleNotePopover(view, keyboard) {
-  const identity = drawingIdentityOn(view, pageTargetOfUrl(location.href));
+  const target = pageTargetOfUrl(location.href);
+  const identity = drawingIdentityOn(view, target);
   if (listRunPending(view) || splitButtonRuns.phaseOf(identity) === 'busy') return;
   const reopening = notePopover?.caret === view.caret;
-  if (!reopening && revealUnknownOutcome(pendingFailureFor(view, identity), view, keyboard)) return;
+  if (revealUnknownOutcome(pendingFailureFor(view, identity), view, keyboard) ||
+      revealListOutcome(view, target, keyboard) || refuseReloadedPress(view, keyboard)) return;
+  dismissFailureNotice();
   closeNotePopover({ showPending: reopening });
   if (!reopening) openNotePopover(view);
 }
@@ -1371,7 +1373,7 @@ function openNotePopover(view) {
   // GitHub's shortcuts listen on the document; nothing typed in here is theirs
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.isComposing) return;
+    if (event.key !== 'Escape' || event.repeat || event.isComposing) return;
     event.preventDefault();
     closeNotePopover();
   });
@@ -1505,10 +1507,10 @@ function refuseControlCharacterInsert(popover, event, original) {
 // A note is read here, once, and judged by the one verdict (defaults.js) before anything is sent: a
 // refusal is shown in this page's language and nothing leaves. What goes out is the verdict's note.
 function submitNote(popover, keyboard) {
-  if (refuseReloadedPress(popover.view, keyboard, popover) || listRunPending(popover.view)) return;
   const typed = popover.input.value;
   const verdict = claudeNoteVerdict(typed);
   if (!verdict.valid) {
+    if (refuseReloadedPress(popover.view, keyboard, popover)) return;
     dismissFailureNotice();
 
     showNoteStatus(popover, noteRefusalText(claudeNoteRefusalNotice(verdict.error)), true);
@@ -1537,7 +1539,6 @@ function noteRefusalText(notice) {
 
 function showNoteFailure(popover, failure) {
   showNoteStatus(popover, '', true);
-  popover.failure = failure;
   if (isUnknown(failure)) {
     const identity = drawingIdentityOn(popover.view, popover.target);
     queueFailureNotice({ identity, kind: popover.view.kind, view: popover.view, failure });
@@ -1557,9 +1558,7 @@ function clearNoteAnnouncement(popover) {
 }
 
 function showNoteStatus(popover, message, problem) {
-  outcomeObserver.unobserve(popover.status);
-  onOutcomeSeen.delete(popover.status);
-  popover.failure = null;
+  unwatchOutcome(popover.status);
   clearNoteAnnouncement(popover);
   popover.status.textContent = message;
   popover.status.hidden = !message;
@@ -1620,7 +1619,7 @@ function closeNotePopover({ restoreFocus = true, showPending = true } = {}) {
     removeOfferedNote(popover);
     if (popover.input.value) popover.drafts.push({ shown: popover.view.shown, text: popover.input.value });
   }
-  outcomeObserver.unobserve(popover.status);
+  unwatchOutcome(popover.status);
   popover.onSizeChange.disconnect();
   popover.root.remove();
   document.removeEventListener('pointerdown', popover.onPointerDown, true);
@@ -1747,6 +1746,7 @@ async function tryInsertRepoButtons(target, generation) {
 // running this script in a DOM harness with the storage read held; the window is one storage read wide.
 async function tryInsertButton() {
   if (insertionInvalidated || contentLifetime.signal.aborted || chrome.runtime?.id === undefined) return false;
+  document.documentElement.dataset.pullTabHandover ??= '';
   try {
     return await insertButtons();
   } catch (error) {
@@ -1936,14 +1936,16 @@ function failureAnchor(identity, kind, pressed) {
 
 function dismissFailureNotice(restoreFocus = false) {
   if (!failureNotice) return;
-  const { root, identity, kind, view, keyboard } = failureNotice;
+  const { root, identity, kind, view, keyboard, seen } = failureNotice;
   failureNotice = null;
-  outcomeObserver.unobserve(root);
-  if (restoreFocus) waitingNotices.delete(identity);
+  unwatchOutcome(root);
   root.remove();
   if (failureAnnouncement) failureAnnouncement.replaceChildren();
-  if (restoreFocus && keyboard) failureAnchor(identity, kind, view)?.focus();
-  if (restoreFocus) flushPendingFailureNotice();
+  if (restoreFocus) {
+    seen();
+    if (keyboard) failureAnchor(identity, kind, view)?.focus();
+    flushPendingFailureNotice();
+  }
 }
 
 function placeFailureNotice({ discardMissing = false } = {}) {
@@ -2063,16 +2065,16 @@ function revealUnknownOutcome(waiting, view, keyboard) {
 }
 
 function flushPendingFailureNotice(discardMissing = false) {
-  if (pointerPress || notePopover) return;
+  if (pointerPress || notePopover || failureNotice) return;
   for (const [identity, notice] of waitingNotices) {
     const unknown = isUnknown(notice.failure);
     const anchor = failureAnchor(identity, notice.kind, notice.view);
-    if (unknown && !identity.startsWith(currentIdentityPrefix())) continue;
+    if (unknown && !noticeMatchesPage(identity)) continue;
     if (!unknown && pageURLIdentity(notice.href) !== pageURLIdentity(location.href)) waitingNotices.delete(identity);
-    else if (!failureNotice && anchor) {
+    else if (anchor) {
       showFailureNotice(identity, notice.failure, notice.keyboard, notice.kind, notice.view);
       return;
-    } else if (!unknown && discardMissing && !anchor && (notice.view || findButtonGroup(notice.kind))) waitingNotices.delete(identity);
+    } else if (!unknown && discardMissing && (notice.view || findButtonGroup(notice.kind))) waitingNotices.delete(identity);
   }
 }
 
@@ -2085,7 +2087,7 @@ function publishFailureNotice(notice) {
   flushPendingFailureNotice();
 }
 
-function showFailureNotice(identity, failure, keyboard, kind, view) {
+function showFailureNotice(identity, failure, keyboard, kind, view, seen = () => forgetSeenNotice(identity, failure)) {
   dismissFailureNotice();
   const root = document.createElement('div');
   applyElementLanguage(root);
@@ -2100,7 +2102,7 @@ function showFailureNotice(identity, failure, keyboard, kind, view) {
   onUserClick(close, () => dismissFailureNotice(true));
   for (const type of ['keydown', 'keyup', 'keypress']) root.addEventListener(type, event => event.stopPropagation());
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.isComposing) {
+    if (event.key === 'Escape' && !event.repeat && !event.isComposing) {
       event.preventDefault();
       dismissFailureNotice(true);
     }
@@ -2109,9 +2111,9 @@ function showFailureNotice(identity, failure, keyboard, kind, view) {
   document.body.append(root);
   const active = document.activeElement;
   const moveFocus = keyboard && (!active || active === document.body || active === failureAnchor(identity, kind, view));
-  failureNotice = { root, identity, kind, view, failure, keyboard: moveFocus };
+  failureNotice = { root, identity, kind, view, failure, seen, keyboard: moveFocus };
   placeFailureNotice();
-  if (isUnknown(failure)) watchOutcome(root, () => forgetSeenNotice(identity, failure));
+  if (isUnknown(failure)) watchOutcome(root, seen);
   else waitingNotices.delete(identity);
   // A preexisting alert announces text changes. Moving the visual notice only changes its coordinates.
   announceFailure(announcement);
@@ -2169,7 +2171,7 @@ listenOnPage(window, 'resize', () => {
   placeFailureNotice();
 });
 listenOnPage(document, 'keydown', event => {
-  if (failureNotice && event.key === 'Escape' && !event.isComposing &&
+  if (failureNotice && event.key === 'Escape' && !event.repeat && !event.isComposing &&
       (!document.activeElement || document.activeElement === document.body ||
         document.activeElement.closest?.('.terminal-button-group, .terminal-note-popover, .terminal-failure-notice, .terminal-list-result-summary'))) {
     event.stopPropagation();
@@ -2191,29 +2193,63 @@ const unknownOutcome = { failure_code: 'app_reply_lost' };
 const isUnknown = failure => failure && failure.failure_code !== 'options_unavailable' &&
   failurePresentation(failure).glyph === 'warning';
 
-const currentIdentityPrefix = () => JSON.stringify(JSON.parse(splitButtonIdentity(
-  pageTargetOfUrl(location.href))).slice(0, 4)).slice(0, -1) + ',';
-const onOutcomeSeen = new WeakMap();
-const outcomeObserver = new IntersectionObserver(entries => {
+function noticeMatchesPage(identity) {
+  try {
+    const [, , , , kind, shown] = JSON.parse(identity);
+    return identity === splitButtonIdentity(pageTargetOfUrl(location.href), kind, shown);
+  } catch { return false; }
+}
+const OUTCOME_SEEN_MS = 1000;
+const watchedOutcomes = new Map();
+const outcomeObserver = new IntersectionObserver(updateOutcomeVisibility, { threshold: 0.5 });
+
+function cancelOutcomeTimer(outcome) {
+  clearTimeout(outcome.timer);
+  contentTimers.delete(outcome.timer);
+  outcome.timer = undefined;
+}
+
+function unwatchOutcome(node) {
+  const outcome = watchedOutcomes.get(node);
+  if (outcome) cancelOutcomeTimer(outcome);
+  watchedOutcomes.delete(node);
+  outcomeObserver.unobserve(node);
+}
+
+function updateOutcomeVisibility(entries) {
   for (const { target, intersectionRatio } of entries) {
-    if (!target.isConnected || intersectionRatio < 0.5 || document.hidden) continue;
-    outcomeObserver.unobserve(target);
-    onOutcomeSeen.get(target)?.();
-    onOutcomeSeen.delete(target);
+    const outcome = watchedOutcomes.get(target);
+    if (!outcome) continue;
+    if (!target.isConnected) unwatchOutcome(target);
+    else if (document.hidden || intersectionRatio < 0.5) cancelOutcomeTimer(outcome);
+    else if (outcome.timer === undefined) {
+      const timer = contentTimeout(() => {
+        updateOutcomeVisibility(outcomeObserver.takeRecords());
+        if (outcome.timer !== timer) return;
+        unwatchOutcome(target);
+        if (!document.hidden && target.isConnected) outcome.seen();
+      }, OUTCOME_SEEN_MS);
+      outcome.timer = timer;
+    }
   }
-}, { threshold: 0.5 });
+}
+
 function forgetSeenNotice(identity, failure) {
   if (waitingNotices.get(identity)?.failure === failure) waitingNotices.delete(identity);
 }
 function watchOutcome(node, seen) {
-  onOutcomeSeen.set(node, seen);
+  unwatchOutcome(node);
+  watchedOutcomes.set(node, { seen });
   outcomeObserver.observe(node);
 }
 listenOnPage(document, 'visibilitychange', () => {
-  if (!document.hidden) for (const node of [failureNotice?.root, notePopover?.status, currentListRun()?.summary]) {
-    if (node && onOutcomeSeen.has(node)) {
+  outcomeObserver.takeRecords();
+  for (const [node, outcome] of watchedOutcomes) {
+    cancelOutcomeTimer(outcome);
+    if (!node.isConnected) unwatchOutcome(node);
+    else {
       outcomeObserver.unobserve(node);
-      outcomeObserver.observe(node);
+      if (!document.hidden) outcomeObserver.observe(node);
     }
   }
 });
@@ -2229,16 +2265,14 @@ listenOnPage(document, handoverEvent, () => {
   history.pushState = originalPushState;
   history.replaceState = originalReplaceState;
   outcomeObserver.disconnect();
-  const note = notePopover;
-  const inline = note?.failure && { identity: drawingIdentityOn(note.view, note.target), kind: note.view.kind, failure: note.failure };
-  const notices = [failureNotice, inline, ...waitingNotices.values()].filter(notice =>
-    notice && (isUnknown(notice.failure) || pageURLIdentity(notice.href ?? lastUrl) === pageURLIdentity(location.href)));
+  watchedOutcomes.clear();
+  const notices = [...waitingNotices.values()].filter(notice => isUnknown(notice.failure));
   for (const identity of splitButtonRuns.busyIdentities()) {
     const [, , , , kind] = JSON.parse(identity);
     if (!kind.endsWith('-list')) notices.push({ identity, kind, failure: unknownOutcome });
   }
-  const lists = [...listRuns.values()].filter(run => run.kind).map(({ search, listKey, kind, items, refusal, repaired }) =>
-    ({ search, listKey, kind, items: items ?? [], refusal: items ? refusal ?? null : unknownOutcome, repaired: !!repaired }));
+  const lists = [...listRuns.values()].filter(run => run.kind).map(({ search, listKey, kind, items, refusal, repaired, seen }) =>
+    ({ search, listKey, kind, items: items ?? [], refusal: items ? refusal ?? null : unknownOutcome, repaired: !!repaired, seen: !!seen }));
   const selected = listSelectionState?.mode === 'owned' ? readSelectedListRows(document, listSelectionState.kind === 'pr-list' ? 'pr' : 'issue').map(row => row.key) : [];
   closeNotePopover({ restoreFocus: false, showPending: false });
   const drafts = [...noteDrafts].map(([key, entries]) => [key, entries.map(({ shown, text }) => ({ shown, text }))]);
@@ -2259,8 +2293,6 @@ function acceptHandover() {
   document.dispatchEvent(new Event(handoverEvent));
   const raw = root.dataset.pullTabHandover;
   root.dataset.pullTabHandover = '';
-  document.querySelectorAll(`.terminal-button-group, .${SPLIT_BUTTON_CLASS}, .${LIST_BUTTON_ROW_CLASS}, .${OWNED_LIST_CHECKBOX_CLASS}`)
-    .forEach(node => node.remove());
   if (!raw || raw.length > 1_000_000) return;
   let state;
   try { state = JSON.parse(raw); } catch { return; }

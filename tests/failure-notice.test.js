@@ -51,7 +51,16 @@ function page(sendMessage, sharedDocument, href = 'https://github.com/o/r/pull/7
   const documentEvents = {};
   const windowEvents = {};
   const intervals = new Set(), timers = new Set(), observers = new Set();
-  let nextTimer = 0;
+  let nextTimer = 0, now = 0;
+  const deadlines = new Map();
+  function advance(ms = 1000) {
+    now += ms;
+    for (const [id, { callback, due }] of deadlines) if (due <= now) {
+      deadlines.delete(id);
+      timers.delete(id);
+      callback();
+    }
+  }
   const schedule = set => () => { set.add(++nextTimer); return nextTimer; };
   const unbind = events => (type, listener) => {
     events[type] = (events[type] ?? []).filter(candidate => candidate !== listener);
@@ -69,19 +78,24 @@ function page(sendMessage, sharedDocument, href = 'https://github.com/o/r/pull/7
     history: {}, MutationObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
     IntersectionObserver: class { constructor(callback) { this.callback = callback; }
       observe(target) { this.callback([{ target, intersectionRatio: context.outsideViewport ? 0 : 1 }]); }
-      unobserve() {} disconnect() {} },
+      unobserve() {} disconnect() {} takeRecords() { return []; } },
     ResizeObserver: class { observe() { observers.add(this); } disconnect() { observers.delete(this); } },
     chrome: { storage: { onChanged: { addListener: fn => storageListeners.push(fn) } }, runtime: { id: 'test-extension', sendMessage }, i18n: { getMessage: catalogueBackend('en') } },
-    console: { error() {}, warn() {} }, URL, TextEncoder, AbortController, Event, setInterval: schedule(intervals), setTimeout: schedule(timers),
-    clearInterval: id => intervals.delete(id), clearTimeout: id => timers.delete(id),
+    console: { error() {}, warn() {} }, URL, TextEncoder, AbortController, Event, setInterval: schedule(intervals), setTimeout(callback, delay) {
+      const id = schedule(timers)();
+      deadlines.set(id, { callback, due: now + delay });
+      return id;
+    },
+    clearInterval: id => intervals.delete(id), clearTimeout: id => { timers.delete(id); deadlines.delete(id); },
     view: { body: new Element('button'), kind: 'pr', index: 0, shown: 'fingerprint', phases: { busy: '⏳', error: '❌' }, delays: { error: 2000 } },
   });
   for (const name of ['i18n.js', 'defaults.js', 'layout.js', 'content.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../extension', name), 'utf8'), context, { filename: name });
   }
   const run = source => vm.runInContext(source, context);
+  run.advance = advance;
   run("drawnSplitButtons.add(view); view.action = 'execute_command';");
-  return { run, context, body, Element, storageListeners, documentEvents, windowEvents, intervals, timers, observers, focused: () => focused };
+  return { run, advance, context, body, Element, storageListeners, documentEvents, windowEvents, intervals, timers, observers, focused: () => focused };
 }
 
 const press = (run, keyboard = false) => run(
@@ -265,7 +279,8 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
         return reply ? Promise.resolve({ success: true }) : new Promise(resolve => { reply = resolve; });
       });
     const tasks = [];
-    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); };
+    const schedule = context.setTimeout;
+    context.setTimeout = (fn, delay) => { if (!delay) tasks.push(fn); else return schedule(fn, delay); };
     const same = run("const sameNode = createCommandButton({face:'A',command:'claude'},0,'pr'); view = commandViews.get(sameNode); sameNode");
     const pending = press(run, true);
     const [other, caret] = run("createCommandButton({face:'Review',command:'claude --review'},1,'pr')").children;
@@ -309,6 +324,7 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
         for (const task of tasks) await task();
         assert.ok(run('failureNotice.view') === run('view'));
         assert.match(run('failureAnnouncement.textContent'), /confirm/i);
+        run.advance();
         ownCaret.events.click(click);
       }
       assert.ok(run('notePopover.caret') === ownCaret);
@@ -320,6 +336,7 @@ for (const dismissWith of ['pointer', 'right', 'control', 'middle', 'Escape', 's
       await press(run, true);
       assert.equal(requests, 1);
       assert.ok(body.contains(run('failureNotice.root')));
+      run.advance();
       await press(run, true);
       assert.equal(requests, 2);
       return;
@@ -952,6 +969,7 @@ test('returning to native selection keeps opened rows unchecked after a list run
 test('clicking a second button caret dismisses the first notice before note Escape', async () => {
   const { run, context, Element, focused } = page(async () => ({ success: false, error: 'lost reply' }));
   await press(run, true);
+  run.advance();
   context.other = { ...context.view, index: 1, before: [], body: new Element('button') };
   run("other.caret = createNoteCaret(other, 'filled')");
   context.other.caret.events.click(trustedClick);
@@ -1109,7 +1127,6 @@ test('modern and legacy PRs, issues, both lists and the repository mount one gro
     assert.equal(navigationTip.isConnected, false);
   }
 });
-
 
 test('scroll repositions the focused command name tip without dismissing it', () => {
   const { run, context, windowEvents } = page();
@@ -1464,6 +1481,7 @@ test('list note closes after partial, refused, unconfirmed and successful runs',
     assert.equal(button.dataset.phase, marker);
     if (summary) assert.match(summaryAnchor.summary.textContent, summary);
     else assert.equal(summaryAnchor.summary, undefined);
+    run.advance();
     caret.events.click(trustedClick);
     assert.equal(run('notePopover.input.value'), marker === 'done' ? '' : 'draft');
   }
@@ -1542,6 +1560,8 @@ test('a list stays locked across X to Y to X and preserves a draft written after
   assert.equal(aCaret.disabled, false);
   assert.equal(summaryAnchor.summary, undefined);
   aCaret.events.click(trustedClick);
+  run.advance();
+  aCaret.events.click(trustedClick);
   run("notePopover.input.value = 'new draft'; closeNotePopover()");
   aCaret.events.click(trustedClick);
   assert.equal(run('notePopover.input.value'), 'new draft');
@@ -1588,6 +1608,7 @@ for (const [owner, slot] of [['another', 2], ['its own', 1]]) {
     await a.events.click({ ...trustedClick, detail: 0 });
     assert.equal(run('notePopover'), null);
     assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+    run.advance();
     caret.events.click(trustedClick);
     assert.equal(run('notePopover.input.value'), 'draft');
   });
@@ -1629,6 +1650,7 @@ for (const [outcome, roundTrip] of [['opened', false], ['lost', true], ['mixed',
     if (outcome !== 'opened') assert.ok(summaryAnchor.summary?.isConnected);
     run('paintListResults(rows)');
     assert.equal(run('failureAnnouncement.children'), spoken);
+    run.advance();
     context.location.href += '?q=other';
     run('onUrlChange()');
     context.location.href = from;
@@ -2006,6 +2028,7 @@ test('two failed sends retain both texts and consuming B reveals A', async () =>
     }
     mount.views()[0].children[1].events.click(realClick);
     assert.match(run('failureNotice.root.textContent'), /Could not confirm/i);
+    run.advance();
     assert.equal(await readDraft(harness, mount, 0), 'newer');
     if (consume === 'clear') await readDraft(harness, mount, 0, '');
     else {
@@ -2146,31 +2169,6 @@ test('a result with no attached rows or summary is retained without announcing',
   run('onUrlChange(); paintListResults(rows)');
   assert.match(summaryAnchor.summary?.textContent ?? '', /Check the terminal first/);
   assert.match(run('failureAnnouncement.textContent'), /Check the terminal first/);
-});
-
-test('returning to a sending search closes the note without discarding its draft', async () => {
-  const { run, context, summaryAnchor } = listPage();
-  const search = context.location.href;
-  let reply;
-  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
-  const group = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')");
-  const [button, caret] = group.children;
-  const pending = button.events.click(trustedClick);
-  context.location.href += '?q=other';
-  run('onUrlChange()');
-  reply({ success: false, failure_code: 'app_reply_lost' });
-  await pending;
-  caret.events.click(trustedClick);
-  run("notePopover.input.value = 'draft'");
-  context.location.href += '#row';
-  run('onUrlChange()');
-  assert.ok(run('notePopover'));
-  context.location.href = search;
-  run('onUrlChange(); paintListResults(rows)');
-  assert.equal(run('notePopover'), null);
-  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
-  caret.events.click(trustedClick);
-  assert.equal(run('notePopover.input.value'), 'draft');
 });
 
 test('catalogue language marks translated controls and leaves user and GitHub text unmarked', async () => {
@@ -2471,7 +2469,7 @@ test('window blur clears can hover with or without simultaneous focus', () => {
 });
 
 for (const viaNote of [false, true]) {
-  test(`a list ${viaNote ? 'note send' : 'body press'} reveals an unseen result before sending again`, async () => {
+  test(`a list ${viaNote ? 'caret press' : 'body press'} reveals an unseen result before sending again`, async () => {
     const { run, context, summaryAnchor } = listPage();
     let reply;
     let requests = 0;
@@ -2491,13 +2489,7 @@ for (const viaNote of [false, true]) {
     run('onUrlChange()');
     assert.equal(summaryAnchor.summary, undefined);
 
-    let press = () => button.events.click(trustedClick);
-    if (viaNote) {
-      caret.events.click(trustedClick);
-      run("notePopover.input.value = 'draft'; syncNoteSend(notePopover)");
-      const send = run('notePopover.send');
-      press = () => send.events.click(trustedClick);
-    }
+    const press = () => (viaNote ? caret : button).events.click(trustedClick);
     await press();
     assert.equal(requests, 1, 'the press must show the previous result before sending again');
     assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
@@ -2505,9 +2497,14 @@ for (const viaNote of [false, true]) {
     const announcement = run('failureAnnouncement.children');
     run('paintListResults(rows)');
     assert.equal(run('failureAnnouncement.children'), announcement);
-    if (viaNote) assert.equal(run('notePopover.input.value'), 'draft');
 
+    run.advance();
     await press();
+    if (viaNote) {
+      assert.ok(run('notePopover'));
+      run("notePopover.input.value = 'draft'");
+      await run('submitNote(notePopover)');
+    }
     assert.equal(requests, 2);
   });
 }
@@ -2568,6 +2565,7 @@ test('an open box or in-flight send survives deleting its button and reusing its
       reply({ success: false, error: 'rejected' });
       await pending;
     }
+    run.advance();
     assert.equal(await readDraft(harness, mount, 0), 'B draft');
     assert.equal(await readDraft(harness, mount, 0, ''), 'B draft');
     assert.equal(await readDraft(harness, mount, 0), 'A draft');
@@ -2949,6 +2947,7 @@ for (const replacement of ['duplicate', 'rename', 'known duplicate']) {
       assert.equal(requests, 1);
       assert.equal(run('notePopover'), null);
       assert.ok(run('failureAnchor(failureNotice.identity, failureNotice.kind, failureNotice.view)') === body);
+      run.advance();
       await pressed.events.click(realClick);
       if (control === 'caret') {
         assert.ok(run('notePopover.caret') === caret);
@@ -3053,7 +3052,7 @@ test('handover keeps pending detail, note and list outcomes without resending or
   }
 });
 
-test('handover ignores malformed payloads and only removes legacy controls', () => {
+test('handover ignores malformed payloads', () => {
   const old = page();
   const doc = old.context.document;
   const nodes = ['terminal-button-group', 'terminal-split-btn', 'terminal-list-btn-row', 'terminal-list-checkbox',
@@ -3069,20 +3068,30 @@ test('handover ignores malformed payloads and only removes legacy controls', () 
   const next = page(() => assert.fail('handover must not send'), doc);
   assert.equal(next.run('noteDrafts.size'), 0);
   assert.equal(next.run('waitingNotices.size'), 0);
-  assert.deepEqual(nodes.map(node => node.isConnected), [false, false, false, false, true, true]);
+  assert.deepEqual(nodes.map(node => node.isConnected), [true, true, true, true, true, true]);
 });
 
-
-test('handover retains a visible unknown outcome and its diagnostic as text', async () => {
-  const old = page(async () => ({ success: false, failure_code: 'app_reply_lost', error: 'private raw text' }));
-  await press(old.run);
-  assert.ok(old.run('failureNotice'));
-  delete old.context.chrome.runtime.id;
-  const next = page(() => assert.fail('handover must not send'), old.context.document);
-  await next.run('tryInsertButton()');
-  assert.match(next.run('failureNotice.root.textContent'), /Could not confirm/i);
-  assert.match(next.run('failureNotice.root.textContent'), /private raw text/);
-});
+for (const acknowledgment of ['time', 'close']) {
+  test(`handover does not replay an unknown outcome acknowledged by ${acknowledgment}`, async () => {
+    const old = page(async () => ({ success: false, failure_code: 'app_reply_lost' }));
+    await press(old.run);
+    assert.ok(old.run('failureNotice'));
+    if (acknowledgment === 'time') old.advance();
+    else old.run('failureNotice.root.children.at(-1)').events.click(trustedClick);
+    delete old.context.chrome.runtime.id;
+    let handed;
+    const doc = old.context.document;
+    doc.addEventListener('pull-tab-content-handover', () => {
+      handed = JSON.parse(doc.documentElement.dataset.pullTabHandover);
+    });
+    let requests = 0;
+    const next = page(async () => { requests++; return { success: true }; }, old.context.document);
+    assert.deepEqual(handed.notices, []);
+    await next.run('tryInsertButton()');
+    await press(next.run);
+    assert.equal(requests, 1);
+  });
+}
 
 test('handover preserves drafts on a page with no button target', () => {
   const old = page();
@@ -3149,6 +3158,7 @@ for (const viaCaret of [false, true]) {
     else await run('runSplitButton(b, { target: pageTargetOfUrl(location.href), bodyPress: true })');
     assert.match(run('failureNotice.identity'), /beta/);
     assert.equal(requests, 0);
+    run.advance();
     if (viaCaret) {
       run("toggleNotePopover(b, false); notePopover.input.value = 'new note';");
       await run('submitNote(notePopover, false)');
@@ -3164,6 +3174,7 @@ test('pressing another button closes the visible notice and shows the new failur
   run("const [a,b] = buttonDrawings.get(findButtonGroup('pr')).views;");
   for (const [view, name] of [['a', 'alpha'], ['b', 'beta']]) {
     await run(`runSplitButton(${view}, { target: pageTargetOfUrl(location.href), bodyPress: true })`);
+    run.advance();
     assert.match(run('failureNotice.identity'), new RegExp(name));
   }
 });
@@ -3183,6 +3194,7 @@ test('a waiting notice with no anchor does not hold back a drawn button', async 
   `);
   await run('tryInsertButton()');
   assert.equal(run('failureNotice?.identity'), run('ready'));
+  run.advance();
   assert.deepEqual(JSON.parse(run('JSON.stringify([...waitingNotices.keys()])')), [run('missing')]);
 });
 
@@ -3227,6 +3239,7 @@ for (const visibility of ['offscreen', 'hidden tab']) {
     context.outsideViewport = false;
     context.document.hidden = false;
     run("document.dispatchEvent(new Event('visibilitychange'))");
+    run.advance();
     await press(run);
     assert.equal(requests, 2);
   });
@@ -3255,7 +3268,7 @@ test('failure notice uses the space above a button at the bottom of the viewport
   assert.equal(run('failureNoticePosition({ left: 20, top: 610, bottom: 698 }, 120, 900, 0, 0, 650, 700).top'), 706);
 });
 
-for (const route of ['body', 'note', 'handover']) {
+for (const route of ['body', 'caret', 'handover']) {
   test(`an unknown list result in another search is shown before sending again via ${route}`, async () => {
     const old = listPage();
     let requests = 0;
@@ -3281,17 +3294,34 @@ for (const route of ['body', 'note', 'handover']) {
       next.run("readListSelection = () => ({ rows, mode: 'native', selected: rows }); onUrlChange();");
     }
     const [body, caret] = button(next);
-    let press = () => body.events.click(trustedClick);
-    if (route === 'note') {
-      caret.events.click(trustedClick);
-      next.run("notePopover.input.value = 'note'; syncNoteSend(notePopover)");
-      const sendButton = next.run('notePopover.send');
-      press = () => sendButton.events.click(trustedClick);
-    }
+    if (route === 'body') next.run(`
+      const known = { search: pageURLIdentity(location.href), listKey: listRunKey(pageTargetOfUrl(location.href)), kind: 'pr-list', seen: true };
+      installListResult(known, [{ key: rows[0].key, success: true },
+        { key: 'another-row', success: false, command_not_sent: true }], null, false);
+      listRuns.set(known.search, known);
+    `);
+    const press = () => (route === 'caret' ? caret : body).events.click(trustedClick);
     await press();
     assert.equal(requests, 1);
-    assert.equal(next.run('currentListRun().copy.glyph'), 'warning');
+    if (route === 'handover') assert.equal(next.run('currentListRun().copy.glyph'), 'warning');
+    else {
+      assert.equal(next.run('failureNotice.failure.failure_code'), 'app_reply_lost');
+      assert.equal(next.run('currentListRun() === (typeof known === "undefined" ? undefined : known)'), true);
+      if (route === 'body') {
+        next.advance();
+        next.context.location.href = original;
+        next.run('onUrlChange(); paintListResults(rows)');
+        assert.equal(next.run('currentListRun().copy.glyph'), 'warning');
+        next.context.location.href = original + '?q=other';
+        next.run('onUrlChange()');
+      }
+    }
+    next.advance();
     await press();
+    if (route === 'caret') {
+      next.run("notePopover.input.value = 'draft'");
+      await next.run('submitNote(notePopover)');
+    }
     assert.equal(requests, 2);
   });
 }
@@ -3313,18 +3343,6 @@ for (const busy of [false, true]) {
     await pending;
   });
 }
-
-test('handover retains a known failure with the settings action', async () => {
-  const old = page(async () => ({
-    success: false, command_not_sent: true, failure_code: 'terminal_missing', terminal_name: 'iTerm2',
-  }));
-  await press(old.run);
-  delete old.context.chrome.runtime.id;
-  const next = page(undefined, old.context.document);
-  await next.run('tryInsertButton()');
-  assert.equal(next.run('failureNotice?.failure.failure_code'), 'terminal_missing');
-  assert.match(next.run('failureNotice.root.textContent'), /Open Pull Tab settings/i);
-});
 
 test('handover restores rows selected in owned checkboxes', () => {
   const old = listPage({ native: false });
@@ -3428,21 +3446,6 @@ for (const navigate of [false, true]) {
   });
 }
 
-test('a handed-over known failure waits for its button group to be drawn', async () => {
-  const old = page(async () => ({ success: false, command_not_sent: true, failure_code: 'terminal_missing' }));
-  const config = savedButton('known');
-  const group = mountSavedGroup(old, 'pr', [config]);
-  await group.views()[0].children[0].events.click(realClick);
-  delete old.context.chrome.runtime.id;
-  old.context.document.querySelector = () => null;
-  const next = page(undefined, old.context.document);
-  await next.run('tryInsertButton()');
-  assert.equal(next.run('failureNotice'), null);
-  mountSavedGroup(next, 'pr', [config]);
-  await next.run('tryInsertButton()');
-  assert.equal(next.run('failureNotice?.failure.failure_code'), 'terminal_missing');
-});
-
 test('a visible notice keeps its original side when scrolling makes room below', async () => {
   const harness = page(async () => ({ success: false, failure_code: 'app_reply_lost' }));
   let bottom = 698;
@@ -3487,3 +3490,162 @@ test('a marked body reveals its unseen result even when another notice is visibl
   await run('runSplitButton(b, { target, bodyPress: true })');
   assert.equal(run('failureNotice.view'), run('b'));
 });
+
+test('a repository button reveals the unseen PR-page outcome on the code tab before running again', async () => {
+  let requests = 0;
+  const { run, context, advance } = page(async () => {
+    requests++;
+    return { success: false, failure_code: 'app_reply_lost' };
+  });
+  run("view.kind = 'repo'; view.action = 'execute_repo_command'");
+  await press(run);
+  advance(900);
+  context.location.href = 'https://github.com/o/r';
+  run('onUrlChange()');
+  await press(run);
+  assert.equal(requests, 1);
+  assert.equal(run('failureNotice?.failure.failure_code'), 'app_reply_lost');
+});
+
+test('returning to a sending search closes the note without discarding its draft', async () => {
+  const { run, context, summaryAnchor } = listPage();
+  const search = context.location.href;
+  let reply;
+  context.chrome.runtime.sendMessage = () => new Promise(resolve => { reply = resolve; });
+  const group = run("createCommandButton({face:'Open',command:'claude'},0,'pr-list')");
+  const [button, caret] = group.children;
+  const pending = button.events.click(trustedClick);
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  reply({ success: false, failure_code: 'app_reply_lost' });
+  await pending;
+  caret.events.click(trustedClick);
+  run.advance();
+  caret.events.click(trustedClick);
+  run("notePopover.input.value = 'draft'");
+  context.location.href += '#row';
+  run('onUrlChange()');
+  assert.ok(run('notePopover'));
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.equal(run('notePopover'), null);
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  caret.events.click(trustedClick);
+  assert.equal(run('notePopover.input.value'), 'draft');
+});
+
+test('a briefly visible unknown list summary blocks another run and survives a search change', async () => {
+  const { run, context, advance, summaryAnchor } = listPage();
+  let requests = 0;
+  context.chrome.runtime.sendMessage = async () => {
+    requests++;
+    return { success: false, failure_code: 'app_reply_lost' };
+  };
+  const button = run("createCommandButton({face:'Run',command:'echo list'},0,'pr-list')");
+  await button.events.click(trustedClick);
+  advance(900);
+  await button.events.click(trustedClick);
+  assert.equal(requests, 1);
+  const search = context.location.href;
+  context.location.href += '?q=other';
+  run('onUrlChange()');
+  advance();
+  context.location.href = search;
+  run('onUrlChange(); paintListResults(rows)');
+  assert.match(summaryAnchor.summary.textContent, /Check the terminal first/);
+  advance();
+  await button.events.click(trustedClick);
+  assert.equal(requests, 2);
+});
+
+test('a seen unknown list result does not block a different button after handover', async () => {
+  const old = listPage();
+  const button = (page, command) => page.run(`createCommandButton({face:'Run',command:'${command}'},0,'pr-list')`);
+  old.context.chrome.runtime.sendMessage = async () => ({ success: false, failure_code: 'app_reply_lost' });
+  await button(old, 'echo first').events.click(trustedClick);
+  assert.match(old.summaryAnchor.summary.textContent, /Check the terminal first/);
+  old.advance();
+  delete old.context.chrome.runtime.id;
+  let requests = 0;
+  const next = page(async () => { requests++; return { success: false, command_not_sent: true }; }, old.context.document, old.context.location.href);
+  next.context.rows = old.context.rows;
+  next.run("readListSelection = () => ({ rows, mode: 'native', selected: rows });");
+  await button(next, 'echo second').events.click(trustedClick);
+  assert.equal(requests, 1);
+});
+
+test('a brief exposure does not acknowledge an unknown outcome', async () => {
+  let requests = 0;
+  const { run, advance } = page(async () => {
+    requests++;
+    return { success: false, failure_code: 'app_reply_lost' };
+  });
+  await press(run);
+  advance(900);
+  await press(run);
+  assert.equal(requests, 1);
+  advance();
+  await press(run);
+  assert.equal(requests, 2);
+});
+
+for (const viaNote of [false, true]) {
+  test(`handover preserves a briefly visible lost reply from ${viaNote ? 'a note' : 'a body press'}`, async () => {
+    let reject;
+    const old = page(() => new Promise((resolve, fail) => { reject = fail; }));
+    const pressButton = harness => harness.run("runSplitButton(view, { target: pageTargetOfUrl(location.href) })");
+    const mount = harness => harness.run("view = commandViews.get(createCommandButton({face:'Run',command:'claude'},0,'pr'))");
+    mount(old);
+    if (viaNote) old.run("openNotePopover(view); notePopover.input.value = 'unsent note'");
+    const pending = viaNote ? old.run('submitNote(notePopover)') : pressButton(old);
+    delete old.context.chrome.runtime.id;
+    reject(new Error('The message port closed before a response was received.'));
+    await pending;
+    assert.match(old.run(viaNote ? 'notePopover.status.textContent' : 'failureNotice.root.textContent'), /Could not confirm/i);
+    old.advance(75);
+
+    let requests = 0;
+    const next = page(async () => { requests++; return { success: true }; }, old.context.document);
+    mount(next);
+    next.run('flushPendingFailureNotice()');
+    assert.match(next.run('failureNotice.root.textContent'), /Could not confirm/i);
+    await pressButton(next);
+    assert.equal(requests, 0);
+    next.advance();
+    if (viaNote) {
+      next.run('openNotePopover(view)');
+      assert.equal(next.run('notePopover.input.value'), 'unsent note');
+    }
+    await pressButton(next);
+    assert.equal(requests, 1);
+  });
+}
+
+for (const interruptedBy of ['viewport', 'hidden tab']) {
+  test(`visible time starts over after interruption by ${interruptedBy}`, async () => {
+    let requests = 0;
+    const { run, context, advance } = page(async () => {
+      requests++;
+      return { success: false, failure_code: 'app_reply_lost' };
+    });
+    await press(run);
+    advance(900);
+    if (interruptedBy === 'viewport') {
+      context.outsideViewport = true;
+      run('outcomeObserver.observe(failureNotice.root)');
+      context.outsideViewport = false;
+      run('outcomeObserver.observe(failureNotice.root)');
+    } else {
+      for (const hidden of [true, false]) {
+        context.document.hidden = hidden;
+        run("document.dispatchEvent(new Event('visibilitychange'))");
+      }
+    }
+    advance(900);
+    await press(run);
+    assert.equal(requests, 1);
+    advance();
+    await press(run);
+    assert.equal(requests, 2);
+  });
+}
