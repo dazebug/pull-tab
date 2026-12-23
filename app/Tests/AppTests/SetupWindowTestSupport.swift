@@ -83,7 +83,8 @@ enum SetupWindowTestSupport {
         }
     }
 
-    /// Seeds a guide card before constructing a controller. Call the returned closure after capture.
+    /// Sets the state that opens one guide step; call it before making a controller. The returned
+    /// closure puts the previous state back.
     static func seedGuide(_ step: SetupGuideStep) -> () -> Void {
         let keys = ["setupGuideFinished", "terminal", "baseDirectory", "setupGuideWithoutFolder",
                     Settings.extensionVersionEvidenceKey]

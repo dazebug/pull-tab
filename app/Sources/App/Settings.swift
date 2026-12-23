@@ -167,6 +167,8 @@ enum Settings {
         set { guideReopenLock.withLock { reopenedAt = newValue } }
     }
 
+    /// Asked when a command arrives and again when it starts; the returned closure asks once more after
+    /// the terminal has opened. The folder can change in between, so none of the three is redundant.
     static func prepareSetupGuideCommandSuccess(arrivedAt: Date, baseDirectory: String) -> (() -> Void)? {
         if let reopened = setupGuideReopenedAt {
             guard arrivedAt > reopened else { return nil }
@@ -274,7 +276,7 @@ enum Settings {
 extension Notification.Name {
     /// Posted when a socket request is handled — the setup window, if open, updates its state live
     static let terminalCheckoutRequestHandled = Notification.Name("TerminalCheckoutRequestHandled")
-    /// Carries the timestamp of a successful command with a ready terminal and repository route.
+    /// Posted when a command has ended the setup guide; the object is the time that command arrived
     static let terminalCheckoutGuideCommandSucceeded = Notification.Name("TerminalCheckoutGuideCommandSucceeded")
     /// Posted when the tool check finishes — it runs in the background, so the window can be up first
     static let terminalCheckoutToolsChecked = Notification.Name("TerminalCheckoutToolsChecked")
