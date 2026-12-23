@@ -85,7 +85,7 @@ enum SetupWindowTestSupport {
 
     /// Seeds a guide card before constructing a controller. Call the returned closure after capture.
     static func seedGuide(_ step: SetupGuideStep) -> () -> Void {
-        let keys = ["setupGuideFinished", "terminal", "baseDirectory", "zoxideHasHistory",
+        let keys = ["setupGuideFinished", "terminal", "baseDirectory", "setupGuideWithoutFolder",
                     Settings.extensionVersionEvidenceKey]
         let defaults = UserDefaults.standard
         let stored = keys.map { defaults.object(forKey: $0) }
@@ -96,7 +96,7 @@ enum SetupWindowTestSupport {
         Settings.setupGuideFinished = false
         Settings.terminal = .iterm
         Settings.baseDirectory = step == .chrome || step == .github ? FileManager.default.currentDirectoryPath : ""
-        Settings.zoxideHasHistory = false
+        Settings.setupGuideWithoutFolder = false
         if step == .github {
             Settings.recordExtensionVersion("test", at: Date())
         } else {

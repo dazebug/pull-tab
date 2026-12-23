@@ -242,7 +242,9 @@
 "app.setup.guide.title" = "初回セットアップ";
 "app.setup.guide.folder.help" = "このフォルダでリポジトリを探し、なければここに clone します。";
 "app.setup.guide.folder.count" = "リポジトリ %d 件";
-"app.setup.guide.folder.zoxide" = "zoxide を使用";
+"app.setup.guide.folder.skip" = "フォルダなしで続ける";
+"app.setup.guide.folder.skipHint" = "zoxide でリポジトリが見つかる場合、フォルダを決めなくてもかまいません。";
+"app.setup.guide.folder.none" = "未設定";
 "app.setup.guide.folder.use" = "このフォルダを使う";
 "app.setup.guide.folder.other" = "別のフォルダ…";
 "app.setup.guide.chrome.title" = "Chrome に拡張機能を追加";

@@ -175,14 +175,15 @@ Remove `app.button.installInChrome` once the checklist is removed.
 | D6 | 사용자 | Card copy, names and permissions | Use route-specific folder help, clipboard confirmation, no final periods on completed values, matched repository name and conditional iTerm2 text. Reuse missing-terminal copy | Assignment 1 | |
 | D7 | 사용자 | Asynchronous refresh during edits | Open the chooser outside the card. Wait in card 2 for first tool check | Assignment 1 | |
 | D8 | 드라이버 | Observe success before replying | Mark setup finished and notify only if the selected terminal is installed and a repository route is ready at success | Assignment: facts and pure model | |
-| D9 | 드라이버 | Tool discovery and contact | Reuse observed extension evidence. Cache zoxide history and notify even when the tool check gives no answer | Assignment: facts and pure model | |
-| D10 | 사용자 | Configured folder is missing | Step 2 stays incomplete without zoxide history | Follow-up assignment | |
+| D9 | 드라이버 | Tool discovery and contact | Reuse observed extension evidence. Cache zoxide history and notify even when the tool check gives no answer | Assignment: facts and pure model | 바뀜 |
+| D10 | 사용자 | Configured folder is missing | Step 2 stays incomplete without zoxide history | Follow-up assignment | 바뀜 |
 | D11 | 사용자 | Change and recovery | Change opens a menu or picker without changing the card. Chrome recovery uses the first unfinished step and remembers the opened page. GitHub and Slack keep their problem conditions with updated copy | Guide UI assignment | |
 | D12 | 드라이버 | Repository count | Count direct readable child directories with a .git directory. Linked worktrees and submodules have a .git file and are excluded | Installer handoff assignment | |
 | D13 | 드라이버 | Repository folder confidence | Require at least two repositories. Suppress suggestions for physical home, root, and any parent inside a Git work tree | Installer handoff assignment | |
 | D14 | 드라이버 | Chrome installation button names | Use Chrome’s translated labels and pin them in a table-driven test | Chrome 159 locale.pak, 2026-12-23 | |
 | D15 | 드라이버 | Independent review | Snapshot request readiness and arrival. Serialize Chrome opens, offer the folder picker immediately, focus guide controls and distinguish Change labels. Exclude symlink children and describe terminal opening | First independent review | Keep missing-folder zoxide status, path restrictions, Change behavior, vanished candidates, language rebuild feedback and extension-folder errors unchanged |
-| D16 | Driver | Second independent review | Check zoxide history on terminal opening, clear the satisfied reopen timestamp, reject vanished candidates, surface missing extension folders after contact on step 4, and deduplicate Chrome opens by address | Second independent review | |
+| D16 | Driver | Second independent review | Check zoxide history on terminal opening, clear the satisfied reopen timestamp, reject vanished candidates, surface missing extension folders after contact on step 4, and deduplicate Chrome opens by address | Second independent review | 바뀜 |
+| D17 | Driver | Folder step | An existing folder or an explicit answer completes step 2. Store the answer alongside the guide completion flag. | Fifth independent review | |
 
 ## 전수 소탕 표
 

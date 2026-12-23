@@ -242,7 +242,9 @@
 "app.setup.guide.title" = "首次设置";
 "app.setup.guide.folder.help" = "在此文件夹中查找仓库，找不到时会 clone 到这里。";
 "app.setup.guide.folder.count" = "%d 个仓库";
-"app.setup.guide.folder.zoxide" = "使用 zoxide";
+"app.setup.guide.folder.skip" = "不使用文件夹继续";
+"app.setup.guide.folder.skipHint" = "如果 zoxide 能找到你的仓库，可以不选文件夹。";
+"app.setup.guide.folder.none" = "未设置";
 "app.setup.guide.folder.use" = "使用此文件夹";
 "app.setup.guide.folder.other" = "选择其他文件夹…";
 "app.setup.guide.chrome.title" = "将扩展程序添加到 Chrome";

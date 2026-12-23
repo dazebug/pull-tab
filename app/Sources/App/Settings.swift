@@ -170,20 +170,11 @@ enum Settings {
     static func prepareSetupGuideCommandSuccess(arrivedAt: Date, baseDirectory: String) -> (() -> Void)? {
         if let reopened = setupGuideReopenedAt {
             guard arrivedAt > reopened else { return nil }
-        } else if setupGuideFinished {
-            return nil
-        }
-        let folderReady = SetupGuidePresentation.folderValue(
-            directoryStatus(baseDirectory), zoxideHasHistory: nil
-        ) != nil
-
-        return {
-            if folderReady {
-                guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
-            } else {
-                refreshToolAvailability(judging: arrivedAt)
-            }
-        }
+        } else if setupGuideFinished { return nil }
+        guard SetupGuidePresentation.folderValue(
+            directoryStatus(baseDirectory), withoutFolder: setupGuideWithoutFolder
+        ) != nil else { return nil }
+        return { guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) } }
     }
 
     // Called with guideReopenLock held.
@@ -201,10 +192,9 @@ enum Settings {
         }
     }
 
-    /// Nil means no tool check has supplied an answer yet.
-    static var zoxideHasHistory: Bool? {
-        get { UserDefaults.standard.object(forKey: "zoxideHasHistory") as? Bool }
-        set { UserDefaults.standard.set(newValue, forKey: "zoxideHasHistory") }
+    static var setupGuideWithoutFolder: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupGuideWithoutFolder") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupGuideWithoutFolder") }
     }
 
     /// When the last request arrived on the socket — the only evidence that the extension really is
@@ -259,25 +249,17 @@ enum Settings {
     /// one `command not found` line in the pane and is corrected by the next check.
     static var claudeIsExecutable: Bool { toolExecutables?["claude"] ?? true }
 
-    private static let toolCheckQueue = DispatchQueue(label: "PullTab.toolCheck", qos: .utility)
-    static var toolCheck: () -> ToolCheckResult? = { checkTools() }
-
-    /// Asked at launch, when the folder step becomes active, and after a successful command without a ready folder.
-    /// Checks run serially so an older answer cannot replace the latest one.
-    static func refreshToolAvailability(judging arrivedAt: Date? = nil) {
-        let check = toolCheck
-        toolCheckQueue.async {
-            if arrivedAt != nil, guideReopenLock.withLock({ setupGuideFinished && reopenedAt == nil }) { return }
-            if let result = check() {
-                toolAvailability = result.available
-                toolExecutables = result.executable
-                if let history = result.zoxideHasHistory { zoxideHasHistory = history }
-            } else {
+    /// Asked again on every launch — the user may have installed something since. When no answer
+    /// comes back the previous one is left as it is.
+    static func refreshToolAvailability() {
+        DispatchQueue.global(qos: .utility).async {
+            guard let result = checkTools() else {
+                // `checkTools` returns nil when no login-shell form returned an answer we could parse.
                 checkoutLog("tool check failed — no login-shell form returned an answer we could parse")
+                return
             }
-            if let arrivedAt, zoxideHasHistory == true {
-                guideReopenLock.withLock { finishSetupGuide(arrivedAt: arrivedAt) }
-            }
+            toolAvailability = result.available
+            toolExecutables = result.executable
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
             }

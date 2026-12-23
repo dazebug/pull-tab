@@ -10,7 +10,7 @@ struct SetupGuidePresentation: Equatable {
     enum Value: Equatable {
         case terminal(Terminal)
         case path(String)
-        case zoxide
+        case noFolder
         case extensionContact
     }
 
@@ -63,7 +63,7 @@ struct SetupGuidePresentation: Equatable {
     init(
         snapshot: SetupWindowSnapshot,
         pane: SetupWindowPane = .general,
-        zoxideHasHistory: Bool? = nil,
+        withoutFolder: Bool = false,
         contact: Date? = nil,
         finished: Bool = false,
         reopenedAt: Date? = nil,
@@ -77,7 +77,7 @@ struct SetupGuidePresentation: Equatable {
 
         let values: [Value?] = [
             snapshot.isInstalled(snapshot.selectedTerminal) == true ? .terminal(snapshot.selectedTerminal) : nil,
-            Self.folderValue(snapshot.baseDirectory, zoxideHasHistory: zoxideHasHistory),
+            Self.folderValue(snapshot.baseDirectory, withoutFolder: withoutFolder),
             counts(contact) ? .extensionContact : nil,
             nil,
         ]
@@ -113,9 +113,9 @@ struct SetupGuidePresentation: Equatable {
         }
     }
 
-    static func folderValue(_ directory: SetupWindowBaseDirectoryStatus, zoxideHasHistory: Bool?) -> Value? {
-        if case .normalized(let path, directoryExists: true) = directory { return .path(path) }
-        return zoxideHasHistory == true ? .zoxide : nil
+    static func folderValue(_ directory: SetupWindowBaseDirectoryStatus, withoutFolder: Bool) -> Value? {
+        if case .normalized(let path, let exists) = directory, exists || withoutFolder { return .path(path) }
+        return withoutFolder ? .noFolder : nil
     }
 
     private static func guideProblem(
@@ -124,8 +124,10 @@ struct SetupGuidePresentation: Equatable {
         if problem.openingReasonOrder != nil { return problem }
         switch problem.copy {
         case .selectedTerminalNotInstalled, .cmuxNotInstalled,
-             .criticalToolUnavailable(name: "zoxide"), .iTermAutomation(.notDetermined):
+             .iTermAutomation(.notDetermined):
             return nil
+        case .criticalToolUnavailable(name: "zoxide"):
+            return card == .chrome || card == .github ? problem : nil
         case .extensionFolderMissingAfterRequest:
             return card == .github ? problem : nil
         case .manifestWrongRelayPath, .manifestWrongExtensionID:

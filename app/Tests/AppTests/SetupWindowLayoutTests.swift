@@ -77,14 +77,12 @@ final class SetupWindowLayoutTests: XCTestCase {
         hotKey: StubSlackThreadHotKey = StubSlackThreadHotKey()
     ) -> SetupWindowController {
         Settings.terminal = terminal
-        var effects = SetupWindowControllerEffects.live
-        effects.refreshToolAvailability = {}
         return SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
             slackHotKey: hotKey, loginItem: StubLoginItem(),
             openingBlocker: blocker, slackRequestFailure: slackFailure,
             manifestStatusProvider: { manifest },
             extensionFolderStatusProvider: { extensionFolder },
-            effects: effects, loginShellPathProvider: { "/bin/zsh" }
+            loginShellPathProvider: { "/bin/zsh" }
         ))
     }
 
@@ -407,6 +405,29 @@ final class SetupWindowLayoutTests: XCTestCase {
                 case .folder:
                     XCTAssertTrue(texts.contains(localized("app.setup.guide.folder.help")), tag)
                     XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.folder.use"), tag)
+                    func checkSkip() throws {
+                        let selector = try XCTUnwrap(controller.guideSelectors[.skipFolder])
+                        let link = try XCTUnwrap(controller.guidePane.firstDescendant(
+                            withRole: setupWindowControlRole(selector)
+                        ) as? NSButton)
+                        let hint = try XCTUnwrap(visibleWrappingLabels(in: controller.guidePane).first {
+                            $0.stringValue == localized("app.setup.guide.folder.skipHint")
+                        })
+                        let card = rows.arrangedSubviews[1]
+                        XCTAssertTrue(card.bounds.contains(link.convert(link.bounds, to: card)), tag)
+                        XCTAssertGreaterThanOrEqual(link.bounds.width + 0.5, link.intrinsicContentSize.width, tag)
+                        XCTAssertTrue(card.bounds.contains(hint.convert(hint.bounds, to: card)), tag)
+                        try SetupWindowTestSupport.assertFullWrappingHeight(hint, context: tag)
+                        XCTAssertNotNil(link.nextKeyView, tag)
+                    }
+                    try checkSkip()
+                    let candidate = controller.setupGuideCandidate
+                    controller.setupGuideCandidate = nil
+                    controller.presentCurrentProblems(in: .general)
+                    _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+                    try checkSkip()
+                    controller.setupGuideCandidate = candidate
+                    controller.presentCurrentProblems(in: .general)
                 case .chrome:
                     let developerMode = localized("app.setup.install.chrome.step.developerMode")
                     let keepMode = localized("app.setup.install.chrome.step.keepMode")
@@ -427,7 +448,7 @@ final class SetupWindowLayoutTests: XCTestCase {
                         $0.hasSuffix(localized("app.setup.guide.github.iterm")) }, tag)
                     XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.github.open"), tag)
                 }
-                for field in fields {
+                for field in visibleWrappingLabels(in: controller.guidePane) {
                     try SetupWindowTestSupport.assertFullWrappingHeight(field, context: tag)
                 }
             }

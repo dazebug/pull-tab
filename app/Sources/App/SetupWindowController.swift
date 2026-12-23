@@ -342,7 +342,6 @@ struct SetupWindowControllerEffects {
             .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue,
         ])
     }
-    var refreshToolAvailability: () -> Void = { Settings.refreshToolAvailability() }
     var beep: () -> Void = { NSSound.beep() }
     var showWarning: (NSWindow?, String, String) -> Void = { window, title, message in
         let alert = NSAlert()
@@ -652,7 +651,6 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             rootStack?.resumeDeferredWindowUpdates()
         }
         refresh()
-        if !guidePane.isHidden, guidePane.model?.expanded == .folder { effects.refreshToolAvailability() }
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -1019,6 +1017,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .changeTerminal: #selector(changeGuideTerminal),
             .changeFolder: #selector(changeGuideFolder),
             .chooseFolder: #selector(chooseGuideFolder),
+            .skipFolder: #selector(skipGuideFolder),
             .useFolder: #selector(useGuideFolder),
             .openChrome: #selector(openGuideChrome),
             .openGitHub: #selector(openGuideGitHub),
@@ -1316,7 +1315,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
         SetupGuidePresentation(
-            snapshot: snapshot, pane: selectedPane, zoxideHasHistory: Settings.zoxideHasHistory,
+            snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
             chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
@@ -1324,7 +1323,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private var guideFolderHelp: String {
-        Settings.zoxideHasHistory == true || Settings.toolAvailability?["zoxide"] == true
+        Settings.toolAvailability?["zoxide"] == true
             ? localized("app.setup.github.baseDirectory.help") : localized("app.setup.guide.folder.help")
     }
 
@@ -1403,6 +1402,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             self.guidePane.clearFeedback()
             self.guideChromeOpened = true
             if reopenGuide {
+                Settings.setupGuideWithoutFolder = true
                 Settings.setupGuideReopenedAt = Date()
                 self.selectPane(.general)
                 return
@@ -1421,6 +1421,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func reshowInstall() {
         generalPane.generalHelpPopover.close()
+        Settings.setupGuideWithoutFolder = false
         Settings.setupGuideReopenedAt = Date()
         guideChromeOpened = false
         guidePane.clearFeedback()
@@ -1459,6 +1460,17 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         saveGuideFolder(candidate.path, opensChrome: true)
     }
 
+    @objc private func skipGuideFolder() {
+        Settings.setupGuideWithoutFolder = true
+        advanceAfterGuideFolder()
+        refresh()
+    }
+
+    private func advanceAfterGuideFolder() {
+        guidePane.clearFeedback()
+        if !guideChromeOpened, setupGuide(currentEnvironment().snapshot).expanded == .chrome { openGuideChrome() }
+    }
+
     @objc private func chooseGuideFolder() { chooseGuideDirectory(opensChrome: true) }
     @objc private func changeGuideFolder() { chooseGuideDirectory(opensChrome: false) }
 
@@ -1471,10 +1483,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private func saveGuideFolder(_ path: String, opensChrome: Bool) {
         do {
             try saveBaseDirectory(path)
-            guidePane.clearFeedback()
-            if opensChrome, !guideChromeOpened, setupGuide(currentEnvironment().snapshot).expanded == .chrome {
-                openGuideChrome()
-            }
+            Settings.setupGuideWithoutFolder = false
+            if opensChrome { advanceAfterGuideFolder() } else { guidePane.clearFeedback() }
         } catch CommandError.invalidBaseDirectory(let problem, _) {
             let message = localized("app.baseDir.notSaved", setupWindowBaseDirectoryReason(problem))
             if guidePane.model?.expanded == .folder {

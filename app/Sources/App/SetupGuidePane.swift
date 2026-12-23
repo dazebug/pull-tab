@@ -2,7 +2,7 @@ import AppKit
 import Core
 
 enum SetupGuideAction: CaseIterable {
-    case changeTerminal, changeFolder, chooseFolder, useFolder, openChrome, openGitHub, dismiss
+    case skipFolder, changeTerminal, changeFolder, chooseFolder, useFolder, openChrome, openGitHub, dismiss
 }
 
 final class SetupGuidePane: NSStackView {
@@ -191,7 +191,7 @@ final class SetupGuidePane: NSStackView {
             switch completed {
             case .terminal(let terminal): text = terminal.displayName
             case .path(let path): text = path
-            case .zoxide: text = localized("app.setup.guide.folder.zoxide")
+            case .noFolder: text = localized("app.setup.guide.folder.none")
             case .extensionContact: text = localized("app.setup.guide.chrome.received")
             }
             value = [localized("app.setup.install.step.done"), text].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -241,6 +241,10 @@ final class SetupGuidePane: NSStackView {
             firstCardControl = button
             let line = NSStackView(views: [button] + (other.map { [$0] } ?? []))
             line.spacing = 8
+            if step == .folder {
+                line.setCustomSpacing(16, after: other ?? button)
+                line.addArrangedSubview(Self.link(localized("app.setup.guide.folder.skip"), target, selectors[.skipFolder]!))
+            }
             if let previous = body.arrangedSubviews.last { body.setCustomSpacing(12, after: previous) }
             body.addArrangedSubview(line)
         }
@@ -272,6 +276,7 @@ final class SetupGuidePane: NSStackView {
                 actions(localized("app.setup.guide.folder.use"), .useFolder,
                         other: action(localized("app.setup.guide.folder.other"), .chooseFolder))
             }
+            label(localized("app.setup.guide.folder.skipHint"), color: Theme.faint, size: 12)
         case .chrome:
             if model.chromeCard == .opened {
                 label(localized("app.setup.guide.chrome.opened"))

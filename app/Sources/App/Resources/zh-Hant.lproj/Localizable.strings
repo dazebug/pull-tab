@@ -243,7 +243,9 @@
 "app.setup.guide.title" = "首次設定";
 "app.setup.guide.folder.help" = "在此資料夾中尋找儲存庫，找不到時會 clone 到這裡。";
 "app.setup.guide.folder.count" = "%d 個儲存庫";
-"app.setup.guide.folder.zoxide" = "使用 zoxide";
+"app.setup.guide.folder.skip" = "不使用資料夾繼續";
+"app.setup.guide.folder.skipHint" = "如果 zoxide 能找到你的儲存庫，可以不選資料夾。";
+"app.setup.guide.folder.none" = "未設定";
 "app.setup.guide.folder.use" = "使用此資料夾";
 "app.setup.guide.folder.other" = "選擇其他資料夾…";
 "app.setup.guide.chrome.title" = "將擴充功能加到 Chrome";

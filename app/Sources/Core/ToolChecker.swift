@@ -86,12 +86,7 @@ public func toolCheckScript(_ tools: [String]) -> String {
                 + " && echo TC_EXE:\(tool) ;; esac",
         ]
     }
-    let history = tools.contains("zoxide") ? [#"""
-        if TC_ZOXIDE_HISTORY=$(zoxide query --list 2>/dev/null) && [ -n "$TC_ZOXIDE_HISTORY" ]; then
-            echo TC_ZOXIDE_HISTORY:yes
-        fi
-        """#] : []
-    return ([relative] + checks + history + ["echo TC_DONE"]).joined(separator: "\n")
+    return ([relative] + checks + ["echo TC_DONE"]).joined(separator: "\n")
 }
 
 /// Turns the marker output into a per-tool result. When the script did not run to the end (no completion marker) the answer is nil — treating a dead shell the same as a missing tool is how a perfectly fine environment gets a warning.
@@ -122,7 +117,6 @@ private func parseToolMarker(_ prefix: String, output: String, tools: [String]) 
 public struct ToolCheckResult: Equatable {
     public let available: [String: Bool]
     public let executable: [String: Bool]
-    public let zoxideHasHistory: Bool?
 }
 
 /// How the shell is launched to be asked — **the one shape a tab actually opens** (login + interactive).
@@ -153,11 +147,7 @@ public func checkTools(
               let executable = parseToolExecutables(output: result.stdout, tools: tools) else {
             continue // the shell gave no answer in this shape (no completion marker) — try the next candidate
         }
-        let history = parseToolMarker("TC_ZOXIDE_HISTORY:", output: result.stdout, tools: ["yes"])
-        return ToolCheckResult(
-            available: available, executable: executable,
-            zoxideHasHistory: tools.contains("zoxide") ? history?["yes"] : nil
-        )
+        return ToolCheckResult(available: available, executable: executable)
     }
     return nil
 }

@@ -77,7 +77,7 @@ Start with the new terminal selected in the General pane, clear any relevant pro
 **Launch and commands**
 
 - [ ] General pane [Open test tab] or [Open test workspace] → echo runs in a new tab or workspace as appropriate
-- [ ] With a repository folder chosen or a zoxide history: Help → [Show setup guide again] → the terminal is in the [Change] menu of the first step, choosing it leaves the open step where it is, and pressing **Terminal** on GitHub finishes the guide
+- [ ] With a repository folder chosen: Help → [Show setup guide again] → the terminal is in the [Change] menu of the first step, choosing it leaves the open step where it is, and pressing **Terminal** on GitHub finishes the guide
 - [ ] With two displays and another app focused on the other display, the setup window stays centered on its chosen display after its measured resize rather than ending at a screen edge
 - [ ] After changing the app language, the settings window stays at its original position (not verified on the device)
 - [ ] Disconnect the chosen display while a measured resize is pending → the setup window is recovered onto an available display and clamped there

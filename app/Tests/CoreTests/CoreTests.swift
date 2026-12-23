@@ -3494,34 +3494,18 @@ final class ScreenReflectionTests: XCTestCase {
 // MARK: - Tool checking (whether z/gh/claude can actually be called in the user's shell)
 
 final class ToolCheckTests: XCTestCase {
-    func testZoxideHistoryUsesSuccessfulNonemptyStandardOutput() throws {
+    func testLoginZshFindsToolsWithoutCallingDirectoryHooks() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
-        let executable = home.appendingPathComponent("zoxide")
-        let path = home.path + ":/usr/bin:/bin"
-        for rc in [".bash_profile", ".zshenv"] {
-            try "export PATH='\(path)'".write(to: home.appendingPathComponent(rc), atomically: true, encoding: .utf8)
-        }
         let hookLog = home.appendingPathComponent("chpwd.log")
-        try "chpwd() { printf '%s\\n' \"$PWD\" >> '\(hookLog.path)'; }"
+        try "chpwd() { : >> '\(hookLog.path)'; }"
             .write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
-        for (script, expected) in [
-            (nil, false), ("printf '/repo\\n'", true), ("exit 0", false),
-            ("echo /repo; exit 1", false), ("echo /repo >&2", false)
-        ] {
-            if let script {
-                try ("#!/bin/sh\n[ \"$*\" = 'query --list' ] || exit 2\n" + script)
-                    .write(to: executable, atomically: true, encoding: .utf8)
-                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
-            }
-            for shell in ["/bin/bash", "/bin/zsh"] {
-                let result = try XCTUnwrap(checkTools(
-                    ["zoxide"], shell: shell, environment: ["HOME": home.path, "ZDOTDIR": home.path, "PATH": path]
-                ))
-                XCTAssertEqual(result.zoxideHasHistory, expected, "\(shell): \(script ?? "missing")")
-            }
-        }
+        let result = try XCTUnwrap(checkTools(
+            ["ls"], shell: "/bin/zsh", environment: ["HOME": home.path, "ZDOTDIR": home.path, "PATH": "/usr/bin:/bin"]
+        ))
+        XCTAssertEqual(result.available, ["ls": true])
+        XCTAssertEqual(result.executable, ["ls": true])
         XCTAssertFalse(FileManager.default.fileExists(atPath: hookLog.path), "Tool checking must not call chpwd")
     }
 

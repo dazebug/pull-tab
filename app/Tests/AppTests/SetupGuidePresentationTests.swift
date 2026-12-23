@@ -1,4 +1,4 @@
-@testable import Core
+import Core
 import Foundation
 import XCTest
 @testable import App
@@ -33,18 +33,11 @@ final class SetupGuidePresentationTests: XCTestCase {
         let folder = SetupWindowBaseDirectoryStatus.normalized("/repos", directoryExists: true)
         let t: State = .complete(.terminal(.iterm))
         let f: State = .complete(.path("/repos"))
-        let z: State = .complete(.zoxide)
         let c: State = .complete(.extensionContact)
         let cases: [(String, SetupGuidePresentation, SetupGuideStep?, [State], [SetupWindowProblemCopy])] = [
             ("no terminal", .init(snapshot: .init()), .terminal, [.current, .pending, .pending, .pending], []),
             ("fresh", .init(snapshot: .init(terminalInstallations: [installed])), .folder,
              [t, .current, .pending, .pending], []),
-            ("no zoxide", .init(snapshot: .init(terminalInstallations: [installed]), zoxideHasHistory: false),
-             .folder, [t, .current, .pending, .pending], []),
-            ("zoxide", .init(snapshot: .init(terminalInstallations: [installed]), zoxideHasHistory: true),
-             .chrome, [t, z, .current, .pending], []),
-            ("stored folder", .init(snapshot: .init(terminalInstallations: [installed], baseDirectory: folder)),
-             .chrome, [t, f, .current, .pending], []),
             ("hello and denied", .init(snapshot: .init(
                 terminalInstallations: [installed], iTermAutomation: .denied, baseDirectory: folder
              ), contact: time), .github, [t, f, c, .current], [.iTermAutomation(.denied)]),
@@ -58,12 +51,6 @@ final class SetupGuidePresentationTests: XCTestCase {
              .chrome, [t, f, .current, .pending], []),
             ("reopened and succeeded", .init(snapshot: .init(terminalInstallations: [installed], baseDirectory: folder),
              contact: ready, finished: true), nil, [t, f, c, .pending], []),
-            ("missing stored folder", .init(snapshot: .init(terminalInstallations: [installed],
-             baseDirectory: .normalized("/removed", directoryExists: false)), zoxideHasHistory: false),
-             .folder, [t, .current, .pending, .pending], []),
-            ("missing stored folder with zoxide", .init(snapshot: .init(terminalInstallations: [installed],
-             baseDirectory: .normalized("/removed", directoryExists: false)), zoxideHasHistory: true),
-             .chrome, [t, z, .current, .pending], []),
             ("other pane", .init(snapshot: .init(warnsAboutExtensionVersion: true, terminalInstallations: [installed],
              iTermAutomation: .notDetermined), pane: .github),
              nil, [t, .pending, .pending, .pending], [.extensionOutdated, .iTermAutomation(.notDetermined)]),
@@ -75,14 +62,36 @@ final class SetupGuidePresentationTests: XCTestCase {
             XCTAssertEqual(model.states, states, actor)
             XCTAssertEqual(model.problems.map(\.copy), problems, actor)
         }
+        let routes: [(SetupWindowBaseDirectoryStatus, SetupGuidePresentation.Value?, SetupGuidePresentation.Value)] = [
+            (folder, .path("/repos"), .path("/repos")),
+            (.normalized("/removed", directoryExists: false), nil, .path("/removed")),
+            (.unconfigured, nil, .noFolder),
+            (.invalidStoredValue, nil, .noFolder),
+        ]
+        for (directory, required, skipped) in routes {
+            for (withoutFolder, value) in [(false, required), (true, skipped)] {
+                let model = SetupGuidePresentation(
+                    snapshot: .init(terminalInstallations: [installed], baseDirectory: directory),
+                    withoutFolder: withoutFolder
+                )
+                XCTAssertEqual(model.expanded, value == nil ? .folder : .chrome)
+                XCTAssertEqual(model.states[1], value.map(State.complete) ?? .current)
+            }
+        }
+        let noRoute = SetupWindowSnapshot(terminalInstallations: [installed], tools: .init(
+            available: ["zoxide": false], executable: [:]
+        ))
+        for (withoutFolder, contact, step) in [(false, nil as Date?, SetupGuideStep.folder), (true, nil, .chrome), (true, time, .github)] {
+            let model = SetupGuidePresentation(snapshot: noRoute, withoutFolder: withoutFolder, contact: contact)
+            XCTAssertEqual(model.expanded, step)
+            XCTAssertEqual(model.problems.contains { $0.copy == .criticalToolUnavailable(name: "zoxide") }, withoutFolder)
+        }
         let candidate = SetupGuidePresentation.Candidate(path: "/repos", repositoryCount: 14)
         let missing = SetupWindowSnapshot(terminalInstallations: [installed])
         let configured = SetupWindowSnapshot(terminalInstallations: [installed], baseDirectory: folder)
         let folders: [(String, SetupGuidePresentation, SetupGuidePresentation.FolderCard)] = [
             ("without candidate", .init(snapshot: missing), .picker),
             ("with candidate", .init(snapshot: missing, candidate: candidate), .candidate(candidate)),
-            ("candidate", .init(snapshot: missing, zoxideHasHistory: false, candidate: candidate),
-             .candidate(candidate)),
             ("configured", .init(snapshot: configured, candidate: candidate), .picker),
             ("no answer", .init(snapshot: missing), .picker)
         ]
@@ -169,56 +178,22 @@ final class SetupGuidePresentationTests: XCTestCase {
         XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrival, baseDirectory: directory))
     }
 
-    func testGuideUsesAToolCheckStartedAfterAnUnqualifiedSuccess() throws {
+    func testGuideSuccessUsesTheFolderAnswerAtPreparation() throws {
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }
-        let savedAvailability = Settings.toolAvailability
-        let savedExecutables = Settings.toolExecutables
-        let savedCheck = Settings.toolCheck
-        defer {
-            Settings.toolAvailability = savedAvailability
-            Settings.toolExecutables = savedExecutables
-            Settings.toolCheck = savedCheck
-        }
-        let reopenedAt = Date(timeIntervalSince1970: 10)
-        let arrivedAt = reopenedAt.addingTimeInterval(1)
-        for (stored, checked) in [(true, false as Bool?), (false, true), (true, nil)] {
-            Settings.setupGuideFinished = false
-            Settings.setupGuideReopenedAt = reopenedAt
-            Settings.zoxideHasHistory = stored
-            let finished = expectation(description: "both checks published their answers")
-            finished.expectedFulfillmentCount = 2
-            let release = DispatchSemaphore(value: 0)
-            Settings.toolCheck = {
-                _ = release.wait(timeout: .now() + 5)
-                return ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: stored)
-            }
-            Settings.refreshToolAvailability()
-            Settings.toolCheck = {
-                checked.map { ToolCheckResult(available: [:], executable: [:], zoxideHasHistory: $0) }
-            }
-            let observer = NotificationCenter.default.addObserver(
-                forName: .terminalCheckoutToolsChecked, object: nil, queue: .main
-            ) { _ in
-                finished.fulfill()
-            }
-            defer { NotificationCenter.default.removeObserver(observer) }
-            try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrivedAt, baseDirectory: ""))()
-            XCTAssertFalse(Settings.setupGuideFinished)
-            release.signal()
-            wait(for: [finished], timeout: 5)
-            let shouldFinish = checked ?? stored
-            XCTAssertEqual(Settings.setupGuideFinished, shouldFinish)
-            XCTAssertEqual(Settings.setupGuideReopenedAt, shouldFinish ? nil : reopenedAt)
-        }
-        Settings.setupGuideFinished = false
-        Settings.setupGuideReopenedAt = reopenedAt
-        Settings.toolCheck = { XCTFail("A ready folder must not start a tool check"); return nil }
-        try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(
-            arrivedAt: arrivedAt, baseDirectory: FileManager.default.currentDirectoryPath
-        ))()
+        let reopened = Date(timeIntervalSince1970: 10)
+        let arrived = reopened.addingTimeInterval(1)
+        Settings.setupGuideReopenedAt = reopened
+        XCTAssertNil(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrived, baseDirectory: ""))
+        Settings.setupGuideWithoutFolder = true
+        let success = try XCTUnwrap(Settings.prepareSetupGuideCommandSuccess(arrivedAt: arrived, baseDirectory: ""))
+        Settings.setupGuideWithoutFolder = false
+        success()
         XCTAssertTrue(Settings.setupGuideFinished)
         XCTAssertNil(Settings.setupGuideReopenedAt)
+        let published = expectation(description: "guide success notification delivered")
+        DispatchQueue.main.async { published.fulfill() }
+        wait(for: [published], timeout: 5)
     }
 
     func testGuideMigrationKeepsFreshInstallIncompleteAfterRequestAndRestart() {

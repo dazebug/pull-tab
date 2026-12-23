@@ -242,7 +242,9 @@
 "app.setup.guide.title" = "처음 설정";
 "app.setup.guide.folder.help" = "이 폴더에서 저장소를 찾고, 없으면 여기에 clone합니다.";
 "app.setup.guide.folder.count" = "저장소 %d개";
-"app.setup.guide.folder.zoxide" = "zoxide 사용";
+"app.setup.guide.folder.skip" = "폴더 없이 계속";
+"app.setup.guide.folder.skipHint" = "zoxide가 저장소를 찾아 준다면 폴더를 정하지 않아도 됩니다.";
+"app.setup.guide.folder.none" = "정하지 않음";
 "app.setup.guide.folder.use" = "이 폴더 사용";
 "app.setup.guide.folder.other" = "다른 폴더…";
 "app.setup.guide.chrome.title" = "Chrome에 확장 추가";

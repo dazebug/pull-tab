@@ -250,7 +250,9 @@
 "app.setup.guide.title" = "First-time setup";
 "app.setup.guide.folder.help" = "Pull Tab looks for repositories in this folder and clones missing ones here.";
 "app.setup.guide.folder.count" = "Repositories: %d";
-"app.setup.guide.folder.zoxide" = "Using zoxide";
+"app.setup.guide.folder.skip" = "Continue without a folder";
+"app.setup.guide.folder.skipHint" = "If zoxide already finds your repositories, you don't need a folder here.";
+"app.setup.guide.folder.none" = "Not set";
 "app.setup.guide.folder.use" = "Use this folder";
 "app.setup.guide.folder.other" = "Choose another folder…";
 "app.setup.guide.chrome.title" = "Add the extension to Chrome";

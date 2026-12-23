@@ -12,7 +12,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let keys = ["setupGuideFinished", "zoxideHasHistory", Settings.extensionVersionEvidenceKey, "terminal", "tabActivation", languagePreferenceKey, "baseDirectory", "lastRequestAt", "toolAvailability", "toolExecutables"]
+        let keys = ["setupGuideFinished", "setupGuideWithoutFolder", Settings.extensionVersionEvidenceKey, "terminal", "tabActivation", languagePreferenceKey, "baseDirectory", "lastRequestAt", "toolAvailability", "toolExecutables"]
         savedDefaults = Dictionary(uniqueKeysWithValues: keys.map { ($0, UserDefaults.standard.object(forKey: $0)) })
         savedResources = AppLocalization.resourcesPath
         savedTagOverride = AppLocalization.tagOverrideForTesting
@@ -300,7 +300,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(try appSocketBlock(in: controller).actionFeedbackTextForTesting, localized("app.language.restartFailed"))
     }
 
-    func testInstallRecoveryReopensAtTheFirstUnfinishedStep() throws {
+    func testInstallRecoverySkipsTheFolderAfterChromeOpens() throws {
         for hasFolder in [false, true] {
             let restore = SetupWindowTestSupport.seedGuide(hasFolder ? .chrome : .folder)
             defer { restore() }
@@ -322,9 +322,8 @@ final class SetupWindowControllerActionTests: XCTestCase {
             })
             sendAction(try firstVisibleButton(in: block))
             XCTAssertFalse(controller.guidePane.isHidden)
-            XCTAssertEqual(controller.guidePane.model?.expanded, hasFolder ? .chrome : .folder)
+            XCTAssertTrue(Settings.setupGuideWithoutFolder)
             XCTAssertEqual(controller.guidePane.model?.chromeCard, .opened)
-            if !hasFolder { sendAction(try XCTUnwrap(controller.guidePane.primaryAction)) }
             XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
             XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
             XCTAssertEqual(effects.installCount, 1)
@@ -559,6 +558,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
             $0.problem.copy == .extensionFolderMissingAfterRequest
         }))
         sendAction(helloRecovery)
+        XCTAssertFalse(Settings.setupGuideWithoutFolder)
         XCTAssertNil(controller.guidePane.feedback)
         XCTAssertEqual(effects.beeps, 5)
         sendAction(try guideControl(.openGitHub, in: controller))
@@ -588,22 +588,35 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(effects.beeps - previousBeeps, 1, "GitHub failure after window closes")
     }
 
-    func testKeyWindowRefreshesToolsOnlyForTheVisibleFolderStep() throws {
-        let restore = SetupWindowTestSupport.seedGuide(.folder)
-        defer { restore() }
-        let effects = SetupWindowControllerEffectsStub()
-        let controller = guideController(effects)
-        let key = Notification(name: NSWindow.didBecomeKeyNotification, object: controller.window)
-        controller.windowDidBecomeKey(key)
-        XCTAssertEqual(effects.toolRefreshes, 1)
-        controller.presentCurrentProblems(in: .github)
-        controller.windowDidBecomeKey(key)
-        XCTAssertEqual(effects.toolRefreshes, 1)
-        Settings.baseDirectory = FileManager.default.currentDirectoryPath
-        controller.presentCurrentProblems(in: .general)
-        controller.windowDidBecomeKey(key)
-        XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
-        XCTAssertEqual(effects.toolRefreshes, 1)
+    func testSkippingFolderPreservesSettingsAndOpensChromeOnlyWhenNeeded() throws {
+        for connected in [false, true] {
+            let restore = SetupWindowTestSupport.seedGuide(.folder)
+            defer { restore() }
+            let path = "/missing-\(UUID())"
+            Settings.baseDirectory = path
+            if connected { Settings.recordExtensionVersion("test", at: Date()) }
+            let effects = SetupWindowControllerEffectsStub()
+            let controller = guideController(effects)
+            sendAction(try guideControl(.skipFolder, in: controller))
+            XCTAssertTrue(Settings.setupGuideWithoutFolder)
+            XCTAssertEqual(Settings.baseDirectory, path)
+            XCTAssertEqual(effects.openedInChrome, connected ? [] : ["chrome://extensions"])
+            XCTAssertEqual(controller.guidePane.model?.states[1], .complete(.path(path)))
+            sendAction(try guideControl(.dismiss, in: controller))
+            XCTAssertTrue(Settings.setupGuideWithoutFolder)
+            sendAction(controller.generalPane.guideButton)
+            XCTAssertFalse(Settings.setupGuideWithoutFolder)
+            XCTAssertEqual(controller.guidePane.model?.expanded, .folder)
+            Settings.setupGuideWithoutFolder = true
+            controller.presentCurrentProblems(in: .github)
+            controller.githubPane.baseDirectoryField.stringValue = FileManager.default.currentDirectoryPath
+            XCTAssertTrue(NSApp.sendAction(NSSelectorFromString("baseDirectoryEdited"), to: controller, from: nil))
+            XCTAssertTrue(Settings.setupGuideWithoutFolder)
+            controller.presentCurrentProblems(in: .general)
+            effects.folderChoice = FileManager.default.currentDirectoryPath
+            sendAction(try guideControl(.changeFolder, in: controller))
+            XCTAssertFalse(Settings.setupGuideWithoutFolder)
+        }
     }
 
     func testGuideRestoresWindowLevelAndStaysSilentAfterClose() throws {
@@ -901,7 +914,6 @@ final class SetupWindowControllerEffectsStub {
     var installError: Error?
     var warnings: [String] = []
     var warningMessages: [String] = []
-    var toolRefreshes = 0
     var beeps = 0
     var announcementApplications: [NSApplication] = []
     var announcements: [String] = []
@@ -957,7 +969,6 @@ final class SetupWindowControllerEffectsStub {
                 self?.announcementApplications.append(application)
                 self?.announcements.append(message)
             },
-            refreshToolAvailability: { [weak self] in self?.toolRefreshes += 1 },
             beep: { [weak self] in self?.beeps += 1 },
             showWarning: { [weak self] _, title, message in
                 self?.warnings.append(title)

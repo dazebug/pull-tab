@@ -200,6 +200,17 @@ final class SetupWindowRedrawTests: XCTestCase {
     }
 
     func testAHiddenSharedPanelAnchorFallsForwardToTheSelectedPane() throws {
+        let savedTools = Settings.toolAvailability
+        let defaults = UserDefaults.standard
+        let evidenceKey = Settings.extensionVersionEvidenceKey
+        let savedEvidence = defaults.object(forKey: evidenceKey)
+        defer {
+            Settings.toolAvailability = savedTools
+            defaults.set(savedEvidence, forKey: evidenceKey)
+        }
+        Settings.toolAvailability = nil
+        defaults.removeObject(forKey: evidenceKey)
+        Settings.terminal = .iterm
         var manifest: SetupWindowManifestStatus = .notRegistered
         let (controller, window, scroll) = try makeScrollingController { manifest }
         let document = try XCTUnwrap(scroll.documentView)
