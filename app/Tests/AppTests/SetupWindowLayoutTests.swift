@@ -281,7 +281,22 @@ final class SetupWindowLayoutTests: XCTestCase {
     }
 
     func testTheWindowFitsEveryPaneInEveryPopulatedLocale() throws {
-        let controller = makeController()
+        let savedStatus = PermissionChecker.rexConnectionStatusProvider
+        let savedArrangement = UserDefaults.standard.object(forKey: RexPlacementStorageKey.arrangement)
+        defer {
+            PermissionChecker.rexConnectionStatusProvider = savedStatus
+            UserDefaults.standard.set(savedArrangement, forKey: RexPlacementStorageKey.arrangement)
+        }
+        PermissionChecker.rexConnectionStatusProvider = { .reachable }
+        for (terminal, arrangement): (Terminal, String?) in [(.iterm, nil), (.rex, "pane"), (.rex, "tab")] {
+            UserDefaults.standard.set(arrangement, forKey: RexPlacementStorageKey.arrangement)
+            AppLocalization.tagOverrideForTesting = "en"
+            try assertWindowFitsEveryPaneInEveryPopulatedLocale(terminal: terminal)
+        }
+    }
+
+    private func assertWindowFitsEveryPaneInEveryPopulatedLocale(terminal: Terminal) throws {
+        let controller = makeController(terminal)
         let window = try XCTUnwrap(controller.window)
         controller.rootStack.visibleFrameOverride = roomyScreen
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))

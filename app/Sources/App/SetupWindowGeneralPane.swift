@@ -489,8 +489,12 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
         if let index = Terminal.allCases.firstIndex(of: state.terminal) {
             terminalPopup.selectItem(at: index)
         }
-        terminalTestButton.title = localized(state.terminal.cmuxChannel == nil
-            ? "app.setup.general.terminalTest.title" : "app.setup.general.terminalTest.workspaceTitle")
+        if state.terminal == .rex {
+            terminalTestButton.title = localized("app.setup.general.terminalTest.sessionTitle")
+        } else {
+            terminalTestButton.title = localized(state.terminal.cmuxChannel == nil
+                ? "app.setup.general.terminalTest.title" : "app.setup.general.terminalTest.workspaceTitle")
+        }
         hintLabel.isHidden = state.terminal != .warp
         helpInputHint.stringValue = localized(state.terminal.cmuxChannel == nil
             ? "app.setup.general.hint.tabs" : "app.setup.general.hint.workspace")
@@ -570,7 +574,9 @@ final class SetupWindowGeneralPane: NSView, NSPopoverDelegate {
             terminalTestResultStatusRow.showStatus(.neutral)
             terminalTestResultStatusRow.isHidden = false
         case .succeeded(let terminal):
-            if terminal.cmuxChannel == nil {
+            if terminal == .rex {
+                terminalTestResultLabel.stringValue = localized("app.setup.general.terminalTest.success.session")
+            } else if terminal.cmuxChannel == nil {
                 terminalTestResultLabel.stringValue = localized("app.setup.general.terminalTest.success.tab")
             } else {
                 terminalTestResultLabel.stringValue = localized("app.setup.general.terminalTest.success.workspace")

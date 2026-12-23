@@ -1092,7 +1092,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let window = try XCTUnwrap(controller.window)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         sendAction(controller.generalPaneForTesting.terminalTestButton)
-        let success = localized("app.setup.general.terminalTest.success.tab")
+        let success = localized("app.setup.general.terminalTest.success.session")
         try pump(until: { controller.generalPaneForTesting.terminalTestResultTextForTesting == success }, in: window)
     }
 
@@ -1115,7 +1115,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
         XCTAssertEqual(pane.terminalTestResultTextForTesting, localized("app.test.running"))
         finish.signal()
-        let success = localized("app.setup.general.terminalTest.success.tab")
+        let success = localized("app.setup.general.terminalTest.success.session")
         try pump(until: { pane.terminalTestResultTextForTesting == success }, in: window)
 
         let label = try XCTUnwrap(pane.wrappingStatusLabelsForTesting.first { $0.stringValue == success })

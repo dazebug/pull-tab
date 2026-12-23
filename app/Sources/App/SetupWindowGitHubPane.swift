@@ -22,8 +22,8 @@ func setupWindowGitHubEffectSentence(_ sentence: SetupWindowEffectSentence) -> S
     switch sentence {
     case .githubRowsOpenNewTabs:
         return localized("app.setup.github.effect.nonCmux")
-    case .githubRowsOpenPanesInNewTab:
-        return localized("app.setup.github.effect.rex.pane")
+    case .githubRexBatch(let arrangement):
+        return localized(arrangement == .pane ? "app.setup.github.effect.rex.pane" : "app.setup.github.effect.rex.tab")
     case .githubCmuxBatch(_, let arrangement, let identity):
         switch (arrangement, identity) {
         case (.panePerItem, .alwaysNew):
@@ -373,10 +373,10 @@ final class SetupWindowGitHubPane: NSView {
             configureArrangementSegments(includesWorkspace: true)
             arrangementSegment.selectedSegment = Self.segmentIndex(for: arrangement)
             showsName = arrangement != .workspacePerItem
-        } else if preview.terminal == .rex {
+        } else if case .rex(let arrangement) = preview.destination {
             placementSection.isHidden = false
             configureArrangementSegments(includesWorkspace: false)
-            arrangementSegment.selectedSegment = preview.destination == .panesInNewTab ? 0 : 1
+            arrangementSegment.selectedSegment = arrangement == .pane ? 0 : 1
             showsName = false
         } else {
             placementSection.isHidden = true

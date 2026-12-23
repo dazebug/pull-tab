@@ -174,8 +174,8 @@
 "app.setup.general.status.cmux.checkFailed" = "cmux 檢查失敗";
 "app.setup.general.status.rex.notInstalled" = "Rex 未安裝";
 "app.setup.general.status.rex.notRunning" = "無法連線至 Rex";
-"app.setup.general.status.rex.remoteControlOff" = "前景分頁需要 Remote Control";
-"app.setup.problem.rex.notRunning.cause" = "開啟背景分頁時，Rex 必須正在執行。開啟前景分頁時，會在需要時啟動 Rex。";
+"app.setup.general.status.rex.remoteControlOff" = "前景工作階段需要 Remote Control";
+"app.setup.problem.rex.notRunning.cause" = "開啟背景工作階段時，Rex 必須正在執行。開啟前景工作階段時，會在需要時啟動 Rex。";
 "app.setup.problem.rex.remoteControlOff.cause" = "使用「%1$@」時，請在 Rex 設定 → General → Remote Control 中開啟遠端控制。「%2$@」不需要這項設定。";
 "app.setup.general.status.iterm.automationAllowed" = "自動化已允許";
 "app.setup.general.status.iterm.permissionDenied" = "權限遭拒";
@@ -187,12 +187,15 @@
 "app.setup.general.status.wezterm.noPermissionNeeded" = "不需要權限";
 "app.setup.general.terminalTest.title" = "開啟測試分頁";
 "app.setup.general.terminalTest.workspaceTitle" = "開啟測試工作區";
+"app.setup.general.terminalTest.sessionTitle" = "開啟測試工作階段";
 "app.setup.general.terminalTest.success.workspace" = "已開啟新的 cmux 工作區。此測試不會驗證 Chrome 擴充功能或 claude 輸入。";
+"app.setup.general.terminalTest.success.session" = "已開啟新的 Rex 工作階段。此測試不會驗證 Chrome 擴充功能或 claude 輸入。";
 "app.setup.general.terminalTest.success.tab" = "已開啟新的終端機分頁。此測試不會驗證 Chrome 擴充功能或 claude 輸入。";
 "app.setup.general.tools.found" = "已找到";
 "app.setup.general.tools.notExecutable" = "已找到，但無法執行";
 "app.setup.general.tools.notFound" = "找不到";
 "app.setup.preview.general.newTab" = "新分頁";
+"app.setup.preview.general.newSession" = "新工作階段";
 "app.setup.preview.general.originalTab" = "原分頁";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "分頁";
@@ -205,7 +208,8 @@
 "app.setup.github.batch.workspace" = "工作區";
 "app.setup.github.effect.nonCmux" = "每項各開啟一個新分頁。";
 "app.setup.github.effect.pane.new" = "開啟一個新工作區，每項各用一個 pane。";
-"app.setup.github.effect.rex.pane" = "開啟一個新分頁，每項各用一個 pane。";
+"app.setup.github.effect.rex.pane" = "開啟一個新工作階段，每項各用一個 pane。";
+"app.setup.github.effect.rex.tab" = "開啟一個新工作階段，每項各用一個分頁。";
 "app.setup.github.effect.pane.named" = "如果「%1$@」工作區已存在，就保留原 pane，並為每項新增一個 pane。否則以該名稱建立。";
 "app.setup.github.effect.tab.new" = "開啟一個新工作區，每項各用一個分頁。";
 "app.setup.github.effect.tab.named" = "如果「%1$@」工作區已存在，就保留原分頁，並為每項新增一個分頁。否則以該名稱建立。";
@@ -216,7 +220,9 @@
 "app.setup.preview.github.title.rows" = "從 PR 清單選取三項並執行時";
 "app.setup.preview.general.title" = "按下按鈕時";
 "app.setup.preview.general.workspace.currentFront" = "開啟新的工作區，目前畫面維持原樣。";
+"app.setup.preview.general.session.currentFront" = "開啟新的工作階段，目前畫面維持原樣。";
 "app.setup.preview.general.workspace.terminalFront" = "開啟新的工作區並切換過去。";
+"app.setup.preview.general.session.terminalFront" = "開啟新的工作階段並切換過去。";
 "app.setup.preview.general.tab.currentFront" = "開啟新的終端機分頁，目前畫面維持原樣。";
 "app.setup.preview.general.tab.terminalFront" = "開啟新的終端機分頁並切換到該分頁。";
 "app.setup.severity.success" = "已連線";

@@ -75,8 +75,10 @@ final class SetupWindowPreviewView: NSView {
 
     private func drawTerminalWindow(in rect: NSRect, model: SetupWindowGeneralPreview) {
         drawPreviewWindow(in: rect, title: model.terminal.displayName) { content in
-            if model.destination == .newWorkspace {
-                drawWorkspaceSidebar(in: &content, labels: [nil, nil, localized("app.cmux.placement.identity.alwaysNew")],
+            if model.destination != .newTab {
+                let label = model.destination == .newSession ? localized("app.setup.preview.general.newSession")
+                    : localized("app.cmux.placement.identity.alwaysNew")
+                drawWorkspaceSidebar(in: &content, labels: [nil, nil, label],
                                      selectedRow: model.selectedRow)
             } else {
                 drawPreviewTabs(in: &content, labels: [
@@ -206,6 +208,10 @@ final class SetupWindowPreviewView: NSView {
             return localized("app.setup.preview.general.tab.terminalFront")
         case (.newTab, .existingScreen):
             return localized("app.setup.preview.general.tab.currentFront")
+        case (.newSession, .newTerminalSession):
+            return localized("app.setup.preview.general.session.terminalFront")
+        case (.newSession, .existingScreen):
+            return localized("app.setup.preview.general.session.currentFront")
         case (.newWorkspace, .newTerminalSession):
             return localized("app.setup.preview.general.workspace.terminalFront")
         case (.newWorkspace, .existingScreen):
@@ -233,13 +239,16 @@ final class SetupWindowPreviewView: NSView {
             case .newTabPerRow:
                 drawPreviewTabs(in: &content, labels: [originalTab] + labels, selectedRow: model.selectedTab)
                 drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
-            case .panesInNewTab:
-                drawPreviewTabs(in: &content, labels: [originalTab, localized("app.setup.preview.general.newTab")],
-                                selectedRow: model.selectedTab)
-                if showCommands {
+            case .rex(let arrangement):
+                drawWorkspaceSidebar(in: &content, labels: [nil, nil, localized("app.setup.preview.general.newSession")],
+                                     selectedRow: model.selectedSession)
+                if showCommands && arrangement == .pane {
                     drawBatchPanes(in: content, labels: labels, leftFraction: 2.0 / 3, keepsOriginal: false)
                 } else {
-                    drawTerminalPrompt(in: content, commands: [])
+                    if showCommands {
+                        drawPreviewTabs(in: &content, labels: labels, selectedRow: model.selectedTab)
+                    }
+                    drawTerminalPrompt(in: content, commands: showCommands ? commands : [])
                 }
             case .cmux(let arrangement, _, let keepsOriginal):
                 switch arrangement {

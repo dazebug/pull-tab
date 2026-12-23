@@ -181,8 +181,8 @@
 "app.setup.general.status.cmux.checkFailed" = "cmux check failed";
 "app.setup.general.status.rex.notInstalled" = "Rex not installed";
 "app.setup.general.status.rex.notRunning" = "Rex unavailable";
-"app.setup.general.status.rex.remoteControlOff" = "Remote Control required for foreground tabs";
-"app.setup.problem.rex.notRunning.cause" = "Background tabs require Rex to be running. Foreground requests start Rex when needed.";
+"app.setup.general.status.rex.remoteControlOff" = "Remote Control required for foreground sessions";
+"app.setup.problem.rex.notRunning.cause" = "Background sessions require Rex to be running. Foreground requests start Rex when needed.";
 "app.setup.problem.rex.remoteControlOff.cause" = "For “%1$@”, enable Remote Control in Rex Settings → General → Remote Control. “%2$@” works without it.";
 "app.setup.general.status.iterm.automationAllowed" = "Automation allowed";
 "app.setup.general.status.iterm.permissionDenied" = "Permission denied";
@@ -194,12 +194,15 @@
 "app.setup.general.status.wezterm.noPermissionNeeded" = "No permission needed";
 "app.setup.general.terminalTest.title" = "Open test tab";
 "app.setup.general.terminalTest.workspaceTitle" = "Open test workspace";
+"app.setup.general.terminalTest.sessionTitle" = "Open test session";
 "app.setup.general.terminalTest.success.workspace" = "Opened a new cmux workspace. This test does not verify the Chrome extension or claude input.";
+"app.setup.general.terminalTest.success.session" = "Opened a new Rex session. This test does not verify the Chrome extension or claude input.";
 "app.setup.general.terminalTest.success.tab" = "Opened a new terminal tab. This test does not verify the Chrome extension or claude input.";
 "app.setup.general.tools.found" = "Found";
 "app.setup.general.tools.notExecutable" = "Found, but not executable";
 "app.setup.general.tools.notFound" = "Not found";
 "app.setup.preview.general.newTab" = "New tab";
+"app.setup.preview.general.newSession" = "New session";
 "app.setup.preview.general.originalTab" = "Original tab";
 "app.setup.github.arrangement.pane" = "pane";
 "app.setup.github.arrangement.tab" = "tab";
@@ -212,7 +215,8 @@
 "app.setup.github.batch.workspace" = "workspace";
 "app.setup.github.effect.nonCmux" = "Each item opens in a new tab.";
 "app.setup.github.effect.pane.new" = "One new workspace opens with a pane for each item.";
-"app.setup.github.effect.rex.pane" = "One new tab opens with a pane for each item.";
+"app.setup.github.effect.rex.pane" = "One new session opens with a pane for each item.";
+"app.setup.github.effect.rex.tab" = "One new session opens with a tab for each item.";
 "app.setup.github.effect.pane.named" = "If the “%1$@” workspace exists, its original pane stays and each item gets a new pane. Otherwise, a workspace with that name is created.";
 "app.setup.github.effect.tab.new" = "One new workspace opens with a tab for each item.";
 "app.setup.github.effect.tab.named" = "If the “%1$@” workspace exists, its original tab stays and each item gets a new tab. Otherwise, a workspace with that name is created.";
@@ -223,7 +227,9 @@
 "app.setup.preview.github.title.rows" = "When you run three items from a PR list";
 "app.setup.preview.general.title" = "When you press a button";
 "app.setup.preview.general.workspace.currentFront" = "A new workspace opens while you stay on the current screen.";
+"app.setup.preview.general.session.currentFront" = "A new session opens while you stay on the current screen.";
 "app.setup.preview.general.workspace.terminalFront" = "A new workspace opens and comes to the front.";
+"app.setup.preview.general.session.terminalFront" = "A new session opens and comes to the front.";
 "app.setup.preview.general.tab.currentFront" = "A new terminal tab opens while you stay on the current screen.";
 "app.setup.preview.general.tab.terminalFront" = "A new terminal tab opens and comes to the front.";
 "app.setup.severity.success" = "Connected";
