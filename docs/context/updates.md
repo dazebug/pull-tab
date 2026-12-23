@@ -32,6 +32,8 @@ Installing the app replaces the extension's files, but Chrome keeps running the 
 
 **Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
 
+**Rejected — let the extension reload itself after an update.** The worker could compare the `version_name` on disk with its own and call `chrome.runtime.reload()` once a command has opened in the terminal and Chrome is behind it. But when an extension reloads, Chrome drops every page it keeps for the Back button, in all tabs. In Chrome 159 the text typed into another site's editor, a note begun on a pull request and the rows ticked in a list were gone after going back; without a reload all three were kept. The extension cannot see such pages. Clicking ↻ does the same, but at a moment the person chose.
+
 ## Open GitHub tabs change over in place
 
 **Type:** decision

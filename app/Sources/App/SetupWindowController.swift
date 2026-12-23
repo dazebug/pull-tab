@@ -414,6 +414,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     private var terminalTestAttempt = 0
     private var chromeCompletions: [String: [(Bool) -> Void]] = [:]
     private var guideChromeOpened = false
+    private var guideChromeFallback = false
     var setupGuideCandidate: SetupGuidePresentation.Candidate?
     private(set) var guidePane: SetupGuidePane!
     private var appSocketRestartFeedback: SetupWindowActionFeedback?
@@ -665,6 +666,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     func windowWillClose(_ notification: Notification) {
         if isRecordingHotKey { endHotKeyRecording() }
         windowHasClosed = true
+        guideChromeFallback = false
         stopObservingScreenParameters()
         rootStack?.suspendDeferredWindowUpdates()
         if Settings.setupGuideReopenedAt != nil { guideChromeOpened = false }
@@ -768,7 +770,9 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         )
         let generalState = makeGeneralState(environment)
         generalPane.update(generalState)
-        guidePane.update(guide, general: generalState, terminalMenu: makeGuideTerminalPopup(), help: guideFolderHelp)
+        if !guide.floatsWindow { guideChromeFallback = false }
+        guidePane.update(guide, general: generalState, terminalMenu: makeGuideTerminalPopup(),
+                         help: guideFolderHelp, chromeFallback: guideChromeFallback)
         if let previousStep, let next = guide.expanded, previousStep != next,
            let label = guidePane.expandedLabel, !isRebuildingForLanguageChange, !windowHasClosed {
             effects.announceGuideStep(NSApp, label)
@@ -955,7 +959,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         )
         guidePane = SetupGuidePane(
             target: self, languageChange: #selector(languageChanged), restart: #selector(restartForLanguage),
-            selectors: guideSelectors
+            selectors: guideSelectors, prepareDrag: { [weak self] in self?.prepareGuideDrag() ?? false }
         )
         githubPane = SetupWindowGitHubPane(
             state: makeGitHubState(environment), target: self, selectors: githubPaneSelectors
@@ -1025,6 +1029,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
             .skipFolder: #selector(skipGuideFolder),
             .useFolder: #selector(useGuideFolder),
             .openChrome: #selector(openGuideChrome),
+            .copyGuideExtensionPath: #selector(copyGuideExtensionPath),
             .openGitHub: #selector(openGuideGitHub),
             .dismiss: #selector(dismissSetupGuide),
         ]
@@ -1319,11 +1324,18 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
-        SetupGuidePresentation(
+        let opensOwnRepository: Bool
+        if case .normalized(let path, directoryExists: true) = snapshot.baseDirectory {
+            opensOwnRepository = FileManager.default.fileExists(atPath: path + "/pull-tab/.git")
+        } else {
+            opensOwnRepository = false
+        }
+        return SetupGuidePresentation(
             snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
-            chromeOpened: guideChromeOpened, candidate: setupGuideCandidate
+            chromeOpened: guideChromeOpened, candidate: setupGuideCandidate,
+            opensOwnRepository: opensOwnRepository
         )
     }
 
@@ -1390,14 +1402,15 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         Settings.setupGuideWithoutFolder = true
         Settings.setupGuideReopenedAt = Date()
         guideChromeOpened = false
+        guideChromeFallback = false
         guidePane.clearFeedback()
         selectPane(.general)
-        openExtensionsWithCopiedPath()
+        openGuideExtensionsPage()
     }
 
     @objc private func openGuideChrome() {
         guard prepareExtensionFolder() else { return }
-        openExtensionsWithCopiedPath()
+        openGuideExtensionsPage()
     }
 
     private func prepareExtensionFolder() -> Bool {
@@ -1410,12 +1423,23 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         }
     }
 
-    private func openExtensionsWithCopiedPath() {
-        let reportFailure = chromeFailure(for: .chrome)
-        guard effects.writeClipboard(Installer.extensionDirectory) else {
-            reportFailure()
-            return
+    private func prepareGuideDrag() -> Bool {
+        let folder = extensionFolderStatusProvider?() ?? Installer.setupWindowExtensionFolderStatus()
+        return folder == .present || prepareExtensionFolder()
+    }
+
+    @objc private func copyGuideExtensionPath() {
+        guard guidePane.model?.floatsWindow == true else { return }
+        guideChromeFallback = false
+        if prepareExtensionFolder() {
+            guideChromeFallback = effects.writeClipboard(Installer.extensionDirectory)
+            if !guideChromeFallback { effects.beep() }
         }
+        refresh()
+    }
+
+    private func openGuideExtensionsPage() {
+        let reportFailure = chromeFailure(for: .chrome)
         openChrome("chrome://extensions") { [weak self] opened in
             guard opened else { reportFailure(); return }
             guard let self, !self.windowHasClosed else { return }
@@ -1438,6 +1462,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         Settings.setupGuideWithoutFolder = false
         Settings.setupGuideReopenedAt = Date()
         guideChromeOpened = false
+        guideChromeFallback = false
         guidePane.clearFeedback()
         selectPane(.general)
     }
@@ -1454,7 +1479,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     @objc private func openGuideGitHub() {
-        openChrome("https://github.com/") { [weak self, reportFailure = chromeFailure(for: .github)] opened in
+        let slug = guidePane.model?.opensOwnRepository == true ? SetupGuidePresentation.ownRepository : ""
+        openChrome("https://github.com/" + slug) { [weak self, reportFailure = chromeFailure(for: .github)] opened in
             guard opened else { reportFailure(); return }
             self?.guidePane.setFeedback(nil, for: .github)
             self?.refresh()

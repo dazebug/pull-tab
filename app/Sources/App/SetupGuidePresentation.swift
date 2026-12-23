@@ -50,6 +50,9 @@ struct SetupGuidePresentation: Equatable {
         case beforeOpening, opened
     }
 
+    static let ownRepository = "dazebug/pull-tab"
+
+    let opensOwnRepository: Bool
     let expanded: SetupGuideStep?
     let states: [State]
     let folderCard: FolderCard
@@ -68,7 +71,7 @@ struct SetupGuidePresentation: Equatable {
         finished: Bool = false,
         reopenedAt: Date? = nil,
         chromeOpened: Bool = false,
-        candidate: Candidate? = nil
+        candidate: Candidate? = nil, opensOwnRepository: Bool = false
     ) {
         func counts(_ observation: Date?) -> Bool {
             guard let observation else { return false }
@@ -85,6 +88,7 @@ struct SetupGuidePresentation: Equatable {
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
         let completed = finished && reopenedAt == nil
         let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
+        self.opensOwnRepository = opensOwnRepository
         expanded = card
         states = zip(steps, values).map { step, value in
             if step == card { return .current }
