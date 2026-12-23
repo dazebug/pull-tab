@@ -707,3 +707,34 @@ test('Apply finishes a v0 review with a custom command left unchecked by default
   assert.equal((await saving).ok, true);
   assert.equal(h.snapshot().save.loadedVersion, 3);
 });
+
+test('an unchecked command proposal does not decide a later input proposal for the same button', async () => {
+  const h = optionsNavigationHarness();
+  const kind = 'pr-list';
+  const stored = { version: 2, prListButtons: ['A', 'B'].map(face => ({ face, command: 'gh pr checkout {pr}' })) };
+  await h.load(stored);
+  const [a] = h.snapshot().buttons[kind];
+  await h.act({ type: 'migration-panel-toggle' });
+  await h.act({ type: 'migration-selection', uid: a.uid, selected: false });
+  await h.act({ type: 'button-patch', kind, uid: a.uid, patch: { command: 'gh pr checkout {number}' } });
+  await h.act({ type: 'input-add', kind, buttonUid: a.uid, value: '!gh pr diff {pr}' });
+
+  await h.act({ type: 'migration-apply' });
+  const { migration } = h.snapshot();
+  assert.equal(migration.pending, true, 'the input proposal was never declined');
+  assert.deepEqual(Array.from(migration.actionable, item => item.uid), [a.uid]);
+  const [remaining] = migration.actionable;
+  assert.equal(remaining.from, remaining.to);
+  assert.deepEqual(Array.from(remaining.fromInputs), ['!gh pr diff {pr}']);
+  assert.deepEqual(Array.from(remaining.toInputs), ['!gh pr diff {number}']);
+  const saving = h.act({ type: 'save' });
+  await h.load(stored);
+  h.write();
+  assert.equal((await saving).ok, true);
+  assert.equal(h.snapshot().save.loadedVersion, 2);
+
+  await h.act({ type: 'migration-apply' });
+  assert.equal(h.snapshot().migration.pending, false);
+  assert.equal(h.snapshot().save.versionToWrite, 3);
+  assert.deepEqual(Array.from(h.snapshot().buttons[kind][0].claudeInputs), ['!gh pr diff {number}']);
+});

@@ -627,8 +627,9 @@ function prepareMigrationApply() {
   const { settings: migrated, applied } = applyMigrationPlan(draft, state.plan, state.selection);
   const plan = planMigration(migrated, state.loadedVersion);
   const informational = new Set(plan.informational.map(item => item.id));
-  const unchecked = new Set(state.plan.actionable.filter(item => !state.selection.has(item.id)).map(item => item.id));
-  const stillNeedsReview = plan.actionable.some(item => !unchecked.has(item.id))
+  const unchecked = new Map(state.plan.actionable
+    .filter(item => !state.selection.has(item.id)).map(item => [item.id, item]));
+  const stillNeedsReview = plan.actionable.some(item => !sameMigrationProposal(unchecked.get(item.id), item))
     || state.plan.actionable.some(item => state.selection.has(item.id)
       && informational.has(item.id)
       && migrated[item.storageKey].find(button => button.uid === item.id)
@@ -975,6 +976,14 @@ function settleSave({ payload, cleaned, defaultMain, savedRevision }) {
 // item; anything else is only pointed at. Applying fills the edit state — the write still goes
 // through Save, like import.
 
+function sameMigrationProposal(prior, item) {
+  return Boolean(prior
+    && toStoredButton({ command: prior.from }).command === toStoredButton({ command: item.from }).command
+    && toStoredButton({ command: prior.to }).command === toStoredButton({ command: item.to }).command
+    && JSON.stringify(normalizeClaudeInputs(prior.fromInputs)) === JSON.stringify(normalizeClaudeInputs(item.fromInputs))
+    && JSON.stringify(normalizeClaudeInputs(prior.toInputs)) === JSON.stringify(normalizeClaudeInputs(item.toInputs)));
+}
+
 function setPlan(plan, preserveChoices = false) {
   const proposed = new Set(defaultSelection(plan));
   const retained = new Map();
@@ -982,11 +991,7 @@ function setPlan(plan, preserveChoices = false) {
     const previous = new Map((state.plan?.actionable || []).map(item => [item.id, item]));
     for (const item of plan.actionable) {
       const prior = previous.get(item.id);
-      if (!state.reviewChoices.has(item.id) || !prior
-        || toStoredButton({ command: prior.from }).command !== toStoredButton({ command: item.from }).command
-        || toStoredButton({ command: prior.to }).command !== toStoredButton({ command: item.to }).command
-        || JSON.stringify(normalizeClaudeInputs(prior.fromInputs)) !== JSON.stringify(normalizeClaudeInputs(item.fromInputs))
-        || JSON.stringify(normalizeClaudeInputs(prior.toInputs)) !== JSON.stringify(normalizeClaudeInputs(item.toInputs))) continue;
+      if (!state.reviewChoices.has(item.id) || !sameMigrationProposal(prior, item)) continue;
       const selected = state.reviewChoices.get(item.id);
       retained.set(item.id, selected);
       if (selected) proposed.add(item.id);
