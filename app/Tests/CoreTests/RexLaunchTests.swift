@@ -384,8 +384,9 @@ final class RexLaunchTests: XCTestCase {
             let layouts = try XCTUnwrap(creates.first?.params["initial_windows"] as? [[String: Any]])
             XCTAssertEqual(layouts as NSArray, Array(repeating: ["layout": rexPaneLayout(itemCount: 1)], count: 3) as NSArray)
             let writes = calls.entries.filter { $0.method == "write" }
-            XCTAssertEqual(writes.map(\.blockID), paneBlocks.map(Optional.some))
-            XCTAssertEqual(writes.map { $0.params["data"] as? String }, paneCommands.map { $0 + "\r" })
+            let writeOrder = [2, 0, 1]
+            XCTAssertEqual(writes.map(\.blockID), writeOrder.map { paneBlocks[$0] })
+            XCTAssertEqual(writes.map { $0.params["data"] as? String }, writeOrder.map { paneCommands[$0] + "\r" })
             XCTAssertEqual(try results.map(launchedBlock), paneBlocks)
             let foreground = ["client.list", "client.perform", "session.create", "client.perform", "open"]
             let background = ["client.list", "session.create"]
@@ -395,6 +396,46 @@ final class RexLaunchTests: XCTestCase {
             XCTAssertEqual(selection?.params["args"] as? [String: String],
                            activation == .foreground ? ["session_id": session, "window_id": "window:2"] : nil)
         }
+    }
+
+    func testTabBatchKeepsFailedWriteInItsOriginalRow() throws {
+        let calls = Calls()
+        calls.windowBlocks = paneBlocks.map { [$0] }
+        calls.blockOverride = { entry in
+            entry.method == "write" && entry.blockID == self.paneBlocks[0]
+                ? (0, #"{"bytes_written":0}"#, "") : nil
+        }
+        let results = launchPanes(calls, arrangement: .tab)
+        XCTAssertEqual(results.count, 3)
+        guard case .failure(TerminalError.rexRPCFailed) = results[0] else {
+            return XCTFail("Expected row 1 to report the write failure")
+        }
+        XCTAssertEqual(try results.dropFirst().map(launchedBlock), Array(paneBlocks.dropFirst(1)))
+    }
+
+    func testSingleRowTabBatchWritesOnce() throws {
+        let calls = Calls()
+        let results = runRexBatch(
+            [command], arrangement: .tab, activation: .background,
+            rpc: RexRPC(cliPath: "/test/rex", run: calls.run),
+            open: calls.open, now: { calls.time }, sleep: { calls.time += $0 },
+            deadlineExceeded: { false }
+        )
+        XCTAssertEqual(try results.map(launchedBlock), [block])
+        XCTAssertEqual(calls.methods, ["client.list", "session.create", "input_mode", "write"])
+    }
+
+    func testBatchDoesNotRetryCreationAfterDeadline() {
+        let calls = Calls()
+        calls.overrides = { method in
+            guard method == "session.create" else { return nil }
+            calls.time = 1
+            throw CocoaError(.fileReadUnknown)
+        }
+        let results = launchPanes(calls) { calls.time >= 1 }
+        XCTAssertEqual(calls.methods, ["client.list", "session.create"])
+        XCTAssertEqual(results.count, 3)
+        results.forEach { assertDeadlineFailure($0) }
     }
 
     func testTabBatchRejectsMismatchedWindowOrBlockCountsBeforeWriting() {

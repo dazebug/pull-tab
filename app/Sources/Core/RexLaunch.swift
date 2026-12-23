@@ -180,9 +180,12 @@ private func createRexLaunchTarget(
         do {
             response = try rpc.call(method, parameters: parameters)
         } catch RexControlError.subprocessFailed, RexControlError.replyLost {
+            try checkRexBatchDeadline(deadlineExceeded)
             // The request may already have created the session. Retry immediately with the same key.
             response = try rpc.call(method, parameters: parameters)
         }
+    } catch let deadline as CommandNotSent {
+        throw deadline
     } catch {
         throw TerminalError.rexRPCFailed("\(method.rawValue): \(errorMessage(error))")
     }

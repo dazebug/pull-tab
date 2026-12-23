@@ -513,7 +513,8 @@ final class HostServer {
         var deliveryStarted = false
         defer { if let admission, !deliveryStarted { admission.end() } }
         let handle = try runInTerminalFactory(prepared.command, terminal, admission, activation)
-        timeline.step("\(terminal.rawValue) tab created")
+        let destination = terminal == .rex ? "session" : "tab"
+        timeline.step("\(terminal.rawValue) \(destination) created")
         // The reservation **is** "this request has input to deliver" — the same value the
         // launch was given, so the launch and the watch cannot disagree about it
         if let admission {

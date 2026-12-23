@@ -77,14 +77,20 @@ func runRexBatch(
         )
         let blockIDs = target.windows.flatMap(\.blockIDs)
 
-        return zip(commands, blockIDs).map { command, blockID in
+        func sendRow(_ index: Int) -> Result<TerminalSessionHandle, Error> {
             Result {
                 try sendRexCommand(
-                    command, sessionID: target.sessionID, blockID: blockID, rpc: rpc,
+                    commands[index], sessionID: target.sessionID, blockID: blockIDs[index], rpc: rpc,
                     now: now, sleep: sleep, deadlineExceeded: deadlineExceeded
                 )
             }
         }
+        guard arrangement == .tab else { return commands.indices.map(sendRow) }
+        // The last tab is active even in a background session. Send its command first.
+        let lastResult = sendRow(commands.count - 1)
+        var results = commands.indices.dropLast().map(sendRow)
+        results.append(lastResult)
+        return results
     } catch {
         return Array(repeating: .failure(CommandNotSent(error)), count: commands.count)
     }
