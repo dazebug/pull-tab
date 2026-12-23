@@ -370,6 +370,34 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertNil(controller.guidePane.feedback)
     }
 
+    func testInstallerArgumentsRenderCandidateOnTheFirstDraw() throws {
+        let restore = SetupWindowTestSupport.seedGuide(.folder)
+        defer { restore() }
+        let defaults = UserDefaults.standard
+        let domain = UserDefaults.argumentDomain
+        let saved = defaults.volatileDomain(forName: domain)
+        defaults.removeVolatileDomain(forName: domain)
+        defaults.setVolatileDomain([
+            "setupFolderCandidate": "/launch-candidate", "setupFolderRepositoryCount": "3"
+        ], forName: domain)
+        defer {
+            defaults.removeVolatileDomain(forName: domain)
+            defaults.setVolatileDomain(saved, forName: domain)
+        }
+        let effects = SetupWindowControllerEffectsStub()
+        let controller = SetupWindowController(
+            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+            effects: effects.dependencies, setupGuideCandidate: SetupGuidePresentation.Candidate.fromLaunchArguments(
+                defaults.volatileDomain(forName: domain)
+            )
+        )
+        XCTAssertEqual(controller.guidePane.model?.folderCard,
+                       .candidate(.init(path: "/launch-candidate", repositoryCount: 3)))
+        XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.folder.use"))
+        XCTAssertEqual(Settings.baseDirectory, "")
+    }
+
     func testGuideFolderCandidateUsesTheSharedSaveAndOpensChromeOnce() throws {
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }

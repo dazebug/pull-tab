@@ -4,6 +4,27 @@ import XCTest
 @testable import App
 
 final class SetupGuidePresentationTests: XCTestCase {
+    func testInstallerCandidateRequiresCanonicalPathAndPositiveInteger() {
+        typealias Candidate = SetupGuidePresentation.Candidate
+        let path = "setupFolderCandidate"
+        let count = "setupFolderRepositoryCount"
+        let rejected: [[String: Any]] = [
+            [:], [path: "/repos"], [count: "2"], [path: "repos", count: "2"],
+            [path: "~/Codes", count: "2"], [path: "/some repos", count: "2"],
+            [path: "/저장소", count: "2"], [path: "/repos/", count: "2"],
+            [path: "/repos", count: "0"], [path: "/repos", count: "-1"],
+            [path: "/repos", count: "two"], [path: "/repos", count: true],
+            [path: "/repos", count: 2.5], [path: "", count: "2"]
+        ]
+        for arguments in rejected {
+            XCTAssertNil(Candidate.fromLaunchArguments(arguments), "\(arguments)")
+        }
+        XCTAssertEqual(Candidate.fromLaunchArguments([path: "/repos", count: "2"]),
+                       Candidate(path: "/repos", repositoryCount: 2))
+        XCTAssertEqual(Candidate.fromLaunchArguments([path: "/repos", count: 1]),
+                       Candidate(path: "/repos", repositoryCount: 1))
+    }
+
     func testGuideUsesCurrentFacts() {
         let time = Date(timeIntervalSince1970: 10)
         let terminal = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)

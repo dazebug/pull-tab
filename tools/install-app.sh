@@ -16,7 +16,7 @@ find_running_apps() {
 }
 
 open_app() {
-    open "$1"
+    open "$@"
 }
 
 wait_for_app_exit() {
@@ -119,10 +119,35 @@ finish_app_install() {
     fi
 }
 
+setup_folder_candidate() (
+    local checkout parent physical_home child count=0
+    checkout=$(cd -P -- "$1" >/dev/null 2>&1 && pwd -P && printf .) || return 1
+    checkout=${checkout%$'\n.'}
+    parent=${checkout%/*}
+    [ -n "$parent" ] && [[ "$parent" != *$'\n'* ]] || return 1
+    physical_home=$(cd -P -- "${HOME:-/}" >/dev/null 2>&1 && pwd -P && printf .) || return 1
+    physical_home=${physical_home%$'\n.'}
+    [ "$parent" != "$physical_home" ] || return 1
+    [ "$(git -C "$parent" rev-parse --is-inside-work-tree 2>/dev/null || true)" != true ] || return 1
+
+    shopt -s nullglob dotglob
+    for child in "$parent"/*; do
+        if [ -d "$child" ] && [ -r "$child" ] && [ -x "$child" ] && [ -d "$child/.git" ]; then
+            count=$((count + 1))
+        fi
+    done
+    [ "$count" -ge 2 ] || return 1
+    printf '%s\n%s\n' "$count" "$parent"
+)
+
 launch_installed_app() {
-    local attempt
+    local attempt proposal
+    local arguments=("$INSTALL_DIR/$APP_NAME")
+    if proposal=$(setup_folder_candidate "$SCRIPT_DIR"); then
+        arguments+=(--args -setupFolderCandidate "${proposal#*$'\n'}" -setupFolderRepositoryCount "${proposal%%$'\n'*}")
+    fi
     for attempt in 1 2 3; do
-        if open_app "$INSTALL_DIR/$APP_NAME" >/dev/null 2>&1; then return 0; fi
+        if open_app "${arguments[@]}" >/dev/null 2>&1; then return 0; fi
         if [ "$attempt" -lt 3 ]; then sleep 0.2; fi
     done
     echo "Installation complete. Open Pull Tab manually from $INSTALL_DIR." >&2

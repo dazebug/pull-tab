@@ -465,7 +465,8 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         extensionFolderStatusProvider: (() -> SetupWindowExtensionFolderStatus)? = nil,
         effects: SetupWindowControllerEffects = .live,
         workDrain: WorkDrain = .app,
-        loginShellPathProvider: @escaping () -> String = Core.loginShellPath
+        loginShellPathProvider: @escaping () -> String = Core.loginShellPath,
+        setupGuideCandidate: SetupGuidePresentation.Candidate? = nil
     ) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: SetupWindowGeometry.windowWidth, height: 620),
@@ -480,6 +481,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         self.init(window: window)
+        self.setupGuideCandidate = setupGuideCandidate
         self.slackHotKey = slackHotKey
         self.slackLoginItem = loginItem
         self.manifestStatusProvider = manifestStatusProvider

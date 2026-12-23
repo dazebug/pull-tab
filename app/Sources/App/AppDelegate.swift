@@ -159,11 +159,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
         let created: Bool
         if setupWindow == nil {
+            let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
             let controller = SetupWindowController(
                 slackHotKey: slackThreadHotKey,
                 loginItem: loginItem,
                 openingBlocker: claudeBlocker,
-                slackRequestFailure: slackRequestFailure
+                slackRequestFailure: slackRequestFailure,
+                setupGuideCandidate: SetupGuidePresentation.Candidate.fromLaunchArguments(arguments)
             )
             // Closing the window hides it from the Dock and ⌘Tab again — back to the invisible background
             controller.onClose = { NSApp.setActivationPolicy(.accessory) }

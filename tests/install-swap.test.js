@@ -195,3 +195,94 @@ test('a stale installation lock is recovered and removed', () => {
   assert.equal(result.current, 'new');
   assert.equal(result.lock, undefined);
 });
+
+function runCandidateFixture(script, root, ...args) {
+  const result = spawnSync('/bin/bash', ['-c', `
+set -euo pipefail
+source "$1"
+shift
+${script}
+`, 'fixture', helper, root, ...args], { encoding: 'utf8' });
+  assert.ifError(result.error);
+  return result;
+}
+
+test('installer suggests a physical parent with at least two direct repository directories', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-candidate-')));
+  const parent = path.join(root, 'repos');
+  const checkout = path.join(parent, 'Pull Tab');
+  const link = path.join(root, 'alias');
+  const unreadable = path.join(parent, 'unreadable');
+  const mkdir = (dir) => fs.mkdirSync(dir, { recursive: true });
+  try {
+    mkdir(path.join(checkout, '.git'));
+    mkdir(path.join(parent, '한글', '.git'));
+    mkdir(path.join(parent, '-leading', '.git'));
+    mkdir(path.join(parent, 'ordinary', 'nested', '.git'));
+    mkdir(path.join(parent, 'worktree'));
+    mkdir(path.join(parent, 'submodule'));
+    fs.writeFileSync(path.join(parent, 'submodule', '.git'), 'gitdir: ../Pull Tab/.git/modules/submodule\n');
+    fs.writeFileSync(path.join(parent, 'worktree', '.git'), 'gitdir: ../Pull Tab/.git/worktrees/worktree\n');
+    mkdir(path.join(unreadable, '.git'));
+    fs.chmodSync(unreadable, 0o000);
+    fs.symlinkSync(checkout, link, 'dir');
+
+    const probe = 'HOME="$1"; setup_folder_candidate "$2"';
+    const proposed = runCandidateFixture(probe, root, link);
+    assert.equal(proposed.status, 0, proposed.stderr);
+    assert.equal(proposed.stdout, `${process.getuid() === 0 ? 4 : 3}\n${parent}\n`);
+    assert.equal(runCandidateFixture(probe, parent, link).status, 1);
+    assert.equal(runCandidateFixture(probe, root, '/private').status, 1);
+
+    const git = spawnSync('git', ['init', '-q', root], { encoding: 'utf8' });
+    assert.equal(git.status, 0, git.stderr);
+    assert.equal(runCandidateFixture(probe, os.homedir(), link).status, 1);
+
+    const single = path.join(root, 'single');
+    const only = path.join(single, 'checkout');
+    mkdir(path.join(only, '.git'));
+    // Remove the ancestor work tree from this probe without touching the fixture.
+    const one = runCandidateFixture('git() { return 1; }; setup_folder_candidate "$2"', root, only);
+    assert.equal(one.status, 1);
+  } finally {
+    if (fs.existsSync(unreadable)) fs.chmodSync(unreadable, 0o700);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('installer retries with identical candidate arguments and omits absent arguments', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'install-candidate-')));
+  try {
+    const parent = path.join(root, 'repos with spaces');
+    const checkout = path.join(parent, 'Pull Tab');
+    fs.mkdirSync(path.join(checkout, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(parent, 'second', '.git'), { recursive: true });
+    const script = `
+HOME="$1"
+SCRIPT_DIR="$2"
+INSTALL_DIR="$1/apps"
+APP_NAME="Pull Tab.app"
+attempts=0
+sleep() { :; }
+open_app() {
+    printf '%s\\0' "$@" >> "$1.log"
+    attempts=$((attempts + 1))
+    [ "$attempts" -eq 3 ]
+}
+mkdir -p "$INSTALL_DIR"
+launch_installed_app
+`;
+    const log = path.join(root, 'apps', 'Pull Tab.app.log');
+    const app = log.slice(0, -4);
+    const proposed = runCandidateFixture(script, root, checkout);
+    assert.equal(proposed.status, 0, proposed.stderr);
+    const argv = [app, '--args', '-setupFolderCandidate', parent, '-setupFolderRepositoryCount', '2'];
+    assert.deepEqual(fs.readFileSync(log, 'utf8').split('\0').slice(0, -1), [...argv, ...argv, ...argv]);
+    fs.unlinkSync(log);
+    const absent = runCandidateFixture(script, root, path.join(root, 'missing'));
+    assert.equal(absent.status, 0, absent.stderr);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').split('\0').slice(0, -1), [app, app, app]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

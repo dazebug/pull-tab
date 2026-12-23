@@ -1,4 +1,5 @@
 import Core
+import CoreFoundation
 import Foundation
 
 enum SetupGuideStep: CaseIterable, Equatable {
@@ -23,6 +24,22 @@ struct SetupGuidePresentation: Equatable {
     struct Candidate: Equatable {
         let path: String
         let repositoryCount: Int
+
+        static func fromLaunchArguments(_ arguments: [String: Any]) -> Self? {
+            guard let path = arguments["setupFolderCandidate"] as? String,
+                  let normalized = try? normalizedBaseDirectory(path), normalized == path else { return nil }
+            let count: Int?
+            switch arguments["setupFolderRepositoryCount"] {
+            case let text as String:
+                count = Int(text)
+            case let number as NSNumber where CFGetTypeID(number) != CFBooleanGetTypeID():
+                count = Int(number.stringValue)
+            default:
+                count = nil
+            }
+            guard let count, count >= 1 else { return nil }
+            return Self(path: path, repositoryCount: count)
+        }
     }
 
     enum FolderCard: Equatable {
