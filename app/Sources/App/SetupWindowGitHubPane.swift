@@ -88,7 +88,7 @@ final class SetupWindowGitHubPane: NSView {
         self.selectors = selectors
         currentGitHubPreview = state.presentation.previews.github
         baseDirectoryField = NSTextField(string: "")
-        chooseBaseDirectoryButton = NSButton(title: "", target: nil, action: nil)
+        chooseBaseDirectoryButton = SetupPrimaryButton(title: "", target: nil, action: nil)
         arrangementSegment = NSSegmentedControl(
             labels: ["", "", ""], trackingMode: .selectOne, target: nil, action: nil
         )

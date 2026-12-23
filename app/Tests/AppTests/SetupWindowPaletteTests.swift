@@ -37,14 +37,16 @@ final class SetupWindowPaletteTests: XCTestCase {
         button.setPrimary(true)
         let cell = try XCTUnwrap(button.cell as? NSButtonCell)
         let pixels = try raster(size: 40) { cell.drawBezel(withFrame: $0, in: view) }
-        func alpha(x: Int, y: Int) -> UInt8 {
-            let scale = 3
-            return pixels[((y * scale) * (40 * scale) + x * scale) * 4 + 3]
+        let expected = try raster(size: 40) { _ in
+            Theme.accent.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 7, y: 5, width: 26, height: 28),
+                         xRadius: 6, yRadius: 6).fill()
         }
-        XCTAssertGreaterThan(alpha(x: 20, y: 20), 0)
-        for (x, y) in [(4, 20), (35, 20), (20, 4), (20, 35)] {
-            XCTAssertEqual(alpha(x: x, y: y), 0, "Paint outside the alignment rectangle at \(x), \(y)")
+        func paintedRows(_ raster: Data) -> [Int] {
+            (0..<120).filter { raster[($0 * 120 + 60) * 4 + 3] > 0 }
         }
+        XCTAssertEqual(pixels, expected,
+                       "Center-column pixel rows: \(paintedRows(pixels).first ?? -1)…\(paintedRows(pixels).last ?? -1), expected \(paintedRows(expected).first ?? -1)…\(paintedRows(expected).last ?? -1)")
     }
 
     func testSegmentMarkTracksProgrammaticSelection() {
@@ -171,7 +173,9 @@ final class SetupWindowPaletteTests: XCTestCase {
 }
 
 private final class InsetAlignmentView: NSView {
-    override func alignmentRect(forFrame frame: NSRect) -> NSRect {
-        frame.insetBy(dx: 8, dy: 8)
+    override var isFlipped: Bool { true }
+
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 5, left: 7, bottom: 7, right: 7)
     }
 }

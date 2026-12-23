@@ -101,6 +101,24 @@ func styleSetupSegments(_ control: NSSegmentedControl) {
 private final class SetupPrimaryButtonCell: NSButtonCell {
     var isPrimary = false
 
+    private func bezelRect(for bounds: NSRect, in view: NSView) -> NSRect {
+        // alignmentRect(forFrame:) uses the superview's orientation, which can swap the vertical insets.
+        let insets = view.alignmentRectInsets
+        return NSRect(
+            x: bounds.minX + insets.left,
+            y: bounds.minY + (view.isFlipped ? insets.top : insets.bottom),
+            width: bounds.width - insets.left - insets.right,
+            height: bounds.height - insets.top - insets.bottom
+        )
+    }
+
+    override func titleRect(forBounds bounds: NSRect) -> NSRect {
+        var title = super.titleRect(forBounds: bounds)
+        guard let controlView else { return title }
+        title.origin.y = bezelRect(for: bounds, in: controlView).midY - title.height / 2
+        return title
+    }
+
     override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
         guard isPrimary, isEnabled else {
             super.drawBezel(withFrame: frame, in: controlView)
@@ -110,7 +128,7 @@ private final class SetupPrimaryButtonCell: NSButtonCell {
             ? Theme.accent.blended(withFraction: 0.1, of: .black) ?? Theme.accent
             : Theme.accent
         fill.setFill()
-        let bezel = controlView.alignmentRect(forFrame: controlView.bounds)
+        let bezel = bezelRect(for: controlView.bounds, in: controlView)
         NSBezierPath(roundedRect: bezel, xRadius: 6, yRadius: 6).fill()
     }
 

@@ -95,6 +95,70 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item))
     }
 
+    func testBorderedPushButtonTitlesCenterInCompactBezels() throws {
+        func checkButtons(in root: NSView, context: String) throws {
+            let compactSetter = NSSelectorFromString("setPrefersCompactControlSizeMetrics:")
+            var buttons: [NSButton] = []
+            func collect(_ view: NSView) {
+                if view.responds(to: compactSetter) {
+                    view.setValue(true, forKey: "prefersCompactControlSizeMetrics")
+                }
+                if let button = view as? NSButton, button.isBordered,
+                   !(button is NSPopUpButton) {
+                    buttons.append(button)
+                }
+                view.subviews.forEach(collect)
+            }
+            collect(root)
+            XCTAssertFalse(buttons.isEmpty, context)
+            for button in buttons {
+                let cell = try XCTUnwrap(button.cell as? NSButtonCell)
+                let insets = button.alignmentRectInsets
+                let name = "\(context)/\(button.title)"
+                XCTAssertNotEqual(insets.top, insets.bottom, name)
+                let bounds = NSRect(origin: .zero, size: button.fittingSize)
+                let minYInset = button.isFlipped ? insets.top : insets.bottom
+                let bezelMidY = bounds.minY + minYInset + (bounds.height - insets.top - insets.bottom) / 2
+                XCTAssertEqual(cell.titleRect(forBounds: bounds).midY, bezelMidY, accuracy: 0.001, name)
+            }
+        }
+
+        let controller = makeController(.cmux, manifest: .notRegistered)
+        let window = try XCTUnwrap(controller.window)
+        for pane in ["general", "github", "slack"] {
+            try select(pane, in: window)
+            try checkButtons(in: controller.rootStack, context: pane)
+        }
+        let popover = try XCTUnwrap(controller.generalPane.generalHelpPopover.contentViewController)
+        try checkButtons(in: popover.view, context: "general help")
+
+        for step in SetupGuideStep.allCases {
+            let restore = SetupWindowTestSupport.seedGuide(step)
+            defer { restore() }
+            let effects = SetupWindowControllerEffectsStub()
+            let guideController = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
+                slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
+                manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
+                effects: effects.dependencies
+            ))
+            _ = try XCTUnwrap(guideController.window)
+            XCTAssertEqual(guideController.guidePane.model?.expanded, step)
+            let guide = try XCTUnwrap(guideController.guidePane)
+            try checkButtons(in: guide, context: "guide/\(step)")
+            if step == .folder {
+                guideController.setupGuideCandidate = .init(path: "/repos", repositoryCount: 1)
+                try checkButtons(in: guide, context: "guide/folder candidate")
+            }
+            if step == .chrome {
+                let open = try XCTUnwrap(guide.primaryAction)
+                XCTAssertTrue(NSApp.sendAction(try XCTUnwrap(open.action), to: open.target, from: open))
+                XCTAssertEqual(effects.openedInChrome.count, 1)
+                XCTAssertEqual(guide.model?.chromeCard, .opened)
+                try checkButtons(in: guide, context: "guide/chrome opened")
+            }
+        }
+    }
+
     func testLongGitHubWorkspaceCaptionWrapsAndFieldsFitAcrossLocales() throws {
         let defaults = UserDefaults.standard
         let keys = [CmuxPlacementStorageKey.identityMode, CmuxPlacementStorageKey.fixedName,
