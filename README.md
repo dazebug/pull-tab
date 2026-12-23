@@ -62,7 +62,7 @@ The settings window opens on General with the **First-time setup** guide: four s
 1. **Terminal** — Pull Tab starts with one of the [supported terminals](#supported-terminals) installed on this Mac. Press [Change] to use another.
 2. **Repository folder** — The folder that holds your clones. If Pull Tab suggests one, press [Use this folder]; otherwise press [Choose folder…]. Commands look there for a repository zoxide doesn't know and clone a missing one into it with `gh`. If zoxide has already recorded folders, this step is done.
 3. **Add the extension to Chrome** — Choosing the folder in step 2 copies the path of the extension folder and opens `chrome://extensions`. If the page did not open, press [Open the Extensions page]. In Chrome, turn on **Developer mode**, click **Load unpacked**, then press **⇧⌘G → ⌘V → Return → Select**. Leave Developer mode on — from Chrome 133, turning it off disables unpacked extensions.
-4. **Press the button on GitHub** — Open a repository's page and press **Terminal** next to its name ([Press your first button](#3-press-your-first-button)). The guide closes when the command has run.
+4. **Press the button on GitHub** — Open a repository's page and press **Terminal** next to its name ([Press your first button](#3-press-your-first-button)). The guide closes when the command has opened in your terminal. Whether the command worked shows there.
 
 After the guide, the three toolbar panes hold the settings:
 
@@ -73,7 +73,7 @@ After the guide, the three toolbar panes hold the settings:
 <details>
 <summary>More on the settings window</summary>
 
-- **First-time setup** — Native Host registration is checked and repaired when the app starts. Step 3 ends when the extension contacts the app, and step 4 when a command from GitHub has run, because a loaded extension does not show that a button works. The orange can only opens the button editor. [Close guide] ends the guide; [Show setup guide again] in Help brings it back, and it then waits for a new contact and a new command.
+- **First-time setup** — Native Host registration is checked and repaired when the app starts. Step 3 ends when the extension contacts the app, and step 4 when a command from GitHub has opened in the terminal, because a loaded extension does not show that a button works. The orange can only opens the button editor. [Close guide] ends the guide; [Show setup guide again] in Help brings it back, and it then waits for a new contact and a new command. A guide opened this way also ends when you close the window.
 - **Help** at the bottom of General shows the version, last extension request, Native Host, app socket, selected terminal and login-shell tool results. For cmux, use [Copy cmux settings and open the file] or [Check cmux status again]. Rex reports one of these states: **Rex not installed**, **Rex unavailable**, **Remote Control required for foreground tabs**, **Reachable**.
 - **Permissions and problems** — iTerm2 automation, cmux socket access and Warp Accessibility requirements appear as problem blocks when they need attention. The cmux status does not treat access denial as “not running.” Automation is recommended for cmux socket control; password and allowAll modes also permit it.
 - **Warp claude input** — Accessibility is needed only for buttons that schedule typed claude input. The four shipped presets that schedule claude input all use that route. Delivery can continue only while the Warp tab is visible; without the permission, the app refuses the button before opening a tab.

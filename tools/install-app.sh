@@ -132,7 +132,7 @@ setup_folder_candidate() (
 
     shopt -s nullglob dotglob
     for child in "$parent"/*; do
-        if [ -d "$child" ] && [ -r "$child" ] && [ -x "$child" ] && [ -d "$child/.git" ]; then
+        if [ ! -L "$child" ] && [ -d "$child" ] && [ -r "$child" ] && [ -x "$child" ] && [ -d "$child/.git" ]; then
             count=$((count + 1))
         fi
     done

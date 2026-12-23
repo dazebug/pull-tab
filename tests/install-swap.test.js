@@ -241,6 +241,7 @@ test('installer suggests a physical parent with at least two direct repository d
     const single = path.join(root, 'single');
     const only = path.join(single, 'checkout');
     mkdir(path.join(only, '.git'));
+    fs.symlinkSync(only, path.join(single, 'alias'), 'dir');
     // Remove the ancestor work tree from this probe without touching the fixture.
     const one = runCandidateFixture('git() { return 1; }; setup_folder_candidate "$2"', root, only);
     assert.equal(one.status, 1);
