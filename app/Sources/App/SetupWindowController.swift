@@ -1353,7 +1353,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
-        return SetupGuidePresentation(
+        SetupGuidePresentation(
             snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
