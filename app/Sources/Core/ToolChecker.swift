@@ -36,7 +36,7 @@ public func loginShellPath() -> String {
 /// Why `TC_EXE` is asked of a **child `/bin/sh`** (measured):
 ///  - In the login shell, `command -v` returns just the name when a function or alias shadows it. But if that is a **wrapper around a real file**, `command claude` runs that file — a case where merging is fine. A child shell, which reads no rc, answers with the file itself.
 ///  - Why `[ -x ]` is needed: bash's and dash's `command -v` return an absolute path even for a file **without the executable bit** (zsh and /bin/sh do not). Going by the shape of the path alone, the merge would fail afterwards.
-///  - Why it is asked from `cd /`: if PATH holds a **relative** entry, the resolution depends on the cwd. The pane's cwd (after the command has `cd`ed) is unknowable, so if it does not resolve from `/` we do not merge.
+///  - Why it is asked from `cd /`: if PATH holds a **relative** entry, the resolution depends on the cwd. The pane's cwd (after the command has `cd`ed) is unknowable, so if it does not resolve from `/` we do not merge. The child shell changes directory because doing so in the login shell invokes user directory hooks, including zoxide's hook that records visits.
 public func toolCheckScript(_ tools: [String]) -> String {
     // A relative `PATH` entry (or an empty one, which means the working directory) resolves
     // against a cwd we cannot know — the pane's, after the command has `cd`ed. One of those and
@@ -81,7 +81,7 @@ public func toolCheckScript(_ tools: [String]) -> String {
     let checks = tools.flatMap { tool in
         [
             "TC_PATH=$(command -v \(tool) 2>/dev/null) && echo TC_OK:\(tool)",
-            "TC_EXE_PATH=$(cd / && /bin/sh -c 'command -v \(tool)' 2>/dev/null)",
+            "TC_EXE_PATH=$(/bin/sh -c 'cd / && command -v \(tool)' 2>/dev/null)",
             "case \"$TC_EXE_PATH\" in /*) [ -z \"$TC_REL\" ] && [ -x \"$TC_EXE_PATH\" ]"
                 + " && echo TC_EXE:\(tool) ;; esac",
         ]

@@ -3503,6 +3503,9 @@ final class ToolCheckTests: XCTestCase {
         for rc in [".bash_profile", ".zshenv"] {
             try "export PATH='\(path)'".write(to: home.appendingPathComponent(rc), atomically: true, encoding: .utf8)
         }
+        let hookLog = home.appendingPathComponent("chpwd.log")
+        try "chpwd() { printf '%s\\n' \"$PWD\" >> '\(hookLog.path)'; }"
+            .write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
         for (script, expected) in [
             (nil, false), ("printf '/repo\\n'", true), ("exit 0", false),
             ("echo /repo; exit 1", false), ("echo /repo >&2", false)
@@ -3519,6 +3522,7 @@ final class ToolCheckTests: XCTestCase {
                 XCTAssertEqual(result.zoxideHasHistory, expected, "\(shell): \(script ?? "missing")")
             }
         }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: hookLog.path), "Tool checking must not call chpwd")
     }
 
     func testScriptAsksEachToolAndMarksCompletion() {
