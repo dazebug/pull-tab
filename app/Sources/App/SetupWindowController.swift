@@ -313,6 +313,17 @@ private struct SetupWindowEnvironment {
     let presentation: SetupWindowPresentation
 }
 
+func makeSetupFolderPanel(message: String?, allowsCreation: Bool) -> NSOpenPanel {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = allowsCreation
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.prompt = localized("app.panel.choosePrompt")
+    if let message { panel.message = message }
+    return panel
+}
+
 struct SetupWindowControllerEffects {
     let writeClipboard: (String) -> Bool
     let fileExists: (URL) -> Bool
@@ -323,14 +334,8 @@ struct SetupWindowControllerEffects {
     let terminate: () -> Void
     let installExtensionCopyIfNeeded: () throws -> Void
     let openInChrome: (String, @escaping (Bool) -> Void) -> Void
-    var chooseFolder: (NSWindow?, String?, @escaping (String) -> Void) -> Void = { window, message, completion in
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = localized("app.panel.choosePrompt")
-        if let message { panel.message = message }
+    var chooseFolder: (NSWindow?, String?, Bool, @escaping (String) -> Void) -> Void = { window, message, allowsCreation, completion in
+        let panel = makeSetupFolderPanel(message: message, allowsCreation: allowsCreation)
         let finish: (NSApplication.ModalResponse) -> Void = { response in
             if response == .OK, let url = panel.url { completion(url.path) }
         }
@@ -1380,33 +1385,42 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         }
     }
 
-    @objc private func installInChrome() { prepareAndOpenChrome(reopenGuide: true) }
+    @objc private func installInChrome() {
+        guard prepareExtensionFolder() else { return }
+        Settings.setupGuideWithoutFolder = true
+        Settings.setupGuideReopenedAt = Date()
+        guideChromeOpened = false
+        guidePane.clearFeedback()
+        selectPane(.general)
+        openExtensionsWithCopiedPath()
+    }
 
-    @objc private func openGuideChrome() { prepareAndOpenChrome(reopenGuide: false) }
+    @objc private func openGuideChrome() {
+        guard prepareExtensionFolder() else { return }
+        openExtensionsWithCopiedPath()
+    }
 
-    private func prepareAndOpenChrome(reopenGuide: Bool) {
-        let url = "chrome://extensions"
-        do { try effects.installExtensionCopyIfNeeded() }
-        catch {
+    private func prepareExtensionFolder() -> Bool {
+        do {
+            try effects.installExtensionCopyIfNeeded()
+            return true
+        } catch {
             showError(localized("app.alert.extensionFolderFailed"), error)
-            return
+            return false
         }
-        let reportFailure = chromeFailure(for: .chrome, onlyWhenVisible: reopenGuide)
+    }
+
+    private func openExtensionsWithCopiedPath() {
+        let reportFailure = chromeFailure(for: .chrome)
         guard effects.writeClipboard(Installer.extensionDirectory) else {
             reportFailure()
             return
         }
-        openChrome(url) { [weak self] opened in
+        openChrome("chrome://extensions") { [weak self] opened in
             guard opened else { reportFailure(); return }
             guard let self, !self.windowHasClosed else { return }
             self.guidePane.clearFeedback()
             self.guideChromeOpened = true
-            if reopenGuide {
-                Settings.setupGuideWithoutFolder = true
-                Settings.setupGuideReopenedAt = Date()
-                self.selectPane(.general)
-                return
-            }
             self.refresh()
         }
     }
@@ -1430,13 +1444,11 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
 
     @objc private func openOptionsPage() { openChromeWithAudibleFailure(Installer.optionsPageURL) }
 
-    private func chromeFailure(for step: SetupGuideStep, onlyWhenVisible: Bool = false) -> () -> Void {
+    private func chromeFailure(for step: SetupGuideStep) -> () -> Void {
         { [weak self, beep = effects.beep] in
             guard let self, !self.windowHasClosed else { beep(); return }
-            if !onlyWhenVisible || (!self.guidePane.isHidden && self.guidePane.model?.expanded == step) {
-                self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: step)
-                self.refresh()
-            }
+            self.guidePane.setFeedback(localized("app.setup.guide.chrome.openFailed"), for: step)
+            self.refresh()
             if self.guidePane.isHidden || self.guidePane.model?.expanded != step { beep() }
         }
     }
@@ -1475,7 +1487,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     @objc private func changeGuideFolder() { chooseGuideDirectory(opensChrome: false) }
 
     private func chooseGuideDirectory(opensChrome: Bool) {
-        effects.chooseFolder(window, guideFolderHelp) { [weak self] path in
+        effects.chooseFolder(window, guideFolderHelp, true) { [weak self] path in
             self?.saveGuideFolder(path, opensChrome: opensChrome)
         }
     }
@@ -1534,7 +1546,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func chooseDirectory(_ completion: @escaping (String) -> Void) {
-        effects.chooseFolder(window, nil, completion)
+        effects.chooseFolder(window, nil, false, completion)
     }
 
     @objc private func placementArrangementChanged(_ sender: NSSegmentedControl) {
