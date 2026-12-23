@@ -125,7 +125,7 @@ The folder suggestion comes from the installer. It looks at the folder Pull Tab 
 
 The extension is added by dragging its folder out of the window. The other way, **Load unpacked**, needs the path in a file picker, so [Copy the folder path instead] copies it and then shows those steps. The app writes the path to the clipboard only then. It used to do so each time it opened the Extensions page, and whatever the person had copied was gone. The drag offers a copy and nothing else, so dropping the folder in Finder leaves the app's own folder where it is.
 
-The last step needs a repository page on which the first command finds a folder. If the chosen folder contains `pull-tab/.git`, the button opens `dazebug/pull-tab`. Otherwise it opens GitHub. The app checks for that path each time it draws the step and reads nothing inside it.
+The last step needs a repository page on which the first command finds a folder. If the chosen folder contains `pull-tab/.git`, the button opens `dazebug/pull-tab`. Otherwise it opens GitHub. The app checks for that path only while this step is open, each time it draws it. Even that check can make macOS download a folder whose contents iCloud keeps elsewhere, and the window waits for it.
 
 The step names the default button. Chrome's sync brings saved buttons along, so on a second Mac the button of that name may run something else or be missing. The app does not try to find out: the buttons live in Chrome, change with every Save and differ between profiles. It tells people who changed their buttons to press the can in front of them first. The can opens the editor in the Chrome profile that will run the command.
 

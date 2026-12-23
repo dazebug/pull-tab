@@ -265,7 +265,9 @@
 "app.setup.guide.chrome.openFailed" = "Could not open Chrome. Check that Google Chrome is installed.";
 "app.setup.guide.chrome.received" = "Request received from the extension";
 "app.setup.guide.github.title" = "Press the button on GitHub";
-"app.setup.guide.github.changed" = "If you have changed your buttons, press the orange can in front of them first to see what they run.";
+"app.setup.guide.github.changed" = "If you have changed your buttons, press %@ in front of them first to see what they run.";
+"app.setup.guide.github.can" = "the orange can";
+"app.setup.guide.github.canName" = "Edit repository buttons";
 "app.setup.guide.github.press" = "Open a repository page, then press [Terminal] next to its name.";
 "app.setup.guide.github.iterm" = "The first time, macOS asks whether to allow control of iTerm2. Press Allow and the tab opens.";
 "app.setup.guide.github.openRepository" = "Open %@ on GitHub";

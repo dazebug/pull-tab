@@ -494,6 +494,13 @@ final class SetupWindowLayoutTests: XCTestCase {
                     }
                     XCTAssertNil(controller.guidePane.primaryAction, tag)
                 case .github:
+                    let can = localized("app.setup.guide.github.can")
+                    let canName = localized("app.setup.guide.github.canName")
+                    let advice = try XCTUnwrap(fields.first {
+                        $0.stringValue == localized("app.setup.guide.github.changed", can)
+                    }, tag)
+                    XCTAssertTrue(advice.stringValue.contains(can), tag)
+                    XCTAssertTrue(advice.accessibilityValue()?.contains(canName) == true, tag)
                     XCTAssertTrue(texts.contains { $0.hasPrefix(localized("app.setup.guide.github.press")) &&
                         $0.hasSuffix(localized("app.setup.guide.github.iterm")) }, tag)
                     XCTAssertEqual(controller.guidePane.primaryAction?.title, localized("app.setup.guide.github.open"), tag)

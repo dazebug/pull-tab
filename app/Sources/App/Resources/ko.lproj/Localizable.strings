@@ -257,7 +257,9 @@
 "app.setup.guide.chrome.openFailed" = "Chrome을 열지 못했습니다. Google Chrome이 설치되어 있는지 확인하세요.";
 "app.setup.guide.chrome.received" = "확장에서 요청을 받았습니다";
 "app.setup.guide.github.title" = "GitHub에서 버튼 누르기";
-"app.setup.guide.github.changed" = "버튼을 바꿔 쓰고 있다면, 먼저 버튼 앞의 주황색 캔을 눌러 무엇을 실행하는지 확인하세요.";
+"app.setup.guide.github.changed" = "버튼을 바꿔 쓰고 있다면, 먼저 버튼 앞의 %@을 눌러 무엇을 실행하는지 확인하세요.";
+"app.setup.guide.github.can" = "주황색 캔";
+"app.setup.guide.github.canName" = "저장소 버튼 편집";
 "app.setup.guide.github.press" = "저장소 페이지를 열고, 저장소 이름 옆의 [터미널]을 누르세요.";
 "app.setup.guide.github.iterm" = "처음 한 번은 macOS가 iTerm2를 제어해도 되는지 묻습니다. [허용]을 누르면 그대로 열립니다.";
 "app.setup.guide.github.openRepository" = "GitHub에서 %@ 열기";

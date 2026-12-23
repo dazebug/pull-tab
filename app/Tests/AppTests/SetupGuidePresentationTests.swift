@@ -4,6 +4,32 @@ import XCTest
 @testable import App
 
 final class SetupGuidePresentationTests: XCTestCase {
+    func testOnlyOpenGitHubStepChecksTheChosenFolderForPullTab() {
+        let folder = SetupWindowBaseDirectoryStatus.normalized("/repos", directoryExists: true)
+        let installed = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)
+        let contact = Date()
+        let cases: [(SetupGuideStep?, Bool, SetupWindowPane, Bool, Date?, SetupWindowBaseDirectoryStatus)] = [
+            (.terminal, false, .general, false, contact, folder),
+            (.chrome, true, .general, false, nil, folder),
+            (nil, true, .general, true, contact, folder),
+            (nil, true, .github, false, contact, folder),
+            (.github, true, .general, false, contact, folder),
+            (.github, true, .general, false, contact, .unconfigured),
+        ]
+        for (step, terminal, pane, finished, contact, directory) in cases {
+            var queried: [String] = []
+            let model = SetupGuidePresentation(
+                snapshot: .init(terminalInstallations: terminal ? [installed] : [], baseDirectory: directory),
+                pane: pane, withoutFolder: directory.isConfigured == false, contact: contact, finished: finished,
+                containsOwnRepository: { queried.append($0); return true }
+            )
+            let expected = step == .github && directory.isConfigured
+            XCTAssertEqual(model.expanded, step)
+            XCTAssertEqual(queried, expected ? ["/repos"] : [], "\(String(describing: step)), \(pane)")
+            XCTAssertEqual(model.opensOwnRepository, expected)
+        }
+    }
+
     func testInstallerCandidateRequiresCanonicalPathAndPositiveInteger() {
         typealias Candidate = SetupGuidePresentation.Candidate
         let path = "setupFolderCandidate"

@@ -235,10 +235,11 @@ final class SetupGuidePane: NSStackView {
         _ body: NSStackView, step: SetupGuideStep,
         model: SetupGuidePresentation, terminalMenu: NSPopUpButton, help: String
     ) {
-        func label(_ text: String, color: NSColor = Theme.dim, size: CGFloat = 13) {
+        func label(_ text: String, color: NSColor = Theme.dim, size: CGFloat = 13, accessibilityValue: String? = nil) {
             let field = makeSetupWindowWrappingLabel(text)
             field.font = Theme.ui(size)
             field.textColor = color
+            if let accessibilityValue { field.setAccessibilityValue(accessibilityValue) }
             body.addArrangedSubview(field)
             field.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
@@ -336,7 +337,9 @@ final class SetupGuidePane: NSStackView {
                 ? localized("app.setup.guide.github.openRepository", SetupGuidePresentation.ownRepository)
                 : localized("app.setup.guide.github.open")
             actions(title, .openGitHub)
-            label(localized("app.setup.guide.github.changed"), color: Theme.faint, size: 12)
+            label(localized("app.setup.guide.github.changed", localized("app.setup.guide.github.can")),
+                  color: Theme.faint, size: 12,
+                  accessibilityValue: localized("app.setup.guide.github.changed", localized("app.setup.guide.github.canName")))
             label(localized("app.setup.guide.github.signIn"), color: Theme.faint, size: 12)
         }
     }

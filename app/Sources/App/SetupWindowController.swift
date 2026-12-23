@@ -229,6 +229,17 @@ final class FittedContentStackView: NSStackView {
 
 /// The frame is wider than its alignment rect, so wrapping uses the alignment width.
 final class SetupWindowWrappingLabel: NSTextField {
+    private var spokenValue: String?
+
+    override func setAccessibilityValue(_ accessibilityValue: Any?) {
+        spokenValue = accessibilityValue as? String
+        super.setAccessibilityValue(accessibilityValue)
+    }
+
+    override func accessibilityValue() -> String? {
+        spokenValue ?? super.accessibilityValue()
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configureWrapping()
@@ -1324,18 +1335,12 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
     }
 
     private func setupGuide(_ snapshot: SetupWindowSnapshot) -> SetupGuidePresentation {
-        let opensOwnRepository: Bool
-        if case .normalized(let path, directoryExists: true) = snapshot.baseDirectory {
-            opensOwnRepository = FileManager.default.fileExists(atPath: path + "/pull-tab/.git")
-        } else {
-            opensOwnRepository = false
-        }
         return SetupGuidePresentation(
             snapshot: snapshot, pane: selectedPane, withoutFolder: Settings.setupGuideWithoutFolder,
             contact: Settings.extensionVersionEvidence?.observedAt,
             finished: Settings.setupGuideFinished, reopenedAt: Settings.setupGuideReopenedAt,
             chromeOpened: guideChromeOpened, candidate: setupGuideCandidate,
-            opensOwnRepository: opensOwnRepository
+            containsOwnRepository: { FileManager.default.fileExists(atPath: $0 + "/pull-tab/.git") }
         )
     }
 

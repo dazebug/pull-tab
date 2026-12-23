@@ -258,7 +258,9 @@
 "app.setup.guide.chrome.openFailed" = "無法開啟 Chrome。請確認已安裝 Google Chrome。";
 "app.setup.guide.chrome.received" = "已收到擴充功能的請求";
 "app.setup.guide.github.title" = "在 GitHub 上按下按鈕";
-"app.setup.guide.github.changed" = "如果變更過按鈕，請先點選按鈕前面的橘色易開罐，查看它們會執行什麼。";
+"app.setup.guide.github.changed" = "如果變更過按鈕，請先點選按鈕前面的%@，查看它們會執行什麼。";
+"app.setup.guide.github.can" = "橘色易開罐";
+"app.setup.guide.github.canName" = "編輯儲存庫按鈕";
 "app.setup.guide.github.press" = "開啟一個儲存庫的頁面，然後按下儲存庫名稱旁的「終端機」。";
 "app.setup.guide.github.iterm" = "第一次使用時，macOS 會詢問是否允許控制 iTerm2。按下「允許」後會直接開啟。";
 "app.setup.guide.github.openRepository" = "在 GitHub 開啟 %@";

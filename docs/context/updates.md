@@ -30,7 +30,7 @@ Installing the app replaces the extension's files, but Chrome keeps running the 
 
 `hello` is contact, not a request. It ends the Chrome step of the setup guide. The GitHub step still waits for a command that opened in the terminal, because a loaded extension proves less than that. The app records `hello` even while it is finishing its work, so a ↻ clicked then counts. An app from before this change still takes `hello` for the first request.
 
-**Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then does no harm.
+**Cost, accepted:** after a restart Chrome runs the new files without an install or update event, so the warning can stay until the next button press. Clicking ↻ then changes nothing in the extension, but Chrome drops the pages it keeps for the Back button, as at every reload.
 
 **Rejected — let the extension reload itself after an update.** The worker could compare the `version_name` on disk with its own and call `chrome.runtime.reload()` once a command has opened in the terminal and Chrome is behind it. But when an extension reloads, Chrome drops every page it keeps for the Back button, in all tabs. In Chrome 159 the text typed into another site's editor, a note begun on a pull request and the rows ticked in a list were gone after going back; without a reload all three were kept. The extension cannot see such pages. Clicking ↻ does the same, but at a moment the person chose.
 

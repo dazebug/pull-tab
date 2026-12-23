@@ -71,16 +71,17 @@ struct SetupGuidePresentation: Equatable {
         finished: Bool = false,
         reopenedAt: Date? = nil,
         chromeOpened: Bool = false,
-        candidate: Candidate? = nil, opensOwnRepository: Bool = false
+        candidate: Candidate? = nil, containsOwnRepository: (String) -> Bool = { _ in false }
     ) {
         func counts(_ observation: Date?) -> Bool {
             guard let observation else { return false }
             return reopenedAt.map { observation > $0 } ?? true
         }
 
+        let folder = Self.folderValue(snapshot.baseDirectory, withoutFolder: withoutFolder)
         let values: [Value?] = [
             snapshot.isInstalled(snapshot.selectedTerminal) == true ? .terminal(snapshot.selectedTerminal) : nil,
-            Self.folderValue(snapshot.baseDirectory, withoutFolder: withoutFolder),
+            folder,
             counts(contact) ? .extensionContact : nil,
             nil,
         ]
@@ -88,7 +89,12 @@ struct SetupGuidePresentation: Equatable {
         let firstUnfinished = zip(steps, values).first { $0.1 == nil }?.0
         let completed = finished && reopenedAt == nil
         let card = pane == .general ? (completed ? nil : firstUnfinished) : nil
-        self.opensOwnRepository = opensOwnRepository
+        // Looking inside a folder can wait for downloads or slow storage, so ask only when the step needs it.
+        if card == .github, case .path(let path)? = folder {
+            self.opensOwnRepository = containsOwnRepository(path)
+        } else {
+            self.opensOwnRepository = false
+        }
         expanded = card
         states = zip(steps, values).map { step, value in
             if step == card { return .current }
