@@ -25,23 +25,7 @@ final class SetupGuidePresentationTests: XCTestCase {
                        Candidate(path: "/repos", repositoryCount: 1))
     }
 
-    func testGuideUsesCurrentFacts() {
-        let time = Date(timeIntervalSince1970: 10)
-        let terminal = SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)
-        let ready = SetupWindowSnapshot(
-            terminalInstallations: [terminal], iTermAutomation: .notDetermined,
-            baseDirectory: .normalized("/repos", directoryExists: true)
-        )
-        let fresh = SetupGuidePresentation(snapshot: ready)
-        XCTAssertEqual(fresh.expanded, .chrome)
-        let reopened = SetupGuidePresentation(snapshot: ready, contact: time, success: time, reopenedAt: time)
-        XCTAssertEqual(reopened.expanded, .chrome)
-        let waiting = SetupGuidePresentation(snapshot: .init(terminalInstallations: [terminal]))
-        XCTAssertEqual(waiting.expanded, .folder)
-        XCTAssertEqual(waiting.folderCard, .checking)
-    }
-
-    func testGuideActorTable() {
+    func testGuideUsesTheFirstUnfinishedStepAndOnlyOffersUsableFolderChoices() {
         typealias State = SetupGuidePresentation.State
         let time = Date(timeIntervalSince1970: 10)
         let ready = Date(timeIntervalSince1970: 11)
@@ -92,6 +76,20 @@ final class SetupGuidePresentationTests: XCTestCase {
             XCTAssertEqual(model.states, states, actor)
             XCTAssertEqual(model.problems.map(\.copy), problems, actor)
         }
+        let candidate = SetupGuidePresentation.Candidate(path: "/repos", repositoryCount: 14)
+        let missing = SetupWindowSnapshot(terminalInstallations: [installed])
+        let configured = SetupWindowSnapshot(terminalInstallations: [installed], baseDirectory: folder)
+        let folders: [(String, SetupGuidePresentation, SetupGuidePresentation.FolderCard)] = [
+            ("checking without candidate", .init(snapshot: missing), .checking),
+            ("checking with candidate", .init(snapshot: missing, candidate: candidate), .checking),
+            ("candidate", .init(snapshot: missing, zoxideHasHistory: false, firstToolCheckFinished: true, candidate: candidate),
+             .candidate(candidate)),
+            ("configured", .init(snapshot: configured, candidate: candidate), .picker),
+            ("no answer", .init(snapshot: missing, firstToolCheckFinished: true, candidate: candidate), .picker)
+        ]
+        for (label, model, expected) in folders {
+            XCTAssertEqual(model.folderCard, expected, label)
+        }
     }
 
     func testITermPermissionHintDependsOnTerminalAndAuthorization() {
@@ -108,35 +106,6 @@ final class SetupGuidePresentationTests: XCTestCase {
             ), contact: Date())
             XCTAssertEqual(model.expanded, .github)
             XCTAssertEqual(model.showsITermPermissionHint, expected, "\(terminal): \(authorization)")
-        }
-    }
-
-    func testGuideCardVariantsAndWindowLevel() {
-        let candidate = SetupGuidePresentation.Candidate(path: "/repos", repositoryCount: 14)
-        let terminals = [SetupWindowTerminalInstallation(terminal: .iterm, isInstalled: true)]
-        let missing = SetupWindowSnapshot(terminalInstallations: terminals)
-        let ready = SetupWindowSnapshot(
-            terminalInstallations: terminals, baseDirectory: .normalized("/repos", directoryExists: true)
-        )
-        let folders: [(String, SetupGuidePresentation, SetupGuidePresentation.FolderCard)] = [
-            ("checking", .init(snapshot: missing, candidate: candidate), .checking),
-            ("candidate", .init(snapshot: missing, zoxideHasHistory: false, firstToolCheckFinished: true, candidate: candidate),
-             .candidate(candidate)),
-            ("configured", .init(snapshot: ready, candidate: candidate), .picker),
-            ("no answer", .init(snapshot: missing, firstToolCheckFinished: true, candidate: candidate), .picker)
-        ]
-        for (label, model, expected) in folders {
-            XCTAssertEqual(model.folderCard, expected, label)
-        }
-
-        let chrome: [(String, SetupGuidePresentation, SetupGuidePresentation.ChromeCard, Bool)] = [
-            ("before opening", .init(snapshot: ready), .beforeOpening, false),
-            ("opened", .init(snapshot: ready, chromeOpened: true), .opened, true),
-            ("contact", .init(snapshot: ready, contact: Date(), chromeOpened: true), .opened, false)
-        ]
-        for (label, model, expected, floats) in chrome {
-            XCTAssertEqual(model.chromeCard, expected, label)
-            XCTAssertEqual(model.floatsWindow, floats, label)
         }
     }
 

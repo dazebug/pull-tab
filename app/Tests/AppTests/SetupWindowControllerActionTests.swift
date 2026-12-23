@@ -398,17 +398,23 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(Settings.baseDirectory, "")
     }
 
-    func testGuideFolderCandidateUsesTheSharedSaveAndOpensChromeOnce() throws {
+    func testGuideSavesValidFoldersAndOpensChromeOnlyWhenItIsNext() throws {
         let restore = SetupWindowTestSupport.seedGuide(.folder)
         defer { restore() }
         AppLocalization.tagOverrideForTesting = "ko"
         let effects = SetupWindowControllerEffectsStub()
-        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
-            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .present },
-            effects: effects.dependencies
-        ))
+        Settings.recordExtensionVersion("test", at: Date())
+        effects.folderChoice = FileManager.default.currentDirectoryPath
+        let controller = guideController(effects)
         let window = try XCTUnwrap(controller.window)
+        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
+        sendAction(try guideControl(.chooseFolder, in: controller))
+        XCTAssertEqual(Settings.baseDirectory, effects.folderChoice)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .github)
+        XCTAssertTrue(effects.openedInChrome.isEmpty)
+
+        Settings.baseDirectory = ""
+        UserDefaults.standard.removeObject(forKey: Settings.extensionVersionEvidenceKey)
         controller.setupGuideCandidate = .init(path: "/한글 폴더", repositoryCount: 1)
         NotificationCenter.default.post(name: .terminalCheckoutToolsChecked, object: nil)
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
@@ -427,21 +433,6 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(effects.copiedPaths, [Installer.extensionDirectory])
         XCTAssertEqual(effects.openedInChrome, ["chrome://extensions"])
         XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
-    }
-
-    func testGuideFolderPickerDoesNotOpenChromeAfterExtensionContact() throws {
-        let restore = SetupWindowTestSupport.seedGuide(.folder)
-        defer { restore() }
-        Settings.recordExtensionVersion("test", at: Date())
-        let effects = SetupWindowControllerEffectsStub()
-        effects.folderChoice = FileManager.default.currentDirectoryPath
-        let controller = guideController(effects)
-        let window = try XCTUnwrap(controller.window)
-        _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-        sendAction(try guideControl(.chooseFolder, in: controller))
-        XCTAssertEqual(Settings.baseDirectory, effects.folderChoice)
-        XCTAssertEqual(controller.guidePane.model?.expanded, .github)
-        XCTAssertTrue(effects.openedInChrome.isEmpty)
     }
 
     func testGuideChangeActionsKeepTheCurrentCardAndPickerCancellationIsInert() throws {
@@ -490,7 +481,7 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertNil(controller.guidePane.feedback)
     }
 
-    func testChromeFailuresBeepOnlyForActionsWithoutCardFeedback() throws {
+    func testChromePreparationAndOpenFailuresUseTheVisibleErrorSurface() throws {
         let restore = SetupWindowTestSupport.seedGuide(.chrome)
         defer { restore() }
         Settings.setupGuideFinished = true
@@ -505,42 +496,9 @@ final class SetupWindowControllerActionTests: XCTestCase {
         let missing = try XCTUnwrap(controller.sharedPanel.problemBlockViews.first {
             $0.problem.copy == .extensionFolderMissingAfterRequest
         })
-        sendAction(try firstVisibleButton(in: missing))
-        XCTAssertTrue(controller.guidePane.isHidden)
-        XCTAssertEqual(effects.beeps, 1)
-        let outdatedAction = NSSelectorFromString(SetupWindowSharedPanelAction.openExtensionsPage.rawValue)
-        XCTAssertTrue(NSApp.sendAction(outdatedAction, to: controller, from: nil))
-        XCTAssertEqual(effects.beeps, 2)
-        controller.presentCurrentProblems(in: .github)
-        sendAction(controller.githubPane.optionsButton)
-        XCTAssertEqual(effects.beeps, 3)
-        XCTAssertEqual(effects.openedInChrome,
-                       ["chrome://extensions", "chrome://extensions", Installer.optionsPageURL])
-
-        Settings.setupGuideFinished = false
-        Settings.recordExtensionVersion("test", at: Date())
-        controller.presentCurrentProblems(in: .general)
-        sendAction(try guideControl(.openGitHub, in: controller))
-        XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
-        XCTAssertEqual(effects.beeps, 3)
-    }
-
-    func testClipboardFailureUsesBeepForRecoveryAndFeedbackForVisibleGuide() throws {
-        let restore = SetupWindowTestSupport.seedGuide(.chrome)
-        defer { restore() }
-        Settings.setupGuideFinished = true
-        Settings.lastRequestAt = Date()
-        let effects = SetupWindowControllerEffectsStub()
+        let recovery = try firstVisibleButton(in: missing)
         effects.clipboardWriteSucceeds = false
-        let controller = SetupWindowController(
-            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { .registered }, extensionFolderStatusProvider: { .missing },
-            effects: effects.dependencies
-        )
-        let missing = try XCTUnwrap(controller.sharedPanel.problemBlockViews.first {
-            $0.problem.copy == .extensionFolderMissingAfterRequest
-        })
-        sendAction(try firstVisibleButton(in: missing))
+        sendAction(recovery)
         XCTAssertEqual(effects.beeps, 1)
         XCTAssertTrue(controller.guidePane.isHidden)
         XCTAssertNil(controller.guidePane.feedback)
@@ -552,23 +510,36 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
         XCTAssertTrue(effects.openedInChrome.isEmpty)
-    }
 
-    func testClosedGuideSuppressesStepAnnouncements() throws {
-        let restore = SetupWindowTestSupport.seedGuide(.chrome)
-        defer { restore() }
-        let effects = SetupWindowControllerEffectsStub()
-        let controller = guideController(effects)
-        let window = try XCTUnwrap(controller.window)
-        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
+        effects.clipboardWriteSucceeds = true
+        Settings.setupGuideFinished = true
+        controller.presentCurrentProblems(in: .general)
+        sendAction(try firstVisibleButton(in: XCTUnwrap(controller.sharedPanel.problemBlockViews.first {
+            $0.problem.copy == .extensionFolderMissingAfterRequest
+        })))
+        XCTAssertTrue(controller.guidePane.isHidden)
+        XCTAssertEqual(effects.beeps, 2)
+        let outdatedAction = NSSelectorFromString(SetupWindowSharedPanelAction.openExtensionsPage.rawValue)
+        XCTAssertTrue(NSApp.sendAction(outdatedAction, to: controller, from: nil))
+        XCTAssertEqual(effects.beeps, 3)
+        controller.presentCurrentProblems(in: .github)
+        sendAction(controller.githubPane.optionsButton)
+        XCTAssertEqual(effects.beeps, 4)
+        XCTAssertEqual(effects.openedInChrome,
+                       ["chrome://extensions", "chrome://extensions", Installer.optionsPageURL])
+
+        Settings.setupGuideFinished = false
         Settings.recordExtensionVersion("test", at: Date())
-        NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
-        XCTAssertTrue(effects.announcements.isEmpty)
+        controller.presentCurrentProblems(in: .general)
+        sendAction(try guideControl(.openGitHub, in: controller))
+        XCTAssertEqual(controller.guidePane.feedback, localized("app.setup.guide.chrome.openFailed"))
+        XCTAssertEqual(effects.beeps, 4)
     }
 
-    func testGuideChromeLevelAndDismissalFollowTheWindowLifecycle() throws {
+    func testGuideRestoresWindowLevelAndStaysSilentAfterClose() throws {
         let restore = SetupWindowTestSupport.seedGuide(.chrome)
         defer { restore() }
+        Settings.lastRequestAt = nil
         let effects = SetupWindowControllerEffectsStub()
         let controller = guideController(effects)
         let window = try XCTUnwrap(controller.window)
@@ -590,9 +561,17 @@ final class SetupWindowControllerActionTests: XCTestCase {
         XCTAssertTrue(Settings.setupGuideFinished)
         XCTAssertTrue(controller.guidePane.isHidden)
         XCTAssertEqual(window.level, .normal)
+        XCTAssertFalse(controller.generalPane.guideButton.isHidden)
         sendAction(controller.generalPane.guideButton)
         XCTAssertEqual(controller.guidePane.model?.expanded, .chrome)
         XCTAssertEqual(controller.guidePane.model?.chromeCard, .beforeOpening)
+
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: window))
+        Settings.setupGuideFinished = false
+        Settings.recordExtensionVersion("test", at: Date())
+        NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
+        XCTAssertEqual(controller.guidePane.model?.expanded, .github)
+        XCTAssertTrue(effects.announcements.isEmpty)
     }
 
     func testGuideLanguageRebuildPreservesOpenedChromeAndKeyboardFocus() throws {

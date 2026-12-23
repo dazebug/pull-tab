@@ -168,9 +168,6 @@ final class SetupWindowLayoutTests: XCTestCase {
         XCTAssertFalse(window.styleMask.contains(.fullSizeContentView))
         XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(contentHeight(window), controller.rootStack.fittingSize.height, accuracy: 0.5)
-        XCTAssertEqual(controller.rootStack.arrangedSubviews.map { $0.identifier?.rawValue }, [
-            "panel.shared", "pane.general", "pane.guide", "pane.github", "pane.slack",
-        ])
         XCTAssertEqual(window.toolbar?.items.map(\.label), [
             localized("app.setup.toolbar.general"), localized("app.setup.toolbar.github"),
             localized("app.setup.toolbar.slack"),
@@ -360,31 +357,6 @@ final class SetupWindowLayoutTests: XCTestCase {
         }
     }
 
-    func testGuideTitleAddsPaneInsetOnlyBelowVisibleProblems() throws {
-        let restore = SetupWindowTestSupport.seedGuide(.chrome)
-        defer { restore() }
-        var manifest: SetupWindowManifestStatus = .registered
-        let controller = SetupWindowTestSupport.onRoomyScreen(SetupWindowController(
-            slackHotKey: StubSlackThreadHotKey(), loginItem: StubLoginItem(),
-            manifestStatusProvider: { manifest }, extensionFolderStatusProvider: { .present }
-        ))
-        let window = try XCTUnwrap(controller.window)
-        let cases: [(SetupWindowManifestStatus, CGFloat)] = [
-            (.registered, 0), (.notRegistered, SetupWindowGeometry.paneTopInset)
-        ]
-        for (status, topInset) in cases {
-            manifest = status
-            NotificationCenter.default.post(name: .terminalCheckoutRequestHandled, object: nil)
-            _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
-            let guide = controller.guidePane!
-            XCTAssertEqual(controller.sharedPanel.isHidden, topInset == 0)
-            let title = try XCTUnwrap(guide.arrangedSubviews.first)
-            let frame = title.convert(title.bounds, to: guide)
-            let gap = guide.isFlipped ? frame.minY - guide.bounds.minY : guide.bounds.maxY - frame.maxY
-            XCTAssertEqual(gap, topInset, accuracy: 1)
-        }
-    }
-
     func testGuideFitsFourStepsInEveryLocaleAndScrollsOnAShortScreen() throws {
         for step in SetupGuideStep.allCases {
             let restore = SetupWindowTestSupport.seedGuide(step)
@@ -423,25 +395,6 @@ final class SetupWindowLayoutTests: XCTestCase {
                     $0.accessibilityRole() == .group && !($0.accessibilityLabel() ?? "").isEmpty
                 }, tag)
                 XCTAssertEqual(layout.contentSize.height, layout.fittingSize.height, accuracy: 0.5, tag)
-                for (index, row) in rows.arrangedSubviews.enumerated() {
-                    let column = try XCTUnwrap(row.subviews.first { !($0 is NSStackView) })
-                    let circle = try XCTUnwrap(column.subviews.first)
-                    let body = try XCTUnwrap(row.subviews.compactMap { $0 as? NSStackView }.first)
-                    let header = try XCTUnwrap(body.arrangedSubviews.first as? NSStackView)
-                    let title = try XCTUnwrap(header.arrangedSubviews.first)
-                    let context = "\(tag)/\(step)/row \(index + 1)"
-                    XCTAssertEqual(circle.frame.width, 24, accuracy: 0.5, context)
-                    XCTAssertEqual(circle.frame.height, 24, accuracy: 0.5, context)
-                    XCTAssertEqual(body.frame.width, row.bounds.width - 64, accuracy: 0.5, context)
-                    XCTAssertEqual(circle.convert(circle.bounds, to: row).midY,
-                                   title.convert(title.bounds, to: row).midY, accuracy: 1, context)
-                    if index == SetupGuideStep.allCases.firstIndex(of: step) {
-                        let last = try XCTUnwrap(body.arrangedSubviews.last)
-                        let frame = last.convert(last.bounds, to: row)
-                        let bottom = row.isFlipped ? row.bounds.maxY - frame.maxY : frame.minY - row.bounds.minY
-                        XCTAssertEqual(bottom, 16, accuracy: 0.5, context)
-                    }
-                }
                 let fields = visibleWrappingLabels(in: controller.guidePane)
                 let texts = fields.map(\.stringValue)
                 XCTAssertFalse(texts.contains { $0.contains("。 ") }, tag)

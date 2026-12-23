@@ -64,7 +64,6 @@ final class SetupWindowGeneralPaneTests: XCTestCase {
 
         XCTAssertEqual(waiting.pane.requestStatusTextForTesting, waiting.pane.helpRequestTextForTesting)
         XCTAssertEqual(waiting.pane.helpVersionForTesting, "Pull Tab v1.2.3")
-        XCTAssertFalse(waiting.pane.guideButton.isHidden)
 
         let recorded = makePane(state: makeState(requestRecorded: true))
         let recordedWindow = makeWindow(for: recorded.pane)

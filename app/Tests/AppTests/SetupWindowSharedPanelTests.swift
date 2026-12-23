@@ -281,12 +281,17 @@ final class SetupWindowSharedPanelTests: XCTestCase {
             : upperFrame.minY >= lowerFrame.maxY
     }
 
-    func testPrimaryActionMovesBetweenGuideAndProblemOnRefresh() throws {
+    func testErrorsOverrideTheGuideAndOnlyTheGuideAcceptsReturn() throws {
         let guideOnly = presentation()
         let panel = try makePanel(presentation: guideOnly)
+        let paneAction = SetupPrimaryButton(title: "Edit GitHub buttons", target: nil, action: nil)
+        panel.panePrimaryAction = paneAction
+        XCTAssertTrue(paneAction.isPrimary)
+        XCTAssertEqual(paneAction.keyEquivalent, "")
         let guide = SetupPrimaryButton(title: "Guide", target: nil, action: nil)
         panel.guidePrimaryAction = guide
         XCTAssertTrue(guide.isPrimary)
+        XCTAssertFalse(paneAction.isPrimary)
         let error = SetupWindowProblem(severity: .error, copy: .iTermAutomation(.denied))
         let withError = presentation(problems: [error])
         panel.update(withError, manifest: .registered)
@@ -300,6 +305,10 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         XCTAssertTrue(guide.isPrimary)
         XCTAssertEqual(guide.keyEquivalent, "\r")
         XCTAssertFalse(primary.isPrimary)
+        panel.guidePrimaryAction = nil
+        XCTAssertTrue(paneAction.isPrimary)
+        panel.panePrimaryAction = nil
+        XCTAssertFalse(paneAction.isPrimary)
     }
 
     func testProblemPlacesOneActionBesideTextAndTwoBelow() throws {
@@ -316,25 +325,6 @@ final class SetupWindowSharedPanelTests: XCTestCase {
         for action in multiple.actionButtons {
             XCTAssertTrue(isAbove(multiple.paragraphLabels[0], action, in: multiple))
         }
-    }
-
-    func testPanePrimaryActionYieldsAndNeverTakesReturn() throws {
-        let idle = presentation()
-        let panel = try makePanel(presentation: idle)
-        let paneAction = SetupPrimaryButton(title: "Edit GitHub buttons", target: nil, action: nil)
-        panel.panePrimaryAction = paneAction
-        XCTAssertTrue(paneAction.isPrimary)
-        XCTAssertEqual(paneAction.keyEquivalent, "")
-
-        let guide = SetupPrimaryButton(title: "Guide", target: nil, action: nil)
-        panel.guidePrimaryAction = guide
-        XCTAssertFalse(paneAction.isPrimary)
-        XCTAssertTrue(guide.isPrimary)
-
-        panel.guidePrimaryAction = nil
-        XCTAssertTrue(paneAction.isPrimary)
-        panel.panePrimaryAction = nil
-        XCTAssertFalse(paneAction.isPrimary)
     }
 
 }
