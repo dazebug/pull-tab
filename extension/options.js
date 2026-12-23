@@ -121,7 +121,7 @@
 /** @typedef {{type: 'button-remove', kind: OptionsButtonKind, uid: string}} OptionsButtonRemoveAction */
 /** @typedef {{type: 'button-move', kind: OptionsButtonKind, uid: string, beforeUid: string|null}} OptionsButtonMoveAction */
 /** @typedef {{type: 'preset-add', kind: OptionsButtonKind, presetId: string}} OptionsPresetAddAction */
-/** @typedef {{type: 'preset-replace', kind: OptionsButtonKind, uid: string, presetId: string, confirmed?: true}} OptionsPresetReplaceAction `confirmed` is required only for a custom command. */
+/** @typedef {{type: 'preset-replace', kind: OptionsButtonKind, uid: string, presetId: string, confirmed?: true}} OptionsPresetReplaceAction `confirmed` is required unless the button still is a preset as shipped or the untouched blank one. */
 /** @typedef {{type: 'input-add', kind: OptionsButtonKind, buttonUid: string, value?: string}} OptionsInputAddAction */
 /** @typedef {{type: 'input-patch', kind: OptionsButtonKind, buttonUid: string, inputIndex: number, value: string}} OptionsInputPatchAction */
 /** @typedef {{type: 'input-remove', kind: OptionsButtonKind, buttonUid: string, inputIndex: number}} OptionsInputRemoveAction */
@@ -229,7 +229,8 @@ const state = {
   loadErrorMessage: null,
   status: { type: 'idle', message: '' },
   showSaveRefusal: false,
-  // Ids of the checked candidates — they start checked, so this starts as all of them.
+  // Ids of the checked candidates. `defaultSelection` picks which ones start checked: a change that
+  // alters what a command does starts unchecked.
   selection: new Set(),
 };
 
