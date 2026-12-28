@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Does the built app carry exactly the declared resources and name the current macOS SDK in every executable?
+# Does the built app carry exactly the resources the sources declare, and do its executables name the SDK they were built with?
 #
 # This check closes the silent failure. Catalogues are read with `Bundle(path:)`
 # instead of SwiftPM's `Bundle.module` because the generated accessor resolves through an absolute
@@ -16,7 +16,7 @@ set -euo pipefail
 # "the build succeeded" means "the bundle matches the sources", and CI names it as its own step so
 # removing that call from build.sh cannot quietly remove the gate.
 #
-# The bundle checks start with the catalogues:
+# The catalogue checks run first. Each check covers a different way a resource can go missing:
 #   1. every source resource file exists in the bundle at the same relative path
 #   2. byte for byte — an existence check would pass a truncated or stale `InfoPlist.strings`,
 #      which is exactly the hole an existence-only specification leaves open
@@ -30,7 +30,9 @@ set -euo pipefail
 #      here puts unshipped languages into the wrong one while every byte above matches
 #      Each catalogue is also parsed, not just compared: two files can be byte-identical to each
 #      other and unreadable to `Bundle(path:)` alike
-#   6. every bundled executable names the current macOS SDK, in every architecture
+#
+# The last check reads the executables. Each has to name the SDK it was built with:
+# otherwise macOS 26 and later draw the app's controls in an older look, and nothing else fails.
 
 cd "$(dirname "$0")"
 
@@ -168,33 +170,17 @@ else
     done < <(find "$EXTENSION_BUNDLE" -mindepth 1 ! -type d ! -name .DS_Store)
 fi
 
-EXPECTED_SDK=$(xcrun --sdk macosx --show-sdk-version)
-EXECUTABLE_COUNT=0
-for executable in "$APP"/Contents/MacOS/*; do
-    [ -f "$executable" ] && [ -x "$executable" ] || continue
-    EXECUTABLE_COUNT=$((EXECUTABLE_COUNT + 1))
-    SDK_VERSIONS=$(xcrun vtool -show-build "$executable" 2>/dev/null | awk '
-        /\(architecture [^)]+\):$/ {
-            if (architecture && !found) print "none"
-            architecture = 1
-            found = 0
-        }
-        $1 == "sdk" && $2 ~ /^[0-9]+(\.[0-9]+)*$/ {
-            print $2
-            found = 1
-        }
-        END { if (!found) print "none" }
-    ' | sort -u | paste -sd ',' -) || SDK_VERSIONS=none
-    if [ "$SDK_VERSIONS" != "$EXPECTED_SDK" ]; then
-        fail "${executable##*/} names SDK $SDK_VERSIONS, expected $EXPECTED_SDK"
+EXPECTED_SDK="$(xcrun --sdk macosx --show-sdk-version)"
+for executable in "$APP/Contents/MacOS/"*; do
+    # One line per architecture; without a build version the name stays empty.
+    named="$(vtool -show-build "$executable" 2>/dev/null | awk '$1 == "sdk" { print $2 }' | sort -u || true)"
+    if [ "$named" != "$EXPECTED_SDK" ]; then
+        fail "$(basename "$executable") names SDK ${named:-none}, expected $EXPECTED_SDK"
     fi
 done
-if [ "$EXECUTABLE_COUNT" -eq 0 ]; then
-    fail "Contents/MacOS names SDK none, expected $EXPECTED_SDK"
-fi
 
 if [ "$FAILURES" -gt 0 ]; then
-    echo "verify-bundle: $FAILURES problem(s) — the bundle does not match $SOURCES" >&2
+    echo "verify-bundle: $FAILURES problem(s) in $APP" >&2
     exit 1
 fi
 

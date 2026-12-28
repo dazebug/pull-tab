@@ -557,7 +557,7 @@ final class SetupWindowController: NSWindowController, NSWindowDelegate, NSToolb
         toolbar.delegate = self
         toolbar.displayMode = .iconAndLabel
         toolbar.allowsUserCustomization = false
-        // Keep pane labels visible when newer SDKs enable display mode customization.
+        // From the macOS 15 SDK on, a right click on the toolbar could otherwise hide its icons or its labels.
         #if compiler(>=6.0)
         if #available(macOS 15.0, *) {
             toolbar.allowsDisplayModeCustomization = false
