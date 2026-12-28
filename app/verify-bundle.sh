@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Does the built app carry exactly the resources the sources declare?
+# Does the built app carry exactly the resources the sources declare, and do its executables name the SDK they were built with?
 #
 # This check closes the silent failure. Catalogues are read with `Bundle(path:)`
 # instead of SwiftPM's `Bundle.module` because the generated accessor resolves through an absolute
@@ -30,6 +30,9 @@ set -euo pipefail
 #      here puts unshipped languages into the wrong one while every byte above matches
 #      Each catalogue is also parsed, not just compared: two files can be byte-identical to each
 #      other and unreadable to `Bundle(path:)` alike
+#
+# The last check reads the executables. Each has to name the SDK it was built with:
+# otherwise macOS 26 and later draw the app's controls in an older look, and nothing else fails.
 
 cd "$(dirname "$0")"
 
@@ -167,8 +170,17 @@ else
     done < <(find "$EXTENSION_BUNDLE" -mindepth 1 ! -type d ! -name .DS_Store)
 fi
 
+EXPECTED_SDK="$(xcrun --sdk macosx --show-sdk-version)"
+for executable in "$APP/Contents/MacOS/"*; do
+    # One line per architecture; without a build version the name stays empty.
+    named="$(vtool -show-build "$executable" 2>/dev/null | awk '$1 == "sdk" { print $2 }' | sort -u || true)"
+    if [ "$named" != "$EXPECTED_SDK" ]; then
+        fail "$(basename "$executable") names SDK ${named:-none}, expected $EXPECTED_SDK"
+    fi
+done
+
 if [ "$FAILURES" -gt 0 ]; then
-    echo "verify-bundle: $FAILURES problem(s) — the bundle does not match $SOURCES" >&2
+    echo "verify-bundle: $FAILURES problem(s) in $APP" >&2
     exit 1
 fi
 

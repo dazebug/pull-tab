@@ -256,6 +256,11 @@ final class SetupWindowLayoutTests: XCTestCase {
         _ = try XCTUnwrap(SetupWindowTestSupport.settle(window))
 
         XCTAssertEqual(window.toolbarStyle, .preference)
+        #if compiler(>=6.0)
+        if #available(macOS 15.0, *) {
+            XCTAssertEqual(window.toolbar?.allowsDisplayModeCustomization, false)
+        }
+        #endif
         XCTAssertFalse(window.styleMask.contains(.fullSizeContentView))
         XCTAssertEqual(window.title, "Pull Tab")
         XCTAssertEqual(contentHeight(window), controller.rootStack.fittingSize.height, accuracy: 0.5)
