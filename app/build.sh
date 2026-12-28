@@ -4,7 +4,10 @@ set -euo pipefail
 # Building Pull Tab.app: swift build → assemble the bundle → ad-hoc signing
 cd "$(dirname "$0")"
 
-swift build -c release
+MINIMUM_MACOS=$(plutil -extract LSMinimumSystemVersion raw -o - Info.plist)
+MACOS_SDK=$(xcrun --sdk macosx --show-sdk-version)
+# Swift 6.4 records the deployment target as the SDK without this (swiftlang/swift-driver#2240, docs/context/setup-window-design.md).
+swift build -c release -Xlinker -platform_version -Xlinker macos -Xlinker "$MINIMUM_MACOS" -Xlinker "$MACOS_SDK"
 
 APP="build/Pull Tab.app"
 BIN=".build/release"
